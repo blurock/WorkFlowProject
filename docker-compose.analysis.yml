@@ -1,0 +1,22 @@
+services:
+  analysiscloud:
+    build:
+      context: .
+      dockerfile: ANALYSISCLOUD/Dockerfile
+    image: analysiscloud:dev
+    pull_policy: never
+    container_name: analysiscloud-terminal
+    stdin_open: true
+    tty: true
+    working_dir: /workspace
+    ports:
+      - "8086:8086"
+    environment:
+      - PORT=8086
+      - REACTROOT=/opt/react
+      - CCROOT=/opt/react
+      - ANALYSIS_BASE=/opt/analysis/stable
+      - REACTION_BASE=/opt/analysis/reaction
+      - GCP_PROJECT=${GCP_PROJECT:-blurock-database}
+      - GCS_BUCKET=${GCS_BUCKET:-blurock-database.appspot.com}
+      - REACT_IPC_SECRET=${REACT_IPC_SECRET:-react-cloud-internal-ipc-shared-secret}

@@ -1,0 +1,241 @@
+<!--
+  WordPress / Elementor HTML Widget Guide: Example 4 — Generating & Combining Mechanisms
+  Paste into an Elementor HTML widget. All styles are strictly scoped to .react-guide.
+-->
+<style>
+  .react-guide {
+    --rg-surface: #ffffff;
+    --rg-border: #e2e8f0;
+    --rg-text: #1e293b;
+    --rg-muted: #64748b;
+    --rg-primary: #0369a1;
+    --rg-primary-soft: #f0f9ff;
+    --rg-accent: #0f766e;
+    --rg-accent-soft: #f0fdfa;
+    --rg-amber-soft: #fffbeb;
+    --rg-radius: 14px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    color: var(--rg-text);
+    line-height: 1.65;
+    max-width: 920px;
+    margin: 0 auto;
+    padding: 8px 0 32px;
+  }
+  .react-guide *, .react-guide *::before, .react-guide *::after { box-sizing: border-box; }
+  .react-guide .rg-hero {
+    background: linear-gradient(135deg, #0f172a 0%, #0369a1 55%, #0d9488 100%);
+    color: #ffffff;
+    border-radius: var(--rg-radius);
+    padding: 36px 32px;
+    margin-bottom: 28px;
+    box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14);
+  }
+  .react-guide .rg-eyebrow {
+    display: inline-block;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    background: rgba(255, 255, 255, 0.18);
+    color: #e0f2fe;
+    padding: 4px 12px;
+    border-radius: 999px;
+    margin-bottom: 14px;
+  }
+  .react-guide .rg-hero h1 {
+    margin: 0 0 10px;
+    font-size: clamp(1.65rem, 3vw, 2.25rem);
+    line-height: 1.2;
+    color: #ffffff;
+    font-weight: 800;
+  }
+  .react-guide .rg-hero p { margin: 0; color: #e0f2fe; font-size: 1.02rem; max-width: 68ch; }
+  .react-guide .rg-meta-strip { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+  .react-guide .rg-meta-chip {
+    background: rgba(15, 23, 42, 0.35);
+    color: #f8fafc;
+    font-size: 0.82rem;
+    padding: 5px 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+  }
+  .react-guide .rg-card {
+    background: var(--rg-surface);
+    border: 1px solid var(--rg-border);
+    border-radius: var(--rg-radius);
+    padding: 26px 28px;
+    margin-bottom: 22px;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+  }
+  .react-guide .rg-step-header { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+  .react-guide .rg-step-letter {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: var(--rg-primary);
+    color: #ffffff;
+    font-weight: 800;
+    font-size: 0.95rem;
+    flex-shrink: 0;
+  }
+  .react-guide h2 { margin: 0; font-size: 1.3rem; color: #0f172a; font-weight: 700; }
+  .react-guide p { margin: 0 0 12px; }
+  .react-guide ul, .react-guide ol { margin: 0 0 14px; padding-left: 22px; }
+  .react-guide li { margin-bottom: 7px; }
+  .react-guide code {
+    background: #f1f5f9;
+    color: #0f172a;
+    border: 1px solid #e2e8f0;
+    padding: 2px 6px;
+    border-radius: 5px;
+    font-size: 0.88em;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+  .react-guide .rg-table-wrap {
+    overflow-x: auto;
+    margin: 14px 0 16px;
+    border: 1px solid var(--rg-border);
+    border-radius: 10px;
+  }
+  .react-guide table { width: 100%; border-collapse: collapse; font-size: 0.92rem; margin: 0; }
+  .react-guide th {
+    background: #f1f5f9;
+    color: #0f172a;
+    text-align: left;
+    font-weight: 700;
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--rg-border);
+  }
+  .react-guide td { padding: 11px 14px; border-bottom: 1px solid #f1f5f9; vertical-align: top; }
+  .react-guide tr:last-child td { border-bottom: none; }
+  .react-guide .rg-callout {
+    background: var(--rg-accent-soft);
+    border-left: 4px solid var(--rg-accent);
+    border-radius: 8px;
+    padding: 14px 16px;
+    margin: 16px 0 0;
+    font-size: 0.93rem;
+    color: #134e4a;
+  }
+  .react-guide .rg-callout.rg-tip-amber {
+    background: var(--rg-amber-soft);
+    border-left-color: #f59e0b;
+    color: #78350f;
+  }
+  .react-guide .rg-screenshot {
+    margin: 18px 0;
+    padding: 28px 20px;
+    background: #f8fafc;
+    border: 2px dashed #cbd5e1;
+    border-radius: 10px;
+    text-align: center;
+    color: var(--rg-muted);
+    font-size: 0.9rem;
+  }
+  .react-guide .rg-screenshot strong { display: block; color: #334155; margin-bottom: 4px; }
+</style>
+
+<div class="react-guide">
+  <header class="rg-hero">
+    <span class="rg-eyebrow">REACTInterface User Guide &bull; Example 4</span>
+    <h1>Generating &amp; Combining Submechanisms</h1>
+    <p>
+      Generate a low-temperature oxidation submechanism for <code>butane</code> using
+      <code>BasicLowTemperatureV3</code>, organize reusable Path Sets, inspect the generated
+      CHEMKIN/SDF/Thermo artifacts, and merge multiple submechanisms into one unified mechanism.
+    </p>
+    <div class="rg-meta-strip">
+      <span class="rg-meta-chip">Example Target: butane</span>
+      <span class="rg-meta-chip">Example Pathway: BasicLowTemperatureV3</span>
+      <span class="rg-meta-chip">Artifacts: .mech, .sdf, .thm, .corrs, .zip</span>
+    </div>
+  </header>
+
+  <section class="rg-card">
+    <div class="rg-step-header">
+      <span class="rg-step-letter">A</span>
+      <h2>Generate a Single Submechanism (Submechanism from Path)</h2>
+    </div>
+    <ol>
+      <li>In the left sidebar under <strong>Create &amp; Generate</strong>, click <strong>Submechanism from Path</strong>.</li>
+      <li>Select the target molecule by typing <code>butane</code> in the molecule selector (and confirm the supplement molecule, e.g., <code>oxygen</code>).</li>
+      <li>In the <strong>Browse Pathway Tree</strong> (groups start collapsed by default), expand <code>BasicLowTemperature</code> and select <code>BasicLowTemperatureV3</code>.</li>
+      <li>Confirm the generated mechanism name (e.g., <code>butane-BasicLowTemperatureV3</code>) and click <strong>Generate Submechanism</strong>.</li>
+    </ol>
+
+    <figure class="rg-screenshot">
+      <strong>Screenshot 1: Submechanism from Path &mdash; Selecting butane &amp; BasicLowTemperatureV3</strong>
+      Replace with an &lt;img&gt; showing the molecule selector, collapsed/expanded pathway tree, and Run button.
+    </figure>
+
+    <h3>Inspecting Generated Artifacts</h3>
+    <p>Once execution finishes, REACT Cloud saves all output artifacts to Cloud Storage and displays them in the artifact viewer:</p>
+    <div class="rg-table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>File</th>
+            <th>Contents</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td><code>*.mech</code></td><td>Generated elementary reactions and kinetic parameters.</td></tr>
+          <tr><td><code>*.sdf</code></td><td>2D/graph structures of all intermediate and product species generated.</td></tr>
+          <tr><td><code>*.thm</code></td><td>Estimated/retrieved NASA CHEMKIN thermodynamics for all species.</td></tr>
+          <tr><td><code>*.corrs</code></td><td>Atom correspondence and pathway traceability records.</td></tr>
+          <tr><td><code>*_artifacts.zip</code></td><td>Single downloadable ZIP bundle containing all generated files.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <figure class="rg-screenshot">
+      <strong>Screenshot 2: Generated Mechanism Artifacts Viewer</strong>
+      Replace with an &lt;img&gt; showing the .mech/.sdf/.thm/.corrs file chips and preview pane.
+    </figure>
+  </section>
+
+  <section class="rg-card">
+    <div class="rg-step-header">
+      <span class="rg-step-letter">B</span>
+      <h2>Organize Reusable Pathway Groups (Manage Path Sets &amp; Submechanism Path Set)</h2>
+    </div>
+    <p>When you regularly run a molecule across multiple pathways (e.g., low-temperature + high-temperature + decomposition paths):</p>
+    <ol>
+      <li>Click <strong>Manage Path Sets</strong> under <strong>Create &amp; Generate</strong>.</li>
+      <li>Create a named <strong>Path Set</strong> (for example, <code>AlkaneOxidationSet</code>), select the desired pathways from the tree, and click <strong>Save Path Set</strong>.</li>
+      <li>Open <strong>Submechanism Path Set</strong>, choose your target molecule (e.g., <code>butane</code>) and your saved <strong>Path Set</strong>, and run all included pathways in one organized batch.</li>
+    </ol>
+
+    <figure class="rg-screenshot">
+      <strong>Screenshot 3: Manage Path Sets &amp; Submechanism Path Set</strong>
+      Replace with an &lt;img&gt; showing a saved Path Set and batch execution controls.
+    </figure>
+  </section>
+
+  <section class="rg-card">
+    <div class="rg-step-header">
+      <span class="rg-step-letter">C</span>
+      <h2>Merge Submechanisms (Combine Submechanisms)</h2>
+    </div>
+    <ol>
+      <li>In the left sidebar under <strong>Create &amp; Generate</strong>, click <strong>Combine Submechanisms</strong>.</li>
+      <li>Select the submechanisms you want to merge from the stored submechanisms list (works smoothly from 2 up to 100+ submechanisms).</li>
+      <li>Enter a name for the unified mechanism (e.g., <code>butane-complete-oxidation</code>) and click <strong>Combine Submechanisms</strong>.</li>
+      <li>View or download the combined <code>.mech</code>, <code>.sdf</code>, <code>.thm</code>, and <code>.corrs</code> files directly, or revisit them anytime under <strong>Explore &amp; Inspect Data &rarr; Mechanisms List &rarr; Combined Mechanisms</strong>.</li>
+    </ol>
+
+    <figure class="rg-screenshot">
+      <strong>Screenshot 4: Combine Submechanisms Selection &amp; Unified Output</strong>
+      Replace with an &lt;img&gt; showing selected submechanisms and the combined output bundle.
+    </figure>
+
+    <div class="rg-callout rg-tip-amber">
+      <strong>Missing Reaction Patterns?</strong> If a pathway references a reaction pattern that isn&rsquo;t in your
+      active database scope, REACTInterface highlights the exact missing pattern names in the output summary so you
+      can add them before re-running.
+    </div>
+  </section>
+</div>

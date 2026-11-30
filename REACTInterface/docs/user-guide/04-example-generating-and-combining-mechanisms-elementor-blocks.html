@@ -1,0 +1,87 @@
+<!--
+  ============================================================================
+  Elementor Text Editor Snippets: Example 4 — Generating & Combining Mechanisms
+  ============================================================================
+  HOW TO USE IN ELEMENTOR:
+  1. Paste each "TEXT EDITOR WIDGET" block into an Elementor Text Editor ("Text" tab).
+  2. Insert a standard Elementor "Image" widget at each ">>> INSERT ELEMENTOR IMAGE WIDGET HERE <<<" marker.
+  ============================================================================
+-->
+
+
+<!-- ==================== TEXT EDITOR WIDGET 1: Intro ==================== -->
+<h1>Generating &amp; Combining Submechanisms</h1>
+<p>
+  Generate a low-temperature oxidation submechanism for <code>butane</code> using
+  <code>BasicLowTemperatureV3</code>, organize reusable Path Sets, inspect the generated
+  CHEMKIN/SDF/Thermo artifacts, and merge multiple submechanisms into one unified mechanism.
+</p>
+<ul>
+  <li><strong>Example Target:</strong> <code>butane</code> (with supplement <code>oxygen</code>)</li>
+  <li><strong>Example Pathway:</strong> <code>BasicLowTemperatureV3</code></li>
+  <li><strong>Generated Artifacts:</strong> <code>.mech</code>, <code>.sdf</code>, <code>.thm</code>, <code>.corrs</code>, and <code>_artifacts.zip</code></li>
+</ul>
+
+
+<!-- ==================== TEXT EDITOR WIDGET 2: Part A (Run Submechanism) ==================== -->
+<h2>A. Generate a Single Submechanism (Submechanism from Path)</h2>
+<ol>
+  <li>In the left sidebar under <strong>Create &amp; Generate</strong>, click <strong>Submechanism from Path</strong>.</li>
+  <li>Select the target molecule by typing <code>butane</code> in the molecule selector (and confirm the supplement molecule, e.g., <code>oxygen</code>).</li>
+  <li>In the <strong>Browse Pathway Tree</strong> (groups start collapsed by default), expand <code>BasicLowTemperature</code> and select <code>BasicLowTemperatureV3</code>.</li>
+  <li>Confirm the generated mechanism name (e.g., <code>butane-BasicLowTemperatureV3</code>) and click <strong>Generate Submechanism</strong>.</li>
+</ol>
+
+<!-- >>> INSERT ELEMENTOR IMAGE WIDGET HERE: Screenshot 1 — Selecting butane & BasicLowTemperatureV3 <<< -->
+
+
+<!-- ==================== TEXT EDITOR WIDGET 3: Part A (Artifacts) ==================== -->
+<h3>Inspecting Generated Artifacts</h3>
+<p>Once execution finishes, REACT Cloud saves all output artifacts to Cloud Storage and displays them in the artifact viewer:</p>
+<table>
+  <thead>
+    <tr>
+      <th>File</th>
+      <th>Contents</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td><code>*.mech</code></td><td>Generated elementary reactions and kinetic parameters.</td></tr>
+    <tr><td><code>*.sdf</code></td><td>2D/graph structures of all intermediate and product species generated.</td></tr>
+    <tr><td><code>*.thm</code></td><td>Estimated/retrieved NASA CHEMKIN thermodynamics for all species.</td></tr>
+    <tr><td><code>*.corrs</code></td><td>Atom correspondence and pathway traceability records.</td></tr>
+    <tr><td><code>*_artifacts.zip</code></td><td>Single downloadable ZIP bundle containing all generated files.</td></tr>
+  </tbody>
+</table>
+
+<!-- >>> INSERT ELEMENTOR IMAGE WIDGET HERE: Screenshot 2 — Generated Mechanism Artifacts Viewer <<< -->
+
+
+<!-- ==================== TEXT EDITOR WIDGET 4: Part B (Path Sets) ==================== -->
+<h2>B. Organize Reusable Pathway Groups (Manage Path Sets &amp; Submechanism Path Set)</h2>
+<p>When you regularly run a molecule across multiple pathways (e.g., low-temperature + high-temperature + decomposition paths):</p>
+<ol>
+  <li>Click <strong>Manage Path Sets</strong> under <strong>Create &amp; Generate</strong>.</li>
+  <li>Create a named <strong>Path Set</strong> (for example, <code>AlkaneOxidationSet</code>), select the desired pathways from the tree, and click <strong>Save Path Set</strong>.</li>
+  <li>Open <strong>Submechanism Path Set</strong>, choose your target molecule (e.g., <code>butane</code>) and your saved <strong>Path Set</strong>, and run all included pathways in one organized batch.</li>
+</ol>
+
+<!-- >>> INSERT ELEMENTOR IMAGE WIDGET HERE: Screenshot 3 — Manage Path Sets & Submechanism Path Set <<< -->
+
+
+<!-- ==================== TEXT EDITOR WIDGET 5: Part C (Combine) ==================== -->
+<h2>C. Merge Submechanisms (Combine Submechanisms)</h2>
+<ol>
+  <li>In the left sidebar under <strong>Create &amp; Generate</strong>, click <strong>Combine Submechanisms</strong>.</li>
+  <li>Select the submechanisms you want to merge from the stored submechanisms list (works smoothly from 2 up to 100+ submechanisms).</li>
+  <li>Enter a name for the unified mechanism (e.g., <code>butane-complete-oxidation</code>) and click <strong>Combine Submechanisms</strong>.</li>
+  <li>View or download the combined <code>.mech</code>, <code>.sdf</code>, <code>.thm</code>, and <code>.corrs</code> files directly, or revisit them anytime under <strong>Explore &amp; Inspect Data &rarr; Mechanisms List &rarr; Combined Mechanisms</strong>.</li>
+</ol>
+
+<!-- >>> INSERT ELEMENTOR IMAGE WIDGET HERE: Screenshot 4 — Combine Submechanisms Selection & Output <<< -->
+
+
+<!-- ==================== TEXT EDITOR WIDGET 6: Tip ==================== -->
+<blockquote>
+  <p><strong>Missing Reaction Patterns?</strong> If a pathway references a reaction pattern that isn&rsquo;t in your active database scope, REACTInterface highlights the exact missing pattern names in the output summary so you can add them before re-running.</p>
+</blockquote>

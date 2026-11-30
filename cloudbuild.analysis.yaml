@@ -1,0 +1,34 @@
+# ==============================================================================
+# Google Cloud Build Configuration for AnalysisSuite (Phase 0 Linux Build Check)
+# ==============================================================================
+# Usage (from /Users/edwardblurock/git/WorkFlowProject):
+#   gcloud beta builds submit --config=cloudbuild.analysis.yaml .
+# ==============================================================================
+
+substitutions:
+  _REGION: europe-west1
+  _REPO: react-images
+  _IMAGE: analysiscloud
+  _TAG: dev
+
+steps:
+  - name: 'gcr.io/cloud-builders/docker'
+    id: 'build-analysiscloud-image'
+    env:
+      - 'DOCKER_BUILDKIT=1'
+    args:
+      - 'build'
+      - '-f'
+      - 'ANALYSISCLOUD/Dockerfile'
+      - '-t'
+      - '${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/${_IMAGE}:${_TAG}'
+      - '.'
+
+images:
+  - '${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/${_IMAGE}:${_TAG}'
+
+options:
+  machineType: 'E2_HIGHCPU_8'
+  logging: CLOUD_LOGGING_ONLY
+
+timeout: '1800s'

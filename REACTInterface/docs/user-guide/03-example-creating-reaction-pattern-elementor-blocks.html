@@ -1,0 +1,66 @@
+<!--
+  ============================================================================
+  Elementor Text Editor Snippets: Example 3 — Creating & Testing a Reaction Pattern
+  ============================================================================
+  HOW TO USE IN ELEMENTOR:
+  1. Paste each "TEXT EDITOR WIDGET" block into an Elementor Text Editor ("Text" tab).
+  2. Insert a standard Elementor "Image" widget at each ">>> INSERT ELEMENTOR IMAGE WIDGET HERE <<<" marker.
+  ============================================================================
+-->
+
+
+<!-- ==================== TEXT EDITOR WIDGET 1: Intro ==================== -->
+<h1>Creating &amp; Testing a Reaction Pattern</h1>
+<p>
+  Draw a chemical reaction template in <strong>Ketcher</strong>, map atom correspondences, validate
+  substructures against the database, store the reaction class, and test it directly on a molecule.
+</p>
+<ul>
+  <li><strong>Tools Used:</strong> Reaction Pattern Generator &amp; Test Reaction Pattern</li>
+  <li><strong>Outputs:</strong> Substructures + Pattern <code>.lst</code> + Arrhenius Kinetics</li>
+</ul>
+
+
+<!-- ==================== TEXT EDITOR WIDGET 2: Step 1 (Draw Template) ==================== -->
+<h2>1. Draw the Reaction Template in Ketcher</h2>
+<ol>
+  <li>In the left sidebar under <strong>Create &amp; Generate</strong>, click <strong>Reaction Pattern Generator</strong>.</li>
+  <li>In the <strong>Ketcher</strong> canvas, draw the <strong>Reactant(s)</strong>, add a <strong>Reaction Arrow</strong>, and draw the <strong>Product(s)</strong>.</li>
+  <li>Use Ketcher&rsquo;s <strong>Reaction Mapping Tool</strong> to number corresponding atoms between reactants and products (so REACT knows which bonds break and form).</li>
+  <li>Enter a descriptive <strong>Reaction Class Name</strong> (e.g., <code>AldehydeDecompToAlkene-Alkyl</code>) and specify the forward/reverse Arrhenius rate parameters (<code>A</code>, <code>n</code>, <code>Ea</code>).</li>
+</ol>
+
+<!-- >>> INSERT ELEMENTOR IMAGE WIDGET HERE: Screenshot 1 — Reaction Pattern Generator with Atom Mapping <<< -->
+
+
+<!-- ==================== TEXT EDITOR WIDGET 3: Step 2 (Validate & Store) ==================== -->
+<h2>2. Validate Substructures, Check Database &amp; Store Class</h2>
+<p>Follow the toolbar workflow from left to right: <strong>1. Parse / Analyze Reaction</strong> &rarr; <strong>2. Check Substructures</strong> &rarr; <strong>3. Check Database</strong> &rarr; <strong>4. Store Class</strong>.</p>
+<ol>
+  <li>Click <strong>Check Substructures</strong> to verify whether each reactant/product substructure already exists in the database (reusing existing Database IDs where matched, or flagging new substructures that will be created).</li>
+  <li>Click <strong>Check Database</strong> to verify whether the reaction pattern itself already exists. <em>(If the class contains brand-new local substructures, this step is marked optional.)</em></li>
+  <li>Click <strong>Store Class</strong> to open the pre-store audit dialog, preview the generated <code>.lst</code> pattern file and rate constants, and commit the substructures and reaction pattern to your database.</li>
+</ol>
+<blockquote>
+  <p><strong>Automatic Alignment:</strong> When a reactant or product matches an existing database substructure with different atom numbering, REACTInterface automatically aligns the atom correspondences so the stored reaction pattern matches the canonical database IDs.</p>
+</blockquote>
+
+<!-- >>> INSERT ELEMENTOR IMAGE WIDGET HERE: Screenshot 2 — Substructure Check & Pre-Store Audit Preview <<< -->
+
+
+<!-- ==================== TEXT EDITOR WIDGET 4: Step 3 (Test Pattern) ==================== -->
+<h2>3. Test the Reaction Pattern on a Molecule</h2>
+<p>Before using your reaction pattern in a full mechanism pathway, verify its behavior on a single molecule:</p>
+<ol>
+  <li>In the left sidebar under <strong>Create &amp; Generate</strong>, click <strong>Test Reaction Pattern</strong>.</li>
+  <li>Draw a test molecule in Ketcher (or load one from the database), select any required <strong>Auxiliary Molecules / Radicals</strong> (e.g., <code>oxygen</code>, <code>oh-radical</code>), and select your reaction pattern.</li>
+  <li>Click <strong>Execute Reaction Pattern</strong> and inspect the generated product molecules and reaction steps.</li>
+</ol>
+
+<!-- >>> INSERT ELEMENTOR IMAGE WIDGET HERE: Screenshot 3 — Test Reaction Pattern Execution Output <<< -->
+
+
+<!-- ==================== TEXT EDITOR WIDGET 5: Tip ==================== -->
+<blockquote>
+  <p><strong>Bulk Import Tip:</strong> You can also import existing ASCII reaction pattern <code>.lst</code> files in bulk using <strong>Read, Check &amp; Store Database Input</strong> with <strong>Data Structure Type</strong> set to <strong>Reaction Pattern</strong>.</p>
+</blockquote>

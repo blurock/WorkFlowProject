@@ -1,0 +1,278 @@
+<!--
+  WordPress / Elementor HTML Widget Guide: Example 2 — Adding Molecules
+  Paste into an Elementor HTML widget. All styles are strictly scoped to .react-guide.
+-->
+<style>
+  .react-guide {
+    --rg-surface: #ffffff;
+    --rg-border: #e2e8f0;
+    --rg-text: #1e293b;
+    --rg-muted: #64748b;
+    --rg-primary: #1d4ed8;
+    --rg-primary-soft: #eff6ff;
+    --rg-accent: #0f766e;
+    --rg-accent-soft: #f0fdfa;
+    --rg-amber-soft: #fffbeb;
+    --rg-radius: 14px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    color: var(--rg-text);
+    line-height: 1.65;
+    max-width: 920px;
+    margin: 0 auto;
+    padding: 8px 0 32px;
+  }
+  .react-guide *, .react-guide *::before, .react-guide *::after { box-sizing: border-box; }
+  .react-guide .rg-hero {
+    background: linear-gradient(135deg, #0f172a 0%, #1d4ed8 55%, #0284c7 100%);
+    color: #ffffff;
+    border-radius: var(--rg-radius);
+    padding: 36px 32px;
+    margin-bottom: 28px;
+    box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14);
+  }
+  .react-guide .rg-eyebrow {
+    display: inline-block;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    background: rgba(255, 255, 255, 0.18);
+    color: #e0f2fe;
+    padding: 4px 12px;
+    border-radius: 999px;
+    margin-bottom: 14px;
+  }
+  .react-guide .rg-hero h1 {
+    margin: 0 0 10px;
+    font-size: clamp(1.65rem, 3vw, 2.25rem);
+    line-height: 1.2;
+    color: #ffffff;
+    font-weight: 800;
+  }
+  .react-guide .rg-hero p { margin: 0; color: #dbeafe; font-size: 1.02rem; max-width: 68ch; }
+  .react-guide .rg-meta-strip { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+  .react-guide .rg-meta-chip {
+    background: rgba(15, 23, 42, 0.35);
+    color: #f8fafc;
+    font-size: 0.82rem;
+    padding: 5px 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+  }
+  .react-guide .rg-card {
+    background: var(--rg-surface);
+    border: 1px solid var(--rg-border);
+    border-radius: var(--rg-radius);
+    padding: 26px 28px;
+    margin-bottom: 22px;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+  }
+  .react-guide .rg-step-header { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+  .react-guide .rg-step-letter {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: var(--rg-primary);
+    color: #ffffff;
+    font-weight: 800;
+    font-size: 0.95rem;
+    flex-shrink: 0;
+  }
+  .react-guide h2 { margin: 0; font-size: 1.3rem; color: #0f172a; font-weight: 700; }
+  .react-guide h3 { margin: 18px 0 8px; font-size: 1.04rem; color: #0f172a; font-weight: 700; }
+  .react-guide p { margin: 0 0 12px; }
+  .react-guide ul, .react-guide ol { margin: 0 0 14px; padding-left: 22px; }
+  .react-guide li { margin-bottom: 7px; }
+  .react-guide code {
+    background: #f1f5f9;
+    color: #0f172a;
+    border: 1px solid #e2e8f0;
+    padding: 2px 6px;
+    border-radius: 5px;
+    font-size: 0.88em;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+  .react-guide pre {
+    background: #0f172a;
+    color: #e2e8f0;
+    padding: 14px 16px;
+    border-radius: 10px;
+    overflow-x: auto;
+    font-size: 0.84rem;
+    line-height: 1.5;
+    margin: 12px 0 16px;
+  }
+  .react-guide pre code {
+    background: transparent;
+    border: none;
+    color: inherit;
+    padding: 0;
+  }
+  .react-guide .rg-table-wrap {
+    overflow-x: auto;
+    margin: 14px 0 16px;
+    border: 1px solid var(--rg-border);
+    border-radius: 10px;
+  }
+  .react-guide table { width: 100%; border-collapse: collapse; font-size: 0.92rem; margin: 0; }
+  .react-guide th {
+    background: #f1f5f9;
+    color: #0f172a;
+    text-align: left;
+    font-weight: 700;
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--rg-border);
+  }
+  .react-guide td { padding: 11px 14px; border-bottom: 1px solid #f1f5f9; vertical-align: top; }
+  .react-guide tr:last-child td { border-bottom: none; }
+  .react-guide .rg-callout {
+    background: var(--rg-accent-soft);
+    border-left: 4px solid var(--rg-accent);
+    border-radius: 8px;
+    padding: 14px 16px;
+    margin: 16px 0 0;
+    font-size: 0.93rem;
+    color: #134e4a;
+  }
+  .react-guide .rg-callout.rg-tip-amber {
+    background: var(--rg-amber-soft);
+    border-left-color: #f59e0b;
+    color: #78350f;
+  }
+  .react-guide .rg-screenshot {
+    margin: 18px 0;
+    padding: 28px 20px;
+    background: #f8fafc;
+    border: 2px dashed #cbd5e1;
+    border-radius: 10px;
+    text-align: center;
+    color: var(--rg-muted);
+    font-size: 0.9rem;
+  }
+  .react-guide .rg-screenshot strong { display: block; color: #334155; margin-bottom: 4px; }
+</style>
+
+<div class="react-guide">
+  <header class="rg-hero">
+    <span class="rg-eyebrow">REACTInterface User Guide &bull; Example 2</span>
+    <h1>Adding Molecules to Your Database</h1>
+    <p>
+      Add a single molecule interactively by drawing it in Ketcher, or batch-import an entire
+      molecule dataset with alternative names and NASA/CHEMKIN thermodynamics.
+    </p>
+    <div class="rg-meta-strip">
+      <span class="rg-meta-chip">Method 1: Molecule Creator &amp; Editor</span>
+      <span class="rg-meta-chip">Method 2: Read, Check &amp; Store</span>
+      <span class="rg-meta-chip">Scope: Personal Workspace (or System for Admins)</span>
+    </div>
+  </header>
+
+  <section class="rg-card">
+    <div class="rg-step-header">
+      <span class="rg-step-letter">A</span>
+      <h2>Draw &amp; Store a Single Molecule (Molecule Creator &amp; Editor)</h2>
+    </div>
+    <p>Use this workflow when creating a new species or radical from scratch:</p>
+    <ol>
+      <li>In the left sidebar under <strong>Create &amp; Generate</strong>, click <strong>Molecule Creator &amp; Editor</strong>.</li>
+      <li>Draw the 2D molecular structure in the <strong>Ketcher</strong> canvas (including radicals if needed).</li>
+      <li>In <strong>Panel 1 (Structure Type &amp; Name)</strong>, choose <strong>Molecule</strong> (or <strong>Substructure</strong>) and enter a unique name (for example, <code>1-pentene-custom</code>).</li>
+      <li><em>(Optional)</em> In <strong>Panel 2 (Alternative Names)</strong>, add <code>CHEMKIN</code>, <code>Short</code>, or <code>Formula</code> aliases.</li>
+      <li><em>(Optional)</em> In <strong>Panel 3 (Thermodynamic Information)</strong>, paste a 4-line <strong>NASA</strong> CHEMKIN block or enter <strong>Benson Table</strong> enthalpy/entropy values.</li>
+      <li>In <strong>Panel 4 (Action Panel)</strong>, click <strong>Check Combined Database</strong> <em>(the button label dynamically reflects your active top-bar scope: Combined, Personal, or System)</em>.</li>
+    </ol>
+
+    <figure class="rg-screenshot">
+      <strong>Screenshot 1: Molecule Creator &amp; Editor with Ketcher Canvas &amp; Check Database Button</strong>
+      Replace with an &lt;img&gt; showing the drawn molecule, Panels 1&ndash;4, and the scope-aware Check button.
+    </figure>
+
+    <p>
+      After the check runs, REACTInterface displays calculated <strong>Electronic Properties</strong> and
+      <strong>Atomic Radii</strong> in Panel 6. If the structure is <strong>NEW</strong> in the checked scope,
+      the <strong>Store in Database</strong> button appears &mdash; click it to save the molecule.
+    </p>
+
+    <div class="rg-callout">
+      <strong>Scope Tip:</strong> If a molecule exists in the <strong>System</strong> catalog and you want to check
+      whether you already have a personal override, switch the top scope bar to <strong>Personal</strong> &mdash;
+      the button automatically updates to <strong>Check Personal Database</strong>.
+    </div>
+  </section>
+
+  <section class="rg-card">
+    <div class="rg-step-header">
+      <span class="rg-step-letter">B</span>
+      <h2>Batch-Import Molecules (Read, Check &amp; Store Database Input)</h2>
+    </div>
+    <p>
+      Use this 3-step pipeline when importing a multi-molecule dataset (such as an isomer family like
+      <code>alkeneC5-C10</code>):
+    </p>
+    <ol>
+      <li>In the left sidebar under <strong>Database Operations</strong> (or <strong>Create &amp; Generate</strong>), click <strong>Read, Check &amp; Store Database Input</strong>.</li>
+      <li>Set <strong>Data Structure Type</strong> to <strong>Molecule</strong> and choose your <strong>Molecule Input Mode</strong> toggle:</li>
+    </ol>
+
+    <div class="rg-table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Molecule Input Mode</th>
+            <th>Files Uploaded</th>
+            <th>When to Use</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Single SDF (supports Enriched)</strong></td>
+            <td>One <code>.sdf</code> file (plain MDL SDF, or enriched with <code>&gt; &lt;AlternativeNames&gt;</code> and <code>&gt; &lt;NASA_THERMO&gt;</code> blocks before <code>$$$$</code>).</td>
+            <td>Modern single-file imports or structures exported from Ketcher / REACT Cloud.</td>
+          </tr>
+          <tr>
+            <td><strong>All Three Files</strong></td>
+            <td><code>.sdf</code> + <code>-names.lst</code> + <code>.thm</code> <em>(legacy <code>-names.mol</code> and <code>.mol</code> index files are auto-generated automatically &mdash; no need to upload them)</em>.</td>
+            <td>Legacy REACT datasets with separate alternative names and CHEMKIN thermo files.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Enriched SDF Property Block Example</h3>
+    <pre><code>M  END
+&gt;  &lt;AlternativeNames&gt;
+CHEMKIN c5h10-1
+SHORT c5h10-1
+
+&gt;  &lt;NASA_THERMO&gt;
+c5h10-1           C   5H  10          G   300.000  5000.000 1000.000      1
+ ...
+$$$$</code></pre>
+
+    <figure class="rg-screenshot">
+      <strong>Screenshot 2: Read, Check &amp; Store &mdash; Molecule Input Mode Toggle &amp; File Pickers</strong>
+      Replace with an &lt;img&gt; showing the Single SDF vs. All Three Files toggle and upload drop zones.
+    </figure>
+
+    <h3>Execute the 3-Step Pipeline</h3>
+    <ol>
+      <li><strong>Step 1 &mdash; Read &amp; Format Check:</strong> Click <strong>Run Format Check &amp; Read</strong>. Validates SDF syntax, semi-empirical calculations, and (when in All Three Files or Enriched SDF mode) verifies all alternative names and NASA thermo entries, showing counts and any mismatch warnings.</li>
+      <li><strong>Step 2 &mdash; Database Check:</strong> Click <strong>Step 2: Database Check</strong>. Compares the molecular graphs against the database to identify which structures are <code>New</code> vs. already <code>Present</code>.</li>
+      <li><strong>Step 3 &mdash; Database Store:</strong> Click <strong>Step 3: Database Store</strong>. Atomically stores the SDF structures, attaches alternative names, and fills CHEMKIN/NASA thermodynamics in one action.</li>
+    </ol>
+
+    <figure class="rg-screenshot">
+      <strong>Screenshot 3: Step 1 Validation Summary &amp; Step 2 Existence Check Table</strong>
+      Replace with an &lt;img&gt; showing the validated molecule/alt-name/thermo chips and Step 2 results.
+    </figure>
+
+    <div class="rg-callout rg-tip-amber">
+      <strong>No More <code>-names.mol</code> Files:</strong> REACT Cloud automatically generates the internal
+      <code>-names.mol</code> and <code>.mol</code> index lists in its temporary workspace before calling
+      <code>chemdb</code>, preventing filename-sync errors.
+    </div>
+  </section>
+</div>

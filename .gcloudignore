@@ -6,6 +6,7 @@
 *
 
 !cloudbuild.yaml
+!cloudbuild.analysis.yaml
 !.dockerignore
 
 # --- 1. REACTCLOUD (C backend + Node.js Orchestrator) ---
@@ -48,6 +49,13 @@ ketcher/example/*
 ketcher/example/dist/*
 !ketcher/example/dist/standalone/
 !ketcher/example/dist/standalone/**
+
+# --- 4. ANALYSISCLOUD (AnalysisDevelop, AnalysisStable, REACTION, AnalysisBinaries) ---
+!ANALYSISCLOUD/
+!ANALYSISCLOUD/**
+ANALYSISCLOUD/AnalysisStable/lib/*.a
+ANALYSISCLOUD/**/*.o
+ANALYSISCLOUD/**/*.dbf
 
 # Common OS/IDE artifacts
 **/.DS_Store

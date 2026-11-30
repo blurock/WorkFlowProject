@@ -1,0 +1,112 @@
+<!--
+  ============================================================================
+  Elementor Text Editor Snippets: Quick Start & Workspace Basics
+  ============================================================================
+  HOW TO USE IN ELEMENTOR:
+  1. For each "TEXT EDITOR WIDGET" block below:
+     - Drag an Elementor "Text Editor" widget onto your page.
+     - Switch the widget from "Visual" to the "Text" tab.
+     - Copy & paste ONLY the HTML inside that block (inherits your site's theme styling!).
+  2. Where you see ">>> INSERT ELEMENTOR IMAGE WIDGET HERE <<<":
+     - Drag a standard Elementor "Image" widget directly below the previous Text Editor
+       and choose your screenshot from the WordPress Media Library.
+  ============================================================================
+-->
+
+
+<!-- ==================== TEXT EDITOR WIDGET 1: Intro ==================== -->
+<h1>Quick Start &amp; Workspace Basics</h1>
+<p>
+  Learn how to sign in to <strong>REACTInterface</strong>, understand the difference between
+  <strong>Combined</strong>, <strong>Personal</strong>, and <strong>System</strong> database scopes,
+  and navigate the <strong>REACT Workflows</strong> dashboard.
+</p>
+<p>
+  <strong>Live Application:</strong>
+  <a href="https://reactcloud-315685320181.europe-west1.run.app" target="_blank" rel="noopener">
+    Open REACTInterface
+  </a>
+</p>
+
+
+<!-- ==================== TEXT EDITOR WIDGET 2: Step 1 (Sign In) ==================== -->
+<h2>1. Sign In to REACTInterface</h2>
+<p>
+  Open <strong>REACTInterface</strong> in your browser. On the <strong>Authorized User Sign-In</strong> card,
+  select any of the supported sign-in methods:
+</p>
+<ul>
+  <li><strong>Continue with Google</strong></li>
+  <li><strong>Continue with GitHub</strong></li>
+  <li><strong>Continue with Facebook</strong></li>
+  <li><strong>Email &amp; Password</strong> (use the <strong>Sign In</strong>, <strong>Register</strong>, or <strong>Reset Password</strong> tabs below the divider)</li>
+</ul>
+<p>Once authenticated, you are taken directly to the <strong>REACTInterface Dashboard</strong>.</p>
+
+<!-- >>> INSERT ELEMENTOR IMAGE WIDGET HERE: Screenshot 1 — Authorized User Sign-In Page <<< -->
+
+
+<!-- ==================== TEXT EDITOR WIDGET 3: Step 2 (Top Navigation Bar) ==================== -->
+<h2>2. Understand the Top Navigation Bar</h2>
+<p>Five key controls remain available at the top of the dashboard at all times:</p>
+
+<h3>Global Data Scope Switcher (<code>Combined</code> | <code>Personal</code> | <code>System</code>)</h3>
+<p>REACT Cloud separates the shared read-only baseline chemistry database from your private personal workspace:</p>
+<table>
+  <thead>
+    <tr>
+      <th>Scope</th>
+      <th>What You See</th>
+      <th>Best For</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Combined</strong> <em>(Default)</em></td>
+      <td>Merges <strong>System</strong> baseline records with your <strong>Personal</strong> records. If you customize a System molecule or pathway under the same name, your Personal version automatically takes precedence.</td>
+      <td>Everyday work &mdash; browsing, running submechanisms, and checking whether a molecule already exists anywhere.</td>
+    </tr>
+    <tr>
+      <td><strong>Personal</strong></td>
+      <td>Shows <strong>only</strong> objects you created, imported, or customized in your personal workspace.</td>
+      <td>Reviewing your own additions and testing new species.</td>
+    </tr>
+    <tr>
+      <td><strong>System</strong></td>
+      <td>Shows <strong>only</strong> the read-only shared baseline catalog maintained by the system administrator.</td>
+      <td>Inspecting canonical reference molecules, substructures, and reaction patterns.</td>
+    </tr>
+  </tbody>
+</table>
+<blockquote>
+  <p><strong>Safe by Design:</strong> System objects are protected against accidental modification or deletion. When you store a new molecule, reaction pattern, or pathway, it is saved cleanly in your <strong>Personal</strong> workspace. <em>(Administrators also see a <code>Write: Personal | Write: System</code> toggle.)</em></p>
+</blockquote>
+
+<h3>Other Top-Bar Controls</h3>
+<ul>
+  <li><strong>Execution Logs</strong> <em>(or Logs &amp; Security Admin)</em>: Opens the hierarchical <strong>Execution Tree</strong> to inspect console logs, output artifacts, and prune older repeated runs.</li>
+  <li><strong>Admin Panel</strong> <em>(Administrators only)</em>: Runs <strong>Verify Integrity</strong> audits and provides <strong>Dump &amp; Recover</strong> database snapshots.</li>
+  <li><strong>User Profile &amp; Role Badge</strong>: Displays your account name and role (<code>RESEARCHER</code>, <code>VIEWER</code>, or <code>ADMIN</code>).</li>
+  <li><strong>Session Timer Chip &amp; Sign Out</strong>: Shows remaining session time. Click the timer chip to extend your session, or click the exit icon to sign out.</li>
+</ul>
+
+<!-- >>> INSERT ELEMENTOR IMAGE WIDGET HERE: Screenshot 2 — Dashboard Top Navigation Bar <<< -->
+
+
+<!-- ==================== TEXT EDITOR WIDGET 4: Step 3 (Workflows Sidebar) ==================== -->
+<h2>3. Navigate the REACT Workflows Sidebar</h2>
+<p>The left sidebar organizes every task into four collapsible sections:</p>
+<ul>
+  <li><strong>Explore &amp; Inspect Data (<code>EXPLORE</code>):</strong> Browse <strong>Molecules List</strong>, <strong>Reaction Patterns</strong>, <strong>Sub-Structures</strong>, <strong>Benson Groups</strong>, and <strong>Mechanisms List</strong>.</li>
+  <li><strong>Database Operations (<code>DATABASE</code>):</strong> Use <strong>Search Structure in Database</strong> (Ketcher), <strong>Read, Check &amp; Store Database Input</strong>, and the <strong>Administration Panel</strong>.</li>
+  <li><strong>Create &amp; Generate (<code>CREATE</code>):</strong> Run <strong>Submechanism from Path</strong>, <strong>Submechanism Path Set</strong>, <strong>Manage Path Sets</strong>, <strong>Combine Submechanisms</strong>, <strong>Test Reaction Pattern</strong>, <strong>Reaction Pattern Generator</strong>, and <strong>Molecule Creator &amp; Editor</strong>.</li>
+  <li><strong>Simulation &amp; Kinetics (<code>FUTURE</code>):</strong> Upcoming <strong>Ignition Delay Simulator</strong> and <strong>Laminar Flame Speed</strong> tools.</li>
+</ul>
+
+<!-- >>> INSERT ELEMENTOR IMAGE WIDGET HERE: Screenshot 3 — REACT Workflows Left Sidebar <<< -->
+
+
+<!-- ==================== TEXT EDITOR WIDGET 5: Next Step ==================== -->
+<blockquote>
+  <p><strong>Next Up:</strong> Continue to <strong>Example 1 &mdash; Exploring the Database</strong> to look up <code>butane</code>, browse the Reaction Patterns Tree, and run a graphical Ketcher search.</p>
+</blockquote>

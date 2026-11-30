@@ -1,0 +1,272 @@
+<!--
+  WordPress / Elementor HTML Widget Guide: Example 5 — Execution Logs, Integrity & Database Backups
+  Paste into an Elementor HTML widget. All styles are strictly scoped to .react-guide.
+-->
+<style>
+  .react-guide {
+    --rg-surface: #ffffff;
+    --rg-border: #e2e8f0;
+    --rg-text: #1e293b;
+    --rg-muted: #64748b;
+    --rg-primary: #0f172a;
+    --rg-primary-soft: #f1f5f9;
+    --rg-accent: #0f766e;
+    --rg-accent-soft: #f0fdfa;
+    --rg-amber-soft: #fffbeb;
+    --rg-radius: 14px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    color: var(--rg-text);
+    line-height: 1.65;
+    max-width: 920px;
+    margin: 0 auto;
+    padding: 8px 0 32px;
+  }
+  .react-guide *, .react-guide *::before, .react-guide *::after { box-sizing: border-box; }
+  .react-guide .rg-hero {
+    background: linear-gradient(135deg, #0f172a 0%, #334155 55%, #0369a1 100%);
+    color: #ffffff;
+    border-radius: var(--rg-radius);
+    padding: 36px 32px;
+    margin-bottom: 28px;
+    box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14);
+  }
+  .react-guide .rg-eyebrow {
+    display: inline-block;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    background: rgba(255, 255, 255, 0.18);
+    color: #e0f2fe;
+    padding: 4px 12px;
+    border-radius: 999px;
+    margin-bottom: 14px;
+  }
+  .react-guide .rg-hero h1 {
+    margin: 0 0 10px;
+    font-size: clamp(1.65rem, 3vw, 2.25rem);
+    line-height: 1.2;
+    color: #ffffff;
+    font-weight: 800;
+  }
+  .react-guide .rg-hero p { margin: 0; color: #e2e8f0; font-size: 1.02rem; max-width: 68ch; }
+  .react-guide .rg-meta-strip { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+  .react-guide .rg-meta-chip {
+    background: rgba(15, 23, 42, 0.45);
+    color: #f8fafc;
+    font-size: 0.82rem;
+    padding: 5px 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+  }
+  .react-guide .rg-card {
+    background: var(--rg-surface);
+    border: 1px solid var(--rg-border);
+    border-radius: var(--rg-radius);
+    padding: 26px 28px;
+    margin-bottom: 22px;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+  }
+  .react-guide .rg-step-header { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+  .react-guide .rg-step-letter {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: #1d4ed8;
+    color: #ffffff;
+    font-weight: 800;
+    font-size: 0.95rem;
+    flex-shrink: 0;
+  }
+  .react-guide h2 { margin: 0; font-size: 1.3rem; color: #0f172a; font-weight: 700; }
+  .react-guide h3 { margin: 18px 0 8px; font-size: 1.04rem; color: #0f172a; font-weight: 700; }
+  .react-guide p { margin: 0 0 12px; }
+  .react-guide ul, .react-guide ol { margin: 0 0 14px; padding-left: 22px; }
+  .react-guide li { margin-bottom: 7px; }
+  .react-guide code {
+    background: #f1f5f9;
+    color: #0f172a;
+    border: 1px solid #e2e8f0;
+    padding: 2px 6px;
+    border-radius: 5px;
+    font-size: 0.88em;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+  .react-guide pre {
+    background: #0f172a;
+    color: #e2e8f0;
+    padding: 14px 16px;
+    border-radius: 10px;
+    overflow-x: auto;
+    font-size: 0.84rem;
+    line-height: 1.5;
+    margin: 12px 0 16px;
+  }
+  .react-guide pre code { background: transparent; border: none; color: inherit; padding: 0; }
+  .react-guide .rg-table-wrap {
+    overflow-x: auto;
+    margin: 14px 0 16px;
+    border: 1px solid var(--rg-border);
+    border-radius: 10px;
+  }
+  .react-guide table { width: 100%; border-collapse: collapse; font-size: 0.92rem; margin: 0; }
+  .react-guide th {
+    background: #f1f5f9;
+    color: #0f172a;
+    text-align: left;
+    font-weight: 700;
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--rg-border);
+  }
+  .react-guide td { padding: 11px 14px; border-bottom: 1px solid #f1f5f9; vertical-align: top; }
+  .react-guide tr:last-child td { border-bottom: none; }
+  .react-guide .rg-callout {
+    background: var(--rg-accent-soft);
+    border-left: 4px solid var(--rg-accent);
+    border-radius: 8px;
+    padding: 14px 16px;
+    margin: 16px 0 0;
+    font-size: 0.93rem;
+    color: #134e4a;
+  }
+  .react-guide .rg-callout.rg-tip-amber {
+    background: var(--rg-amber-soft);
+    border-left-color: #f59e0b;
+    color: #78350f;
+  }
+  .react-guide .rg-screenshot {
+    margin: 18px 0;
+    padding: 28px 20px;
+    background: #f8fafc;
+    border: 2px dashed #cbd5e1;
+    border-radius: 10px;
+    text-align: center;
+    color: var(--rg-muted);
+    font-size: 0.9rem;
+  }
+  .react-guide .rg-screenshot strong { display: block; color: #334155; margin-bottom: 4px; }
+</style>
+
+<div class="react-guide">
+  <header class="rg-hero">
+    <span class="rg-eyebrow">REACTInterface User Guide &bull; Example 5</span>
+    <h1>Execution Logs, Integrity Audits &amp; Database Backups</h1>
+    <p>
+      Navigate the hierarchical Execution Tree, prune older superseded runs, audit database
+      integrity, and dump or recover your database as Canonical JSON or Scientific ASCII.
+    </p>
+    <div class="rg-meta-strip">
+      <span class="rg-meta-chip">Execution Logs &amp; Tree</span>
+      <span class="rg-meta-chip">Verify Integrity</span>
+      <span class="rg-meta-chip">Dump &amp; Recover (ZIP + Cloud Storage)</span>
+    </div>
+  </header>
+
+  <section class="rg-card">
+    <div class="rg-step-header">
+      <span class="rg-step-letter">A</span>
+      <h2>Navigate the Execution Tree &amp; Prune Superseded Runs</h2>
+    </div>
+    <ol>
+      <li>Click <strong>Execution Logs</strong> <em>(or <strong>Logs &amp; Security Admin</strong>)</em> in the top navigation bar.</li>
+      <li>In the left <strong>Execution Tree</strong> sidebar, branches start collapsed by default and expand in four levels:
+        <pre><code>Access Mode (DB Modifying / Read Only)
+  └── Display Label (e.g., Submechanism Generation)
+        └── Subcategory (e.g., butane)
+              └── Target (e.g., BasicLowTemperatureV3)  [+2 older]  [Prune]</code></pre>
+      </li>
+      <li>Type in the top search box (e.g., <code>butane</code> or <code>BasicLowTemperatureV3</code>) to filter and auto-expand matching branches.</li>
+      <li>Click any leaf to inspect its <strong>Firestore Document JSON</strong>, <strong>Job Output Files</strong> (including <code>execution.log</code>), and <strong>Cloud Storage Manifest</strong>.</li>
+      <li>With <strong>Latest Only</strong> enabled (default), repeated retries of the same job are grouped behind the newest run. Click <strong>+N older</strong> to inspect earlier attempts, or click <strong>Prune</strong> (or toolbar <strong>Prune Superseded</strong>) to permanently delete older runs while keeping the latest run.</li>
+    </ol>
+
+    <figure class="rg-screenshot">
+      <strong>Screenshot 1: Execution Tree Sidebar, Latest Only Toggle &amp; Category Rules</strong>
+      Replace with an &lt;img&gt; showing the expanded Execution Tree, +older pill, and Inspector pane.
+    </figure>
+
+    <div class="rg-callout">
+      <strong>Category Rules Reference:</strong> Click <strong>Category Rules</strong> in the top-right header to
+      view the exact subdivision and same-job deduplication signature used for every job category.
+    </div>
+  </section>
+
+  <section class="rg-card">
+    <div class="rg-step-header">
+      <span class="rg-step-letter">B</span>
+      <h2>Verify Database Integrity (Administration Panel)</h2>
+    </div>
+    <ol>
+      <li>Open <strong>Admin Panel</strong> from the top navigation bar (or <strong>Database Operations &rarr; Administration Panel</strong>).</li>
+      <li>Select the target scope (<strong>System Shared Catalog</strong> or <strong>Personal Workspace</strong>) at the top.</li>
+      <li>On the <strong>Verify Integrity</strong> tab, run an audit across Molecules, Substructures, Reaction Patterns, and Pathways to detect orphan records, ghost index keys, or duplicate names &mdash; and use one-click auto-sync tools to resolve them.</li>
+    </ol>
+
+    <figure class="rg-screenshot">
+      <strong>Screenshot 2: Administration Panel &mdash; Verify Integrity Audit Summary</strong>
+      Replace with an &lt;img&gt; showing the integrity audit status cards.
+    </figure>
+  </section>
+
+  <section class="rg-card">
+    <div class="rg-step-header">
+      <span class="rg-step-letter">C</span>
+      <h2>Dump &amp; Recover Your Database</h2>
+    </div>
+    <p>In the <strong>Administration Panel</strong>, click the <strong>Dump &amp; Recover</strong> tab for side-by-side backup and restore controls:</p>
+
+    <h3>1. Dump Database (Left Card)</h3>
+    <div class="rg-table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Dump Option</th>
+            <th>Choices</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Dump Format</strong></td>
+            <td>
+              <strong>Canonical JSON</strong> (1 <code>.json</code> per collection + index files &mdash; lossless &amp; instant recovery) or
+              <strong>Scientific ASCII</strong> (input-mirroring directories: <code>mol/molsdf/&lt;formula&gt;.sdf</code> grouped by isomers, <code>mol/subs/</code>, <code>rxn/rxnpats/</code>, <code>mech/pathways/</code>).
+            </td>
+          </tr>
+          <tr>
+            <td><strong>Database Scope</strong></td>
+            <td>Researchers dump their <strong>Personal</strong> objects; Administrators can dump <strong>System</strong>, <strong>Personal</strong>, or <strong>System + Personal</strong>.</td>
+          </tr>
+          <tr>
+            <td><strong>Top Directory &amp; Destination</strong></td>
+            <td>Choose the top folder name and save to <strong>Firebase / Cloud Storage</strong>, <strong>Download ZIP</strong>, or <strong>Both</strong>.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>2. Parallel Recover Database (Right Card)</h3>
+    <ol>
+      <li>Choose your recovery source: a saved <strong>Firebase / Cloud Storage Backup</strong> or uploaded local <code>.json</code> collection files.</li>
+      <li>Select your <strong>Target Scope</strong> and <strong>Restore Mode</strong>:
+        <ul>
+          <li><strong>Merge / Upsert (safe):</strong> Adds missing records and updates matching IDs/names.</li>
+          <li><strong>Clean Replace:</strong> Wipes the target scope first and loads the backup cleanly (requires confirmation).</li>
+        </ul>
+      </li>
+      <li>Click <strong>1. Dry-Run Preview</strong> to review exact <em>New</em> vs. <em>Overwrite</em> counts per collection before modifying anything, then click <strong>2. Recover Database</strong>.</li>
+    </ol>
+
+    <figure class="rg-screenshot">
+      <strong>Screenshot 3: Administration Panel &mdash; Dump &amp; Recover Side-by-Side Cards with Dry-Run Preview</strong>
+      Replace with an &lt;img&gt; showing both cards and the dry-run preview table.
+    </figure>
+
+    <div class="rg-callout rg-tip-amber">
+      <strong>Best Practice:</strong> Save a <strong>Canonical JSON</strong> backup to Firebase / Cloud Storage before
+      making large batch imports or running a <strong>Clean Replace</strong> so you can always roll back in seconds.
+    </div>
+  </section>
+</div>

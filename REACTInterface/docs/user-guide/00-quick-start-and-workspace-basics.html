@@ -1,0 +1,392 @@
+<!--
+  WordPress-Ready Modern HTML Guide: Quick Start & Workspace Basics
+  Paste into: WordPress Code Editor (⋮ -> Code editor), Custom HTML block, or Elementor HTML widget.
+  All styles are strictly scoped to .react-guide so they will not affect your WordPress theme.
+-->
+<style>
+  .react-guide {
+    --rg-bg: #f8fafc;
+    --rg-surface: #ffffff;
+    --rg-border: #e2e8f0;
+    --rg-text: #1e293b;
+    --rg-muted: #64748b;
+    --rg-primary: #1d4ed8;
+    --rg-primary-soft: #eff6ff;
+    --rg-accent: #0f766e;
+    --rg-accent-soft: #f0fdfa;
+    --rg-amber: #b45309;
+    --rg-amber-soft: #fffbeb;
+    --rg-radius: 14px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    color: var(--rg-text);
+    line-height: 1.65;
+    max-width: 920px;
+    margin: 0 auto;
+    padding: 8px 0 32px;
+  }
+  .react-guide *, .react-guide *::before, .react-guide *::after {
+    box-sizing: border-box;
+  }
+  .react-guide .rg-hero {
+    background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 60%, #0369a1 100%);
+    color: #ffffff;
+    border-radius: var(--rg-radius);
+    padding: 36px 32px;
+    margin-bottom: 28px;
+    box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14);
+  }
+  .react-guide .rg-eyebrow {
+    display: inline-block;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    background: rgba(255, 255, 255, 0.16);
+    color: #e0f2fe;
+    padding: 4px 12px;
+    border-radius: 999px;
+    margin-bottom: 14px;
+  }
+  .react-guide .rg-hero h1 {
+    margin: 0 0 10px;
+    font-size: clamp(1.65rem, 3vw, 2.25rem);
+    line-height: 1.2;
+    color: #ffffff;
+    font-weight: 800;
+  }
+  .react-guide .rg-hero p {
+    margin: 0 0 18px;
+    color: #dbeafe;
+    font-size: 1.02rem;
+    max-width: 68ch;
+  }
+  .react-guide .rg-cta {
+    display: inline-block;
+    background: #38bdf8;
+    color: #0f172a;
+    text-decoration: none;
+    font-weight: 700;
+    font-size: 0.92rem;
+    padding: 10px 18px;
+    border-radius: 8px;
+    transition: transform 0.15s ease, background 0.15s ease;
+  }
+  .react-guide .rg-cta:hover {
+    background: #7dd3fc;
+    transform: translateY(-1px);
+  }
+  .react-guide .rg-card {
+    background: var(--rg-surface);
+    border: 1px solid var(--rg-border);
+    border-radius: var(--rg-radius);
+    padding: 26px 28px;
+    margin-bottom: 22px;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+  }
+  .react-guide .rg-step-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .react-guide .rg-step-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--rg-primary);
+    color: #ffffff;
+    font-weight: 700;
+    font-size: 0.92rem;
+    flex-shrink: 0;
+  }
+  .react-guide h2 {
+    margin: 0;
+    font-size: 1.32rem;
+    color: #0f172a;
+    font-weight: 700;
+  }
+  .react-guide h3 {
+    margin: 20px 0 8px;
+    font-size: 1.05rem;
+    color: #0f172a;
+    font-weight: 700;
+  }
+  .react-guide p {
+    margin: 0 0 12px;
+  }
+  .react-guide ul, .react-guide ol {
+    margin: 0 0 14px;
+    padding-left: 22px;
+  }
+  .react-guide li {
+    margin-bottom: 6px;
+  }
+  .react-guide code {
+    background: #f1f5f9;
+    color: #0f172a;
+    border: 1px solid #e2e8f0;
+    padding: 2px 6px;
+    border-radius: 5px;
+    font-size: 0.88em;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+  .react-guide .rg-pill-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 12px 0 16px;
+  }
+  .react-guide .rg-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 12px;
+    border-radius: 999px;
+    font-size: 0.84rem;
+    font-weight: 600;
+    background: var(--rg-primary-soft);
+    color: var(--rg-primary);
+    border: 1px solid #bfdbfe;
+  }
+  .react-guide .rg-table-wrap {
+    overflow-x: auto;
+    margin: 14px 0 16px;
+    border: 1px solid var(--rg-border);
+    border-radius: 10px;
+  }
+  .react-guide table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.92rem;
+    margin: 0;
+  }
+  .react-guide th {
+    background: #f1f5f9;
+    color: #0f172a;
+    text-align: left;
+    font-weight: 700;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--rg-border);
+  }
+  .react-guide td {
+    padding: 12px 14px;
+    border-bottom: 1px solid #f1f5f9;
+    vertical-align: top;
+  }
+  .react-guide tr:last-child td {
+    border-bottom: none;
+  }
+  .react-guide .rg-callout {
+    background: var(--rg-accent-soft);
+    border-left: 4px solid var(--rg-accent);
+    border-radius: 8px;
+    padding: 14px 16px;
+    margin: 16px 0;
+    font-size: 0.93rem;
+    color: #134e4a;
+  }
+  .react-guide .rg-callout.rg-tip-amber {
+    background: var(--rg-amber-soft);
+    border-left-color: #f59e0b;
+    color: #78350f;
+  }
+  .react-guide .rg-screenshot {
+    margin: 18px 0;
+    padding: 28px 20px;
+    background: #f8fafc;
+    border: 2px dashed #cbd5e1;
+    border-radius: 10px;
+    text-align: center;
+    color: var(--rg-muted);
+    font-size: 0.9rem;
+  }
+  .react-guide .rg-screenshot strong {
+    display: block;
+    color: #334155;
+    margin-bottom: 4px;
+  }
+  .react-guide .rg-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 14px;
+    margin: 14px 0;
+  }
+  .react-guide .rg-mini-card {
+    background: #f8fafc;
+    border: 1px solid var(--rg-border);
+    border-radius: 10px;
+    padding: 16px;
+  }
+  .react-guide .rg-badge {
+    display: inline-block;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    padding: 2px 8px;
+    border-radius: 6px;
+    margin-bottom: 8px;
+    background: #dbeafe;
+    color: #1e40af;
+  }
+  .react-guide .rg-badge.accent {
+    background: #dcfce7;
+    color: #166534;
+  }
+  .react-guide .rg-badge.future {
+    background: #fef3c7;
+    color: #92400e;
+  }
+  .react-guide .rg-mini-card h4 {
+    margin: 0 0 6px;
+    font-size: 0.98rem;
+    color: #0f172a;
+  }
+  .react-guide .rg-mini-card p {
+    margin: 0;
+    font-size: 0.88rem;
+    color: #475569;
+  }
+</style>
+
+<div class="react-guide">
+  <header class="rg-hero">
+    <span class="rg-eyebrow">REACTInterface User Guide &bull; Part 0</span>
+    <h1>Quick Start &amp; Workspace Basics</h1>
+    <p>
+      Learn how to sign in to REACT Cloud, understand the Combined, Personal, and System database scopes,
+      and navigate the REACT Workflows dashboard.
+    </p>
+    <a class="rg-cta" href="https://reactcloud-315685320181.europe-west1.run.app" target="_blank" rel="noopener">
+      Open REACTInterface &rarr;
+    </a>
+  </header>
+
+  <section class="rg-card">
+    <div class="rg-step-header">
+      <span class="rg-step-num">1</span>
+      <h2>Sign In to REACTInterface</h2>
+    </div>
+    <p>
+      Open <strong>REACTInterface</strong> in your browser. On the <strong>Authorized User Sign-In</strong> card,
+      select any of the supported sign-in methods:
+    </p>
+    <div class="rg-pill-row">
+      <span class="rg-pill">Continue with Google</span>
+      <span class="rg-pill">Continue with GitHub</span>
+      <span class="rg-pill">Continue with Facebook</span>
+      <span class="rg-pill">Email &amp; Password</span>
+    </div>
+    <p>
+      If you prefer email authentication, use the <strong>Sign In</strong>, <strong>Register</strong>,
+      or <strong>Reset Password</strong> tabs below the divider. Once authenticated, you are taken
+      directly to the <strong>REACTInterface Dashboard</strong>.
+    </p>
+    <figure class="rg-screenshot">
+      <strong>Screenshot 1: Authorized User Sign-In Page</strong>
+      Replace this placeholder with an &lt;img&gt; showing the landing page sign-in card.
+    </figure>
+  </section>
+
+  <section class="rg-card">
+    <div class="rg-step-header">
+      <span class="rg-step-num">2</span>
+      <h2>Understand the Top Navigation Bar</h2>
+    </div>
+    <p>Five key controls remain available at the top of the dashboard at all times:</p>
+
+    <h3>Global Data Scope Switcher (<code>Combined</code> | <code>Personal</code> | <code>System</code>)</h3>
+    <p>
+      REACT Cloud separates the shared read-only baseline chemistry database from your private personal workspace:
+    </p>
+    <div class="rg-table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Scope</th>
+            <th>What You See</th>
+            <th>Best For</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Combined</strong> <em>(Default)</em></td>
+            <td>Merges <strong>System</strong> baseline records with your <strong>Personal</strong> records. If you customize a System molecule or pathway under the same name, your Personal version automatically takes precedence.</td>
+            <td>Everyday work &mdash; browsing, running submechanisms, and checking whether a molecule already exists anywhere.</td>
+          </tr>
+          <tr>
+            <td><strong>Personal</strong></td>
+            <td>Shows <strong>only</strong> objects you created, imported, or customized in your personal workspace.</td>
+            <td>Reviewing your own additions and testing new species.</td>
+          </tr>
+          <tr>
+            <td><strong>System</strong></td>
+            <td>Shows <strong>only</strong> the read-only shared baseline catalog maintained by the system administrator.</td>
+            <td>Inspecting canonical reference molecules, substructures, and reaction patterns.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="rg-callout">
+      <strong>Safe by Design:</strong> System objects are protected against accidental modification or deletion.
+      When you store a new molecule, reaction pattern, or pathway, it is saved cleanly in your <strong>Personal</strong> workspace.
+      <em>(Administrators also see a <code>Write: Personal | Write: System</code> toggle.)</em>
+    </div>
+
+    <h3>Other Top-Bar Controls</h3>
+    <ul>
+      <li><strong>Execution Logs</strong> <em>(or Logs &amp; Security Admin)</em>: Opens the hierarchical <strong>Execution Tree</strong> to inspect console logs, output artifacts, and prune older repeated runs.</li>
+      <li><strong>Admin Panel</strong> <em>(Administrators only)</em>: Runs <strong>Verify Integrity</strong> audits and provides <strong>Dump &amp; Recover</strong> database snapshots.</li>
+      <li><strong>User Profile &amp; Role Badge</strong>: Displays your account name and role (<code>RESEARCHER</code>, <code>VIEWER</code>, or <code>ADMIN</code>).</li>
+      <li><strong>Session Timer Chip &amp; Sign Out</strong>: Shows remaining session time. Click the timer chip to extend your session, or click the exit icon to sign out.</li>
+    </ul>
+
+    <figure class="rg-screenshot">
+      <strong>Screenshot 2: Dashboard Top Navigation Bar</strong>
+      Replace this placeholder with an &lt;img&gt; highlighting the Scope Switcher, Execution Logs, Profile, and Session Timer.
+    </figure>
+  </section>
+
+  <section class="rg-card">
+    <div class="rg-step-header">
+      <span class="rg-step-num">3</span>
+      <h2>Navigate the REACT Workflows Sidebar</h2>
+    </div>
+    <p>The left sidebar organizes every task into four collapsible sections:</p>
+
+    <div class="rg-grid-2">
+      <div class="rg-mini-card">
+        <span class="rg-badge">EXPLORE</span>
+        <h4>Explore &amp; Inspect Data</h4>
+        <p>Browse <strong>Molecules List</strong>, <strong>Reaction Patterns</strong>, <strong>Sub-Structures</strong>, <strong>Benson Groups</strong>, and <strong>Mechanisms List</strong>.</p>
+      </div>
+      <div class="rg-mini-card">
+        <span class="rg-badge">DATABASE</span>
+        <h4>Database Operations</h4>
+        <p>Use <strong>Search Structure in Database</strong> (Ketcher), <strong>Read, Check &amp; Store Database Input</strong>, and the <strong>Administration Panel</strong>.</p>
+      </div>
+      <div class="rg-mini-card">
+        <span class="rg-badge accent">CREATE</span>
+        <h4>Create &amp; Generate</h4>
+        <p>Run <strong>Submechanism from Path</strong>, <strong>Submechanism Path Set</strong>, <strong>Manage Path Sets</strong>, <strong>Combine Submechanisms</strong>, <strong>Reaction Pattern Generator</strong>, and <strong>Molecule Creator &amp; Editor</strong>.</p>
+      </div>
+      <div class="rg-mini-card">
+        <span class="rg-badge future">FUTURE</span>
+        <h4>Simulation &amp; Kinetics</h4>
+        <p>Upcoming <strong>Ignition Delay Simulator</strong> and <strong>Laminar Flame Speed</strong> tools.</p>
+      </div>
+    </div>
+
+    <figure class="rg-screenshot">
+      <strong>Screenshot 3: REACT Workflows Left Sidebar</strong>
+      Replace this placeholder with an &lt;img&gt; showing the expanded sidebar workflow categories.
+    </figure>
+
+    <div class="rg-callout rg-tip-amber">
+      <strong>Next Up:</strong> Continue to <strong>Example 1 &mdash; Exploring the Database</strong> to look up
+      <code>butane</code>, browse the Reaction Patterns Tree, and run a graphical Ketcher search.
+    </div>
+  </section>
+</div>

@@ -1,0 +1,229 @@
+<!--
+  WordPress / Elementor HTML Widget Guide: Example 3 — Creating & Testing a Reaction Pattern
+  Paste into an Elementor HTML widget. All styles are strictly scoped to .react-guide.
+-->
+<style>
+  .react-guide {
+    --rg-surface: #ffffff;
+    --rg-border: #e2e8f0;
+    --rg-text: #1e293b;
+    --rg-muted: #64748b;
+    --rg-primary: #4338ca;
+    --rg-primary-soft: #eef2ff;
+    --rg-accent: #0f766e;
+    --rg-accent-soft: #f0fdfa;
+    --rg-amber-soft: #fffbeb;
+    --rg-radius: 14px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    color: var(--rg-text);
+    line-height: 1.65;
+    max-width: 920px;
+    margin: 0 auto;
+    padding: 8px 0 32px;
+  }
+  .react-guide *, .react-guide *::before, .react-guide *::after { box-sizing: border-box; }
+  .react-guide .rg-hero {
+    background: linear-gradient(135deg, #1e1b4b 0%, #4338ca 55%, #0284c7 100%);
+    color: #ffffff;
+    border-radius: var(--rg-radius);
+    padding: 36px 32px;
+    margin-bottom: 28px;
+    box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14);
+  }
+  .react-guide .rg-eyebrow {
+    display: inline-block;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    background: rgba(255, 255, 255, 0.18);
+    color: #e0e7ff;
+    padding: 4px 12px;
+    border-radius: 999px;
+    margin-bottom: 14px;
+  }
+  .react-guide .rg-hero h1 {
+    margin: 0 0 10px;
+    font-size: clamp(1.65rem, 3vw, 2.25rem);
+    line-height: 1.2;
+    color: #ffffff;
+    font-weight: 800;
+  }
+  .react-guide .rg-hero p { margin: 0; color: #e0e7ff; font-size: 1.02rem; max-width: 68ch; }
+  .react-guide .rg-meta-strip { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+  .react-guide .rg-meta-chip {
+    background: rgba(15, 23, 42, 0.35);
+    color: #f8fafc;
+    font-size: 0.82rem;
+    padding: 5px 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+  }
+  .react-guide .rg-card {
+    background: var(--rg-surface);
+    border: 1px solid var(--rg-border);
+    border-radius: var(--rg-radius);
+    padding: 26px 28px;
+    margin-bottom: 22px;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+  }
+  .react-guide .rg-step-header { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+  .react-guide .rg-step-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: var(--rg-primary);
+    color: #ffffff;
+    font-weight: 800;
+    font-size: 0.95rem;
+    flex-shrink: 0;
+  }
+  .react-guide h2 { margin: 0; font-size: 1.3rem; color: #0f172a; font-weight: 700; }
+  .react-guide p { margin: 0 0 12px; }
+  .react-guide ul, .react-guide ol { margin: 0 0 14px; padding-left: 22px; }
+  .react-guide li { margin-bottom: 7px; }
+  .react-guide code {
+    background: #f1f5f9;
+    color: #0f172a;
+    border: 1px solid #e2e8f0;
+    padding: 2px 6px;
+    border-radius: 5px;
+    font-size: 0.88em;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+  .react-guide .rg-callout {
+    background: var(--rg-accent-soft);
+    border-left: 4px solid var(--rg-accent);
+    border-radius: 8px;
+    padding: 14px 16px;
+    margin: 16px 0 0;
+    font-size: 0.93rem;
+    color: #134e4a;
+  }
+  .react-guide .rg-callout.rg-tip-amber {
+    background: var(--rg-amber-soft);
+    border-left-color: #f59e0b;
+    color: #78350f;
+  }
+  .react-guide .rg-screenshot {
+    margin: 18px 0;
+    padding: 28px 20px;
+    background: #f8fafc;
+    border: 2px dashed #cbd5e1;
+    border-radius: 10px;
+    text-align: center;
+    color: var(--rg-muted);
+    font-size: 0.9rem;
+  }
+  .react-guide .rg-screenshot strong { display: block; color: #334155; margin-bottom: 4px; }
+  .react-guide .rg-flow-pills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 12px 0 16px;
+  }
+  .react-guide .rg-flow-pill {
+    background: var(--rg-primary-soft);
+    color: var(--rg-primary);
+    border: 1px solid #c7d2fe;
+    padding: 5px 12px;
+    border-radius: 8px;
+    font-weight: 600;
+    font-size: 0.84rem;
+  }
+  .react-guide .rg-flow-arrow { color: #94a3b8; font-weight: 700; }
+</style>
+
+<div class="react-guide">
+  <header class="rg-hero">
+    <span class="rg-eyebrow">REACTInterface User Guide &bull; Example 3</span>
+    <h1>Creating &amp; Testing a Reaction Pattern</h1>
+    <p>
+      Draw a chemical reaction template in Ketcher, map atom correspondences, validate substructures
+      against the database, store the reaction class, and test it directly on a molecule.
+    </p>
+    <div class="rg-meta-strip">
+      <span class="rg-meta-chip">Tools: Reaction Pattern Generator &amp; Test Reaction Pattern</span>
+      <span class="rg-meta-chip">Outputs: Substructures + Pattern .lst + Kinetics</span>
+    </div>
+  </header>
+
+  <section class="rg-card">
+    <div class="rg-step-header">
+      <span class="rg-step-num">1</span>
+      <h2>Draw the Reaction Template in Ketcher</h2>
+    </div>
+    <ol>
+      <li>In the left sidebar under <strong>Create &amp; Generate</strong>, click <strong>Reaction Pattern Generator</strong>.</li>
+      <li>In the <strong>Ketcher</strong> canvas, draw the <strong>Reactant(s)</strong>, add a <strong>Reaction Arrow</strong>, and draw the <strong>Product(s)</strong>.</li>
+      <li>Use Ketcher&rsquo;s <strong>Reaction Mapping Tool</strong> to number corresponding atoms between reactants and products (so REACT knows which bonds break and form).</li>
+      <li>Enter a descriptive <strong>Reaction Class Name</strong> (e.g., <code>AldehydeDecompToAlkene-Alkyl</code>) and specify the forward/reverse Arrhenius rate parameters (<code>A</code>, <code>n</code>, <code>Ea</code>).</li>
+    </ol>
+
+    <figure class="rg-screenshot">
+      <strong>Screenshot 1: Reaction Pattern Generator &mdash; Drawn Reaction with Atom Mapping in Ketcher</strong>
+      Replace with an &lt;img&gt; showing the reactants, reaction arrow, products, and numbered atom correspondences.
+    </figure>
+  </section>
+
+  <section class="rg-card">
+    <div class="rg-step-header">
+      <span class="rg-step-num">2</span>
+      <h2>Validate Substructures, Check Database &amp; Store Class</h2>
+    </div>
+    <p>Follow the toolbar workflow from left to right:</p>
+    <div class="rg-flow-pills">
+      <span class="rg-flow-pill">1. Parse / Analyze Reaction</span>
+      <span class="rg-flow-arrow">&rarr;</span>
+      <span class="rg-flow-pill">2. Check Substructures</span>
+      <span class="rg-flow-arrow">&rarr;</span>
+      <span class="rg-flow-pill">3. Check Database</span>
+      <span class="rg-flow-arrow">&rarr;</span>
+      <span class="rg-flow-pill">4. Store Class</span>
+    </div>
+    <ol>
+      <li>Click <strong>Check Substructures</strong> to verify whether each reactant/product substructure already exists in the database (reusing existing Database IDs where matched, or flagging new substructures that will be created).</li>
+      <li>Click <strong>Check Database</strong> to verify whether the reaction pattern itself already exists. <em>(If the class contains brand-new local substructures, this step is marked optional.)</em></li>
+      <li>Click <strong>Store Class</strong> to open the pre-store audit dialog, preview the generated <code>.lst</code> pattern file and rate constants, and commit the substructures and reaction pattern to your database.</li>
+    </ol>
+
+    <figure class="rg-screenshot">
+      <strong>Screenshot 2: Substructure Check Results &amp; Pre-Store Audit Preview</strong>
+      Replace with an &lt;img&gt; showing matched/new substructures and the Store Class preview dialog.
+    </figure>
+
+    <div class="rg-callout">
+      <strong>Automatic Alignment:</strong> When a reactant or product matches an existing database substructure
+      with different atom numbering, REACTInterface automatically aligns the atom correspondences so the stored
+      reaction pattern matches the canonical database IDs.
+    </div>
+  </section>
+
+  <section class="rg-card">
+    <div class="rg-step-header">
+      <span class="rg-step-num">3</span>
+      <h2>Test the Reaction Pattern on a Molecule</h2>
+    </div>
+    <p>Before using your reaction pattern in a full mechanism pathway, verify its behavior on a single molecule:</p>
+    <ol>
+      <li>In the left sidebar under <strong>Create &amp; Generate</strong>, click <strong>Test Reaction Pattern</strong>.</li>
+      <li>Draw a test molecule in Ketcher (or load one from the database), select any required <strong>Auxiliary Molecules / Radicals</strong> (e.g., <code>oxygen</code>, <code>oh-radical</code>), and select your reaction pattern.</li>
+      <li>Click <strong>Execute Reaction Pattern</strong> and inspect the generated product molecules and reaction steps.</li>
+    </ol>
+
+    <figure class="rg-screenshot">
+      <strong>Screenshot 3: Test Reaction Pattern Execution Output</strong>
+      Replace with an &lt;img&gt; showing the input molecule, selected pattern, and generated product structures.
+    </figure>
+
+    <div class="rg-callout rg-tip-amber">
+      <strong>Tip:</strong> You can also import existing ASCII reaction pattern <code>.lst</code> files in bulk
+      using <strong>Read, Check &amp; Store Database Input</strong> with <strong>Data Structure Type</strong> set
+      to <strong>Reaction Pattern</strong>.
+    </div>
+  </section>
+</div>

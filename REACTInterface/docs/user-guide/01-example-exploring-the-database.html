@@ -1,0 +1,331 @@
+<!--
+  WordPress-Ready Modern HTML Guide: Example 1 — Exploring the Database
+  Paste into: WordPress Code Editor (⋮ -> Code editor), Custom HTML block, or Elementor HTML widget.
+  All styles are strictly scoped to .react-guide so they will not affect your WordPress theme.
+-->
+<style>
+  .react-guide {
+    --rg-bg: #f8fafc;
+    --rg-surface: #ffffff;
+    --rg-border: #e2e8f0;
+    --rg-text: #1e293b;
+    --rg-muted: #64748b;
+    --rg-primary: #1d4ed8;
+    --rg-primary-soft: #eff6ff;
+    --rg-accent: #0f766e;
+    --rg-accent-soft: #f0fdfa;
+    --rg-amber-soft: #fffbeb;
+    --rg-radius: 14px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    color: var(--rg-text);
+    line-height: 1.65;
+    max-width: 920px;
+    margin: 0 auto;
+    padding: 8px 0 32px;
+  }
+  .react-guide *, .react-guide *::before, .react-guide *::after {
+    box-sizing: border-box;
+  }
+  .react-guide .rg-hero {
+    background: linear-gradient(135deg, #0f172a 0%, #0f766e 55%, #0284c7 100%);
+    color: #ffffff;
+    border-radius: var(--rg-radius);
+    padding: 36px 32px;
+    margin-bottom: 28px;
+    box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14);
+  }
+  .react-guide .rg-eyebrow {
+    display: inline-block;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    background: rgba(255, 255, 255, 0.18);
+    color: #ecfeff;
+    padding: 4px 12px;
+    border-radius: 999px;
+    margin-bottom: 14px;
+  }
+  .react-guide .rg-hero h1 {
+    margin: 0 0 10px;
+    font-size: clamp(1.65rem, 3vw, 2.25rem);
+    line-height: 1.2;
+    color: #ffffff;
+    font-weight: 800;
+  }
+  .react-guide .rg-hero p {
+    margin: 0;
+    color: #e0f2fe;
+    font-size: 1.02rem;
+    max-width: 68ch;
+  }
+  .react-guide .rg-meta-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 18px;
+  }
+  .react-guide .rg-meta-chip {
+    background: rgba(15, 23, 42, 0.35);
+    color: #f8fafc;
+    font-size: 0.82rem;
+    padding: 5px 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+  }
+  .react-guide .rg-card {
+    background: var(--rg-surface);
+    border: 1px solid var(--rg-border);
+    border-radius: var(--rg-radius);
+    padding: 26px 28px;
+    margin-bottom: 22px;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+  }
+  .react-guide .rg-step-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .react-guide .rg-step-letter {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: var(--rg-primary);
+    color: #ffffff;
+    font-weight: 800;
+    font-size: 0.95rem;
+    flex-shrink: 0;
+  }
+  .react-guide h2 {
+    margin: 0;
+    font-size: 1.3rem;
+    color: #0f172a;
+    font-weight: 700;
+  }
+  .react-guide p {
+    margin: 0 0 12px;
+  }
+  .react-guide ul, .react-guide ol {
+    margin: 0 0 14px;
+    padding-left: 22px;
+  }
+  .react-guide li {
+    margin-bottom: 7px;
+  }
+  .react-guide code {
+    background: #f1f5f9;
+    color: #0f172a;
+    border: 1px solid #e2e8f0;
+    padding: 2px 6px;
+    border-radius: 5px;
+    font-size: 0.88em;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+  .react-guide .rg-callout {
+    background: var(--rg-accent-soft);
+    border-left: 4px solid var(--rg-accent);
+    border-radius: 8px;
+    padding: 14px 16px;
+    margin: 16px 0 0;
+    font-size: 0.93rem;
+    color: #134e4a;
+  }
+  .react-guide .rg-callout.rg-tip-amber {
+    background: var(--rg-amber-soft);
+    border-left-color: #f59e0b;
+    color: #78350f;
+  }
+  .react-guide .rg-screenshot {
+    margin: 18px 0;
+    padding: 28px 20px;
+    background: #f8fafc;
+    border: 2px dashed #cbd5e1;
+    border-radius: 10px;
+    text-align: center;
+    color: var(--rg-muted);
+    font-size: 0.9rem;
+  }
+  .react-guide .rg-screenshot strong {
+    display: block;
+    color: #334155;
+    margin-bottom: 4px;
+  }
+  .react-guide .rg-pill-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 10px 0 14px;
+  }
+  .react-guide .rg-pill {
+    display: inline-block;
+    padding: 4px 12px;
+    border-radius: 999px;
+    font-size: 0.83rem;
+    font-weight: 600;
+    background: var(--rg-primary-soft);
+    color: var(--rg-primary);
+    border: 1px solid #bfdbfe;
+  }
+  .react-guide .rg-checklist {
+    list-style: none;
+    padding-left: 0;
+  }
+  .react-guide .rg-checklist li {
+    position: relative;
+    padding-left: 26px;
+  }
+  .react-guide .rg-checklist li::before {
+    content: "\2713";
+    position: absolute;
+    left: 0;
+    top: 0;
+    color: #15803d;
+    font-weight: 800;
+  }
+</style>
+
+<div class="react-guide">
+  <header class="rg-hero">
+    <span class="rg-eyebrow">REACTInterface User Guide &bull; Example 1</span>
+    <h1>Exploring the Chemistry Database</h1>
+    <p>
+      Walk through inspecting molecules, reaction patterns, substructures, Benson groups,
+      and stored mechanisms using both text search and graphical 2D Ketcher queries.
+    </p>
+    <div class="rg-meta-strip">
+      <span class="rg-meta-chip">Recommended Scope: Combined or System</span>
+      <span class="rg-meta-chip">Example Species: butane &amp; 1-pentene</span>
+      <span class="rg-meta-chip">Estimated Time: 5 minutes</span>
+    </div>
+  </header>
+
+  <section class="rg-card">
+    <div class="rg-step-header">
+      <span class="rg-step-letter">A</span>
+      <h2>Look Up a Molecule (<code>butane</code>)</h2>
+    </div>
+    <ol>
+      <li>In the left sidebar under <strong>Explore &amp; Inspect Data</strong>, click <strong>Molecules List</strong>.</li>
+      <li>Wait for the catalog to load (the top-right badge shows the item count; click <strong>Refresh Catalog List</strong> anytime to reload).</li>
+      <li>Type <code>butane</code> into the search box at the top of the <strong>Molecules List</strong> tab.</li>
+      <li>Click <strong><code>butane</code></strong> in the filtered results.</li>
+    </ol>
+
+    <figure class="rg-screenshot">
+      <strong>Screenshot 1: Molecules List Filtered for &ldquo;butane&rdquo;</strong>
+      Replace this placeholder with an &lt;img&gt; showing the search bar and filtered list.
+    </figure>
+
+    <p>REACTInterface automatically opens the <strong>Information</strong> tab with collapsible section cards:</p>
+    <ul>
+      <li><strong>2D Molecular Structure</strong> rendered interactively in <strong>Ketcher</strong></li>
+      <li><strong>Electronic Properties &amp; Shells</strong></li>
+      <li><strong>Atomic Radii, Electronegativity &amp; Charge Factors</strong></li>
+      <li><strong>Alternative Names</strong> (e.g., CHEMKIN / Short names) and <strong>Thermodynamic Data</strong> (NASA / Benson)</li>
+    </ul>
+
+    <figure class="rg-screenshot">
+      <strong>Screenshot 2: Molecule Information Tab for &ldquo;butane&rdquo;</strong>
+      Replace this placeholder with an &lt;img&gt; showing the Ketcher 2D preview and property cards.
+    </figure>
+
+    <div class="rg-callout">
+      <strong>Origin Badges:</strong> Every catalog item carries a subtle <strong>System</strong> or <strong>Personal</strong>
+      badge so you always know whether you are inspecting the shared baseline record or a personal override.
+    </div>
+  </section>
+
+  <section class="rg-card">
+    <div class="rg-step-header">
+      <span class="rg-step-letter">B</span>
+      <h2>Browse the 3-Level Reaction Patterns Tree</h2>
+    </div>
+    <p>Reaction patterns are grouped hierarchically so you can locate kinetics templates by reaction family:</p>
+    <ol>
+      <li>Under <strong>Explore &amp; Inspect Data</strong>, click <strong>Reaction Patterns</strong>.</li>
+      <li>In the <strong>Reaction Patterns Tree</strong> tab, expand a <strong>Category Prefix</strong> (Level 1), then a <strong>Generalized Reaction Pattern Class</strong> (Level 2), and click a specific <strong>Reaction Pattern</strong> (Level 3).</li>
+      <li>Switch to the <strong>Information</strong> tab to inspect the 2D Reactants &rarr; Products template in Ketcher, <strong>Atom Correspondences</strong>, and forward/reverse Arrhenius rate constants.</li>
+    </ol>
+
+    <figure class="rg-screenshot">
+      <strong>Screenshot 3: Reaction Patterns Tree &amp; Atom Correspondences</strong>
+      Replace this placeholder with an &lt;img&gt; showing an expanded branch and its Information tab.
+    </figure>
+  </section>
+
+  <section class="rg-card">
+    <div class="rg-step-header">
+      <span class="rg-step-letter">C</span>
+      <h2>Inspect Sub-Structures &amp; Benson Groups</h2>
+    </div>
+    <ul>
+      <li><strong>Sub-Structures:</strong> Click <strong>Sub-Structures</strong> under <strong>Explore &amp; Inspect Data</strong>, filter by name (e.g., an alkyl or peroxy radical motif), and click an item to view its 2D graph including meta-atoms (<code>R</code>, <code>Q</code>, <code>X</code>).</li>
+      <li><strong>Benson Groups:</strong> Click <strong>Benson Groups</strong> to inspect the group-additivity thermodynamic tables used to estimate enthalpy, entropy, and heat capacities.</li>
+    </ul>
+
+    <figure class="rg-screenshot">
+      <strong>Screenshot 4: Sub-Structures Viewer with Meta-Atoms</strong>
+      Replace this placeholder with an &lt;img&gt; of a substructure displayed in Ketcher.
+    </figure>
+  </section>
+
+  <section class="rg-card">
+    <div class="rg-step-header">
+      <span class="rg-step-letter">D</span>
+      <h2>Browse Stored Mechanisms</h2>
+    </div>
+    <ol>
+      <li>Click <strong>Mechanisms List</strong> under <strong>Explore &amp; Inspect Data</strong>.</li>
+      <li>Use the filter toggle buttons at the top of the list to focus on what you need:</li>
+    </ol>
+    <div class="rg-pill-row">
+      <span class="rg-pill">Submechanisms (from Path)</span>
+      <span class="rg-pill">Combined Mechanisms</span>
+      <span class="rg-pill">All</span>
+    </div>
+    <p>
+      Mechanisms are grouped by target molecule (for example, <code>butane</code>). Use <strong>Expand All</strong> /
+      <strong>Collapse All</strong> or click a molecule group to inspect its <code>.mech</code>, <code>.sdf</code>,
+      <code>.thm</code>, and <code>.corrs</code> files.
+    </p>
+
+    <figure class="rg-screenshot">
+      <strong>Screenshot 5: Mechanisms List Grouped by Molecule</strong>
+      Replace this placeholder with an &lt;img&gt; showing the filter toggle and expanded &ldquo;butane&rdquo; group.
+    </figure>
+  </section>
+
+  <section class="rg-card">
+    <div class="rg-step-header">
+      <span class="rg-step-letter">E</span>
+      <h2>Graphical Search with Ketcher (Bonus)</h2>
+    </div>
+    <p>When you know a molecule&rsquo;s structure rather than its database name:</p>
+    <ol>
+      <li>Under <strong>Database Operations</strong>, click <strong>Search Structure in Database</strong>.</li>
+      <li>Draw the structure (such as <code>butane</code> or <code>1-pentene</code>) in the <strong>Ketcher</strong> canvas.</li>
+      <li>Click <strong>Search Database</strong> to run an exact graph isomorphism query against your active scope and retrieve the matching Database ID and Name.</li>
+    </ol>
+
+    <figure class="rg-screenshot">
+      <strong>Screenshot 6: Graphical Structure Search Result</strong>
+      Replace this placeholder with an &lt;img&gt; showing a drawn molecule in Ketcher and the matched database ID/Name.
+    </figure>
+  </section>
+
+  <section class="rg-card">
+    <h2>Expected Outcome &amp; Quick Tips</h2>
+    <ul class="rg-checklist">
+      <li>Locate any molecule, substructure, reaction pattern, Benson group, or mechanism by name, tree hierarchy, or 2D structure.</li>
+      <li>Identify whether a record comes from the shared <strong>System</strong> baseline or your <strong>Personal</strong> workspace.</li>
+    </ul>
+    <div class="rg-callout rg-tip-amber">
+      <strong>Not seeing an expected molecule?</strong> Check the top scope bar &mdash; if it is set to <strong>Personal</strong>,
+      switch to <strong>Combined</strong> or <strong>System</strong> and click <strong>Refresh Catalog List</strong>.
+    </div>
+  </section>
+</div>

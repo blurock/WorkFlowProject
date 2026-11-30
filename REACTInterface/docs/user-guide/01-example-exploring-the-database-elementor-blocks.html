@@ -1,0 +1,112 @@
+<!--
+  ============================================================================
+  Elementor Text Editor Snippets: Example 1 — Exploring the Database
+  ============================================================================
+  HOW TO USE IN ELEMENTOR:
+  1. For each "TEXT EDITOR WIDGET" block below:
+     - Drag an Elementor "Text Editor" widget onto your page.
+     - Switch the widget from "Visual" to the "Text" tab.
+     - Copy & paste ONLY the HTML inside that block (inherits your site's theme styling!).
+  2. Where you see ">>> INSERT ELEMENTOR IMAGE WIDGET HERE <<<":
+     - Drag a standard Elementor "Image" widget directly below the previous Text Editor
+       and choose your screenshot from the WordPress Media Library.
+  ============================================================================
+-->
+
+
+<!-- ==================== TEXT EDITOR WIDGET 1: Intro ==================== -->
+<h1>Exploring the Chemistry Database</h1>
+<p>
+  In this worked example, you will explore the REACT Cloud chemistry database using
+  <strong>Explore &amp; Inspect Data</strong> and <strong>Search Structure in Database</strong>.
+  You will look up a molecule, browse the reaction patterns hierarchy, inspect substructures
+  and Benson groups, view stored mechanisms, and run a graphical 2D structure search.
+</p>
+<ul>
+  <li><strong>Recommended Scope:</strong> Combined or System</li>
+  <li><strong>Example Species:</strong> <code>butane</code> and <code>1-pentene</code></li>
+  <li><strong>Estimated Time:</strong> 5 minutes</li>
+</ul>
+
+
+<!-- ==================== TEXT EDITOR WIDGET 2: Part A (Steps) ==================== -->
+<h2>A. Look Up a Molecule (<code>butane</code>)</h2>
+<ol>
+  <li>In the left sidebar under <strong>Explore &amp; Inspect Data</strong>, click <strong>Molecules List</strong>.</li>
+  <li>Wait for the catalog to load (the top-right badge shows the item count; click <strong>Refresh Catalog List</strong> anytime to reload).</li>
+  <li>Type <code>butane</code> into the search box at the top of the <strong>Molecules List</strong> tab.</li>
+  <li>Click <strong><code>butane</code></strong> in the filtered results.</li>
+</ol>
+
+<!-- >>> INSERT ELEMENTOR IMAGE WIDGET HERE: Screenshot 1 — Molecules List filtered for "butane" <<< -->
+
+
+<!-- ==================== TEXT EDITOR WIDGET 3: Part A (Details) ==================== -->
+<p>REACTInterface automatically opens the <strong>Information</strong> tab with collapsible section cards:</p>
+<ul>
+  <li><strong>2D Molecular Structure</strong> rendered interactively in <strong>Ketcher</strong></li>
+  <li><strong>Electronic Properties &amp; Shells</strong></li>
+  <li><strong>Atomic Radii, Electronegativity &amp; Charge Factors</strong></li>
+  <li><strong>Alternative Names</strong> (e.g., CHEMKIN / Short names) and <strong>Thermodynamic Data</strong> (NASA / Benson)</li>
+</ul>
+<blockquote>
+  <p><strong>Origin Badges:</strong> Every catalog item carries a subtle <strong>System</strong> or <strong>Personal</strong> badge so you always know whether you are inspecting the shared baseline record or a personal override.</p>
+</blockquote>
+
+<!-- >>> INSERT ELEMENTOR IMAGE WIDGET HERE: Screenshot 2 — Molecule Information tab for "butane" <<< -->
+
+
+<!-- ==================== TEXT EDITOR WIDGET 4: Part B ==================== -->
+<h2>B. Browse the 3-Level Reaction Patterns Tree</h2>
+<p>Reaction patterns are grouped hierarchically so you can locate kinetics templates by reaction family:</p>
+<ol>
+  <li>Under <strong>Explore &amp; Inspect Data</strong>, click <strong>Reaction Patterns</strong>.</li>
+  <li>In the <strong>Reaction Patterns Tree</strong> tab, expand a <strong>Category Prefix</strong> (Level 1), then a <strong>Generalized Reaction Pattern Class</strong> (Level 2), and click a specific <strong>Reaction Pattern</strong> (Level 3).</li>
+  <li>Switch to the <strong>Information</strong> tab to inspect the 2D Reactants &rarr; Products template in Ketcher, <strong>Atom Correspondences</strong>, and forward/reverse Arrhenius rate constants.</li>
+</ol>
+
+<!-- >>> INSERT ELEMENTOR IMAGE WIDGET HERE: Screenshot 3 — Reaction Patterns Tree & Atom Correspondences <<< -->
+
+
+<!-- ==================== TEXT EDITOR WIDGET 5: Part C ==================== -->
+<h2>C. Inspect Sub-Structures &amp; Benson Groups</h2>
+<ul>
+  <li><strong>Sub-Structures:</strong> Click <strong>Sub-Structures</strong> under <strong>Explore &amp; Inspect Data</strong>, filter by name (e.g., an alkyl or peroxy radical motif), and click an item to view its 2D graph including meta-atoms (<code>R</code>, <code>Q</code>, <code>X</code>).</li>
+  <li><strong>Benson Groups:</strong> Click <strong>Benson Groups</strong> to inspect the group-additivity thermodynamic tables used to estimate enthalpy, entropy, and heat capacities.</li>
+</ul>
+
+<!-- >>> INSERT ELEMENTOR IMAGE WIDGET HERE: Screenshot 4 — Sub-Structures Viewer with Meta-Atoms <<< -->
+
+
+<!-- ==================== TEXT EDITOR WIDGET 6: Part D ==================== -->
+<h2>D. Browse Stored Mechanisms</h2>
+<ol>
+  <li>Click <strong>Mechanisms List</strong> under <strong>Explore &amp; Inspect Data</strong>.</li>
+  <li>Use the filter toggle buttons at the top of the list to choose between <strong>Submechanisms (from Path)</strong>, <strong>Combined Mechanisms</strong>, or <strong>All</strong>.</li>
+  <li>Mechanisms are grouped by target molecule (for example, <code>butane</code>). Use <strong>Expand All</strong> / <strong>Collapse All</strong> or click a molecule group to inspect its <code>.mech</code>, <code>.sdf</code>, <code>.thm</code>, and <code>.corrs</code> files.</li>
+</ol>
+
+<!-- >>> INSERT ELEMENTOR IMAGE WIDGET HERE: Screenshot 5 — Mechanisms List grouped by molecule <<< -->
+
+
+<!-- ==================== TEXT EDITOR WIDGET 7: Part E ==================== -->
+<h2>E. Graphical Search with Ketcher (Bonus)</h2>
+<p>When you know a molecule&rsquo;s structure rather than its database name:</p>
+<ol>
+  <li>Under <strong>Database Operations</strong>, click <strong>Search Structure in Database</strong>.</li>
+  <li>Draw the structure (such as <code>butane</code> or <code>1-pentene</code>) in the <strong>Ketcher</strong> canvas.</li>
+  <li>Click <strong>Search Database</strong> to run an exact graph isomorphism query against your active scope and retrieve the matching Database ID and Name.</li>
+</ol>
+
+<!-- >>> INSERT ELEMENTOR IMAGE WIDGET HERE: Screenshot 6 — Graphical Structure Search Result <<< -->
+
+
+<!-- ==================== TEXT EDITOR WIDGET 8: Summary & Tips ==================== -->
+<h2>Expected Outcome &amp; Quick Tips</h2>
+<ul>
+  <li>Locate any molecule, substructure, reaction pattern, Benson group, or mechanism by name, tree hierarchy, or 2D structure.</li>
+  <li>Identify whether a record comes from the shared <strong>System</strong> baseline or your <strong>Personal</strong> workspace.</li>
+</ul>
+<blockquote>
+  <p><strong>Not seeing an expected molecule?</strong> Check the top scope bar &mdash; if it is set to <strong>Personal</strong>, switch to <strong>Combined</strong> or <strong>System</strong> and click <strong>Refresh Catalog List</strong>.</p>
+</blockquote>

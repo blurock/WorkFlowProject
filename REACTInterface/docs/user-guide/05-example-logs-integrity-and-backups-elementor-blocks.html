@@ -1,0 +1,99 @@
+<!--
+  ============================================================================
+  Elementor Text Editor Snippets: Example 5 — Logs, Integrity & Database Backups
+  ============================================================================
+  HOW TO USE IN ELEMENTOR:
+  1. Paste each "TEXT EDITOR WIDGET" block into an Elementor Text Editor ("Text" tab).
+  2. Insert a standard Elementor "Image" widget at each ">>> INSERT ELEMENTOR IMAGE WIDGET HERE <<<" marker.
+  ============================================================================
+-->
+
+
+<!-- ==================== TEXT EDITOR WIDGET 1: Intro ==================== -->
+<h1>Execution Logs, Integrity Audits &amp; Database Backups</h1>
+<p>
+  Navigate the hierarchical <strong>Execution Tree</strong>, prune older superseded runs, audit database
+  integrity, and dump or recover your database as <strong>Canonical JSON</strong> or
+  <strong>Scientific ASCII</strong>.
+</p>
+
+
+<!-- ==================== TEXT EDITOR WIDGET 2: Part A (Execution Tree) ==================== -->
+<h2>A. Navigate the Execution Tree &amp; Prune Superseded Runs</h2>
+<ol>
+  <li>Click <strong>Execution Logs</strong> <em>(or <strong>Logs &amp; Security Admin</strong>)</em> in the top navigation bar.</li>
+  <li>In the left <strong>Execution Tree</strong> sidebar, branches start collapsed by default and expand in four levels:
+    <pre><code>Access Mode (DB Modifying / Read Only)
+  └── Display Label (e.g., Submechanism Generation)
+        └── Subcategory (e.g., butane)
+              └── Target (e.g., BasicLowTemperatureV3)  [+2 older]  [Prune]</code></pre>
+  </li>
+  <li>Type in the top search box (e.g., <code>butane</code> or <code>BasicLowTemperatureV3</code>) to filter and auto-expand matching branches.</li>
+  <li>Click any leaf to inspect its <strong>Firestore Document JSON</strong>, <strong>Job Output Files</strong> (including <code>execution.log</code>), and <strong>Cloud Storage Manifest</strong>.</li>
+  <li>With <strong>Latest Only</strong> enabled (default), repeated retries of the same job are grouped behind the newest run. Click <strong>+N older</strong> to inspect earlier attempts, or click <strong>Prune</strong> (or toolbar <strong>Prune Superseded</strong>) to permanently delete older runs while keeping the latest run.</li>
+</ol>
+<blockquote>
+  <p><strong>Category Rules Reference:</strong> Click <strong>Category Rules</strong> in the top-right header to view the exact subdivision and same-job deduplication signature used for every job category.</p>
+</blockquote>
+
+<!-- >>> INSERT ELEMENTOR IMAGE WIDGET HERE: Screenshot 1 — Execution Tree Sidebar & Inspector <<< -->
+
+
+<!-- ==================== TEXT EDITOR WIDGET 3: Part B (Verify Integrity) ==================== -->
+<h2>B. Verify Database Integrity (Administration Panel)</h2>
+<ol>
+  <li>Open <strong>Admin Panel</strong> from the top navigation bar (or <strong>Database Operations &rarr; Administration Panel</strong>).</li>
+  <li>Select the target scope (<strong>System Shared Catalog</strong> or <strong>Personal Workspace</strong>) at the top.</li>
+  <li>On the <strong>Verify Integrity</strong> tab, run an audit across Molecules, Substructures, Reaction Patterns, and Pathways to detect orphan records, ghost index keys, or duplicate names &mdash; and use one-click auto-sync tools to resolve them.</li>
+</ol>
+
+<!-- >>> INSERT ELEMENTOR IMAGE WIDGET HERE: Screenshot 2 — Verify Integrity Audit Summary <<< -->
+
+
+<!-- ==================== TEXT EDITOR WIDGET 4: Part C (Dump & Recover) ==================== -->
+<h2>C. Dump &amp; Recover Your Database</h2>
+<p>In the <strong>Administration Panel</strong>, click the <strong>Dump &amp; Recover</strong> tab for side-by-side backup and restore controls:</p>
+
+<h3>1. Dump Database (Left Card)</h3>
+<table>
+  <thead>
+    <tr>
+      <th>Dump Option</th>
+      <th>Choices</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Dump Format</strong></td>
+      <td><strong>Canonical JSON</strong> (1 <code>.json</code> per collection + index files &mdash; lossless &amp; instant recovery) or <strong>Scientific ASCII</strong> (input-mirroring directories: <code>mol/molsdf/&lt;formula&gt;.sdf</code> grouped by isomers, <code>mol/subs/</code>, <code>rxn/rxnpats/</code>, <code>mech/pathways/</code>).</td>
+    </tr>
+    <tr>
+      <td><strong>Database Scope</strong></td>
+      <td>Researchers dump their <strong>Personal</strong> objects; Administrators can dump <strong>System</strong>, <strong>Personal</strong>, or <strong>System + Personal</strong>.</td>
+    </tr>
+    <tr>
+      <td><strong>Top Directory &amp; Destination</strong></td>
+      <td>Choose the top folder name and save to <strong>Firebase / Cloud Storage</strong>, <strong>Download ZIP</strong>, or <strong>Both</strong>.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>2. Parallel Recover Database (Right Card)</h3>
+<ol>
+  <li>Choose your recovery source: a saved <strong>Firebase / Cloud Storage Backup</strong> or uploaded local <code>.json</code> collection files.</li>
+  <li>Select your <strong>Target Scope</strong> and <strong>Restore Mode</strong>:
+    <ul>
+      <li><strong>Merge / Upsert (safe):</strong> Adds missing records and updates matching IDs/names.</li>
+      <li><strong>Clean Replace:</strong> Wipes the target scope first and loads the backup cleanly (requires confirmation).</li>
+    </ul>
+  </li>
+  <li>Click <strong>1. Dry-Run Preview</strong> to review exact <em>New</em> vs. <em>Overwrite</em> counts per collection before modifying anything, then click <strong>2. Recover Database</strong>.</li>
+</ol>
+
+<!-- >>> INSERT ELEMENTOR IMAGE WIDGET HERE: Screenshot 3 — Dump & Recover Cards with Dry-Run Preview <<< -->
+
+
+<!-- ==================== TEXT EDITOR WIDGET 5: Best Practice ==================== -->
+<blockquote>
+  <p><strong>Best Practice:</strong> Save a <strong>Canonical JSON</strong> backup to Firebase / Cloud Storage before making large batch imports or running a <strong>Clean Replace</strong> so you can always roll back in seconds.</p>
+</blockquote>
