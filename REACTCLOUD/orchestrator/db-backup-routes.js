@@ -18,7 +18,8 @@ const {
   validateMoleculeBundle,
   computeMolecularFormulaFromRecord,
   extractAltNamesFromMolRecord,
-  buildV2000SdfBlock
+  buildV2000SdfBlock,
+  formatChemkinThermoRead
 } = require('./molecule-bundle-utils');
 
 const DUMP_COLLECTIONS = [
@@ -870,6 +871,396 @@ function setupDbBackupAndMoleculeBundleRoutes(app, deps) {
     } catch (err) {
       console.error('[DB Recover Error]', err);
       return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  /**
+   * 7. POST /api/db/export-for-transfer
+   * Exports selected REACTCLOUD database items (single or multiple) into ready-to-translate
+   * payloads for AnalysisSuite ("Transfer to AnalysisSuite" -> "From REACT Database").
+   * Respects viewScope (Personal / System / All).
+   */
+  app.post('/api/db/export-for-transfer', authenticateUser, async (req, res) => {
+    try {
+      const ctx = resolveScopeContext(req);
+      const {
+        objectType = 'molecules',
+        names = [],
+        mechName = '',
+        rootName: requestedRootName = ''
+      } = req.body || {};
+
+      const cleanNames = Array.isArray(names)
+        ? Array.from(new Set(names.map(n => String(n || '').trim()).filter(Boolean)))
+        : [];
+      const warnings = [];
+      const missingNames = [];
+
+      const extractRateConstants = (rc) => {
+        if (!rc || typeof rc !== 'object') return null;
+        const A = Number(rc.Aconstant ?? rc.A ?? 0);
+        const n = Number(rc.TempExp ?? rc.n ?? 0);
+        const Ea = Number(rc.Energy ?? rc.Ea ?? 0);
+        if (!Number.isFinite(A) || A === 0) return null;
+        return { A, n: Number.isFinite(n) ? n : 0, Ea: Number.isFinite(Ea) ? Ea : 0 };
+      };
+
+      const defaultRoot =
+        requestedRootName.trim() ||
+        (mechName ? sanitizeDirToken(mechName, 'TransferredMechanism') : '') ||
+        (cleanNames.length === 1
+          ? sanitizeDirToken(cleanNames[0], 'Transferred')
+          : `${objectType}_${cleanNames.length || 1}`);
+
+      // --- Case A: Stored Mechanism (Generated / Catalog / Reactions from Mechanism) ---
+      if (
+        (objectType === 'mechanism_generated' ||
+          objectType === 'mechanism_catalog' ||
+          (objectType === 'reactions' && mechName)) &&
+        mechName
+      ) {
+        const namespaces = [];
+        if (ctx.viewScope === 'personal') {
+          namespaces.push({ uid: ctx.personalUid, scope: 'personal' });
+        } else if (ctx.viewScope === 'system') {
+          namespaces.push({ uid: ctx.systemUid, scope: 'system' });
+        } else {
+          namespaces.push({ uid: ctx.personalUid, scope: 'personal' });
+          if (ctx.systemUid !== ctx.personalUid) {
+            namespaces.push({ uid: ctx.systemUid, scope: 'system' });
+          }
+        }
+
+        let mechDoc = null;
+        for (const ns of namespaces) {
+          const snap = await firestore.collection('users').doc(ns.uid).collection('mechanisms').doc(mechName).get();
+          if (snap.exists) {
+            mechDoc = { ...snap.data(), scope: ns.scope };
+            break;
+          }
+        }
+
+        if (!mechDoc) {
+          return res.status(404).json({ ok: false, error: `Stored mechanism '${mechName}' not found.` });
+        }
+
+        const files = Array.isArray(mechDoc.files) ? mechDoc.files : [];
+        const findGcs = (type, ext) => {
+          const hit = files.find(f => f.fileType === type || (f.filename && f.filename.toLowerCase().endsWith(ext)));
+          return hit?.gcsPath || '';
+        };
+
+        const mechGcsPath = findGcs('mech', '.mech');
+        const sdfGcsPath = findGcs('sdf', '.sdf');
+        const thmGcsPath = findGcs('thm', '.thm');
+        const corrsGcsPath = findGcs('corrs', '.corrs');
+
+        if (!mechGcsPath) warnings.push(`Mechanism '${mechName}' has no stored .mech artifact.`);
+        if (objectType !== 'reactions' && !sdfGcsPath) warnings.push(`Mechanism '${mechName}' has no stored .sdf artifact.`);
+        if (objectType !== 'reactions' && !thmGcsPath) warnings.push(`Mechanism '${mechName}' has no stored .thm artifact.`);
+
+        return res.json({
+          ok: true,
+          objectType,
+          rootName: sanitizeDirToken(requestedRootName || mechDoc.mechName || mechName, 'TransferredMechanism'),
+          mechName: mechDoc.mechName || mechName,
+          mechGcsPath,
+          sdfGcsPath,
+          thmGcsPath,
+          corrsGcsPath,
+          resolvedCount: 1,
+          missingNames: [],
+          warnings
+        });
+      }
+
+      if (cleanNames.length === 0) {
+        return res.status(400).json({
+          ok: false,
+          error: `Please select at least one item from the REACT database for '${objectType}'.`
+        });
+      }
+
+      // --- Case B: Molecules ---
+      if (objectType === 'molecules') {
+        const sdfBlocks = [];
+        const thmBlocks = [];
+        const corrLines = [];
+        const seenThermoSpecies = new Set();
+
+        for (const name of cleanNames) {
+          const rec = await scopedResolver.fetchRecord(ctx, { dbName: 'Molecules', type: 'string', key: name });
+          if (!rec.found || !rec.data) {
+            missingNames.push(name);
+            continue;
+          }
+          const mol = rec.data;
+          const canonicalName = String(mol.Name || name).trim();
+          const id = mol.ID !== undefined ? mol.ID : (rec.keyId || 0);
+          sdfBlocks.push(buildV2000SdfBlock(canonicalName, id, mol));
+
+          const alts = extractAltNamesFromMolRecord(mol);
+          const chemkinAlt = alts.find(a => /chemkin/i.test(a.type)) || alts[0];
+          if (chemkinAlt?.value) {
+            corrLines.push(`${canonicalName}   ${chemkinAlt.value}`);
+          }
+
+          // Resolve NASA-7 thermodynamics if stored on the molecule or in Thermodynamics DB
+          let thermoStr = null;
+          if (typeof mol.nasaThermo === 'string' && mol.nasaThermo.trim()) {
+            thermoStr = mol.nasaThermo.trim();
+          } else {
+            const lookupCandidates = Array.from(
+              new Set([canonicalName, ...alts.map(a => a.value)].filter(Boolean))
+            );
+            for (const cand of lookupCandidates) {
+              const thmRec = await scopedResolver
+                .fetchRecord(ctx, { dbName: 'Thermodynamics', type: 'string', key: cand })
+                .catch(() => ({ found: false }));
+              if (thmRec.found && thmRec.data) {
+                thermoStr = formatChemkinThermoRead(thmRec.data, cand);
+                if (thermoStr) break;
+              }
+            }
+          }
+
+          if (thermoStr) {
+            const spKey = thermoStr.split('\n')[0].slice(0, 18).trim();
+            if (!seenThermoSpecies.has(spKey)) {
+              seenThermoSpecies.add(spKey);
+              thmBlocks.push(thermoStr);
+            }
+          }
+        }
+
+        if (missingNames.length > 0) {
+          warnings.push(`Could not find ${missingNames.length} molecule(s) in current scope: ${missingNames.join(', ')}`);
+        }
+
+        return res.json({
+          ok: sdfBlocks.length > 0,
+          objectType,
+          rootName: defaultRoot,
+          sdfText: sdfBlocks.length > 0 ? sdfBlocks.join('\n') + '\n' : '',
+          thmText:
+            thmBlocks.length > 0
+              ? `THERMO\n   300.000  1000.000  5000.000\n${thmBlocks.join('\n')}\nEND\n`
+              : '',
+          corrsText: corrLines.length > 0 ? corrLines.join('\n') + '\n' : '',
+          resolvedCount: sdfBlocks.length,
+          thermoResolvedCount: thmBlocks.length,
+          missingNames,
+          warnings
+        });
+      }
+
+      // --- Case C: Substructures ---
+      if (objectType === 'substructures') {
+        const sdfBlocks = [];
+        for (const name of cleanNames) {
+          const rec = await scopedResolver.fetchRecord(ctx, { dbName: 'Substructures', type: 'string', key: name });
+          if (!rec.found || !rec.data) {
+            missingNames.push(name);
+            continue;
+          }
+          const sub = rec.data;
+          const canonicalName = String(sub.Name || name).trim();
+          const id = sub.ID !== undefined ? sub.ID : (rec.keyId || 0);
+          sdfBlocks.push(buildV2000SdfBlock(canonicalName, id, sub));
+        }
+
+        if (missingNames.length > 0) {
+          warnings.push(`Could not find ${missingNames.length} substructure(s) in current scope: ${missingNames.join(', ')}`);
+        }
+
+        return res.json({
+          ok: sdfBlocks.length > 0,
+          objectType,
+          rootName: defaultRoot,
+          sdfText: sdfBlocks.length > 0 ? sdfBlocks.join('\n') + '\n' : '',
+          resolvedCount: sdfBlocks.length,
+          missingNames,
+          warnings
+        });
+      }
+
+      // --- Case D: Reaction Patterns (multi-select) ---
+      if (objectType === 'reaction_patterns') {
+        const patternsList = [];
+        const substructureCache = new Map(); // id/name -> { name, sdf }
+
+        const resolveSubstructure = async (ref) => {
+          const cacheKey = String(ref);
+          if (substructureCache.has(cacheKey)) {
+            return substructureCache.get(cacheKey);
+          }
+          const isNumeric = typeof ref === 'number' || (/^\d+$/.test(cacheKey));
+          const rec = await scopedResolver.fetchRecord(ctx, {
+            dbName: 'Substructures',
+            type: isNumeric ? 'int' : 'string',
+            key: isNumeric ? Number(ref) : cacheKey
+          });
+          if (rec.found && rec.data) {
+            const subName = String(rec.data.Name || cacheKey).trim();
+            const subId = rec.data.ID !== undefined ? rec.data.ID : (rec.keyId || 0);
+            const entry = {
+              name: subName,
+              sdf: buildV2000SdfBlock(subName, subId, rec.data)
+            };
+            substructureCache.set(cacheKey, entry);
+            substructureCache.set(subName, entry);
+            return entry;
+          }
+          const fallback = { name: `Sub_${cacheKey}`, sdf: null };
+          substructureCache.set(cacheKey, fallback);
+          warnings.push(`Substructure reference '${cacheKey}' not found in Substructures DB.`);
+          return fallback;
+        };
+
+        for (const name of cleanNames) {
+          const rec = await scopedResolver.fetchRecord(ctx, { dbName: 'ReactionPatterns', type: 'string', key: name });
+          if (!rec.found || !rec.data) {
+            missingNames.push(name);
+            continue;
+          }
+          const pat = rec.data;
+          const patName = String(pat.Name || name).trim();
+          const rawReactants = Array.isArray(pat.Reactants) ? pat.Reactants : [];
+          const rawProducts = Array.isArray(pat.Products) ? pat.Products : [];
+
+          const reactantNames = [];
+          for (const rRef of rawReactants) {
+            const resolved = await resolveSubstructure(rRef?.ID ?? rRef?.id ?? rRef?.Name ?? rRef);
+            reactantNames.push(resolved.name);
+          }
+
+          const productNames = [];
+          for (const pRef of rawProducts) {
+            const resolved = await resolveSubstructure(pRef?.ID ?? pRef?.id ?? pRef?.Name ?? pRef);
+            productNames.push(resolved.name);
+          }
+
+          patternsList.push({
+            name: patName,
+            reactants: reactantNames,
+            products: productNames,
+            forward: extractRateConstants(pat.Data?.Forward) || { A: 1.0e12, n: 0.0, Ea: 0.0 },
+            reverse: extractRateConstants(pat.Data?.Reverse),
+            reference: `[REACTPattern:${patName}]`
+          });
+        }
+
+        const uniqueSdfBlocks = [];
+        const emittedSubNames = new Set();
+        for (const entry of substructureCache.values()) {
+          if (entry.sdf && !emittedSubNames.has(entry.name)) {
+            emittedSubNames.add(entry.name);
+            uniqueSdfBlocks.push(entry.sdf);
+          }
+        }
+
+        if (missingNames.length > 0) {
+          warnings.push(`Could not find ${missingNames.length} reaction pattern(s): ${missingNames.join(', ')}`);
+        }
+
+        return res.json({
+          ok: patternsList.length > 0,
+          objectType,
+          rootName: defaultRoot,
+          sdfText: uniqueSdfBlocks.length > 0 ? uniqueSdfBlocks.join('\n') + '\n' : '',
+          patternsList,
+          resolvedCount: patternsList.length,
+          substructureCount: uniqueSdfBlocks.length,
+          missingNames,
+          warnings
+        });
+      }
+
+      // --- Case E: Reactions from Reactions DB (multi-select) ---
+      if (objectType === 'reactions') {
+        const reactionsList = [];
+        const moleculeCache = new Map();
+
+        const resolveMolecule = async (ref) => {
+          const cacheKey = String(ref);
+          if (moleculeCache.has(cacheKey)) {
+            return moleculeCache.get(cacheKey);
+          }
+          const isNumeric = typeof ref === 'number' || (/^\d+$/.test(cacheKey));
+          const rec = await scopedResolver.fetchRecord(ctx, {
+            dbName: 'Molecules',
+            type: isNumeric ? 'int' : 'string',
+            key: isNumeric ? Number(ref) : cacheKey
+          });
+          if (rec.found && rec.data) {
+            const molName = String(rec.data.Name || cacheKey).trim();
+            const molId = rec.data.ID !== undefined ? rec.data.ID : (rec.keyId || 0);
+            const entry = {
+              name: molName,
+              sdf: buildV2000SdfBlock(molName, molId, rec.data)
+            };
+            moleculeCache.set(cacheKey, entry);
+            moleculeCache.set(molName, entry);
+            return entry;
+          }
+          const fallback = { name: `Mol_${cacheKey}`, sdf: null };
+          moleculeCache.set(cacheKey, fallback);
+          warnings.push(`Molecule reference '${cacheKey}' not found in Molecules DB.`);
+          return fallback;
+        };
+
+        for (const name of cleanNames) {
+          const rec = await scopedResolver.fetchRecord(ctx, { dbName: 'Reactions', type: 'string', key: name });
+          if (!rec.found || !rec.data) {
+            missingNames.push(name);
+            continue;
+          }
+          const rxn = rec.data;
+          const rxnName = String(rxn.Name || name).trim();
+          const rawReactants = Array.isArray(rxn.Reactants) ? rxn.Reactants : [];
+          const rawProducts = Array.isArray(rxn.Products) ? rxn.Products : [];
+
+          const reactantNames = [];
+          for (const rRef of rawReactants) {
+            const resolved = await resolveMolecule(rRef?.ID ?? rRef?.id ?? rRef?.Name ?? rRef);
+            reactantNames.push(resolved.name);
+          }
+
+          const productNames = [];
+          for (const pRef of rawProducts) {
+            const resolved = await resolveMolecule(pRef?.ID ?? pRef?.id ?? pRef?.Name ?? pRef);
+            productNames.push(resolved.name);
+          }
+
+          reactionsList.push({
+            name: rxnName,
+            reactants: reactantNames,
+            products: productNames,
+            forward: extractRateConstants(rxn.Data?.Forward),
+            reverse: extractRateConstants(rxn.Data?.Reverse),
+            reference: `[REACTCloud:${rxnName}]`
+          });
+        }
+
+        if (missingNames.length > 0) {
+          warnings.push(`Could not find ${missingNames.length} reaction(s): ${missingNames.join(', ')}`);
+        }
+
+        return res.json({
+          ok: reactionsList.length > 0,
+          objectType,
+          rootName: defaultRoot,
+          reactionsList,
+          resolvedCount: reactionsList.length,
+          missingNames,
+          warnings
+        });
+      }
+
+      return res.status(400).json({ ok: false, error: `Unsupported objectType '${objectType}'` });
+    } catch (err) {
+      console.error('[Export For Transfer Error]', err);
+      return res.status(err.statusCode || 500).json({ ok: false, error: err.message });
     }
   });
 }

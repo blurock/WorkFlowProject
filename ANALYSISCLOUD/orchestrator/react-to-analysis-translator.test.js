@@ -187,3 +187,32 @@ test('translateForAnalysisSuite(mechanism_generated & mechanism_catalog) handles
   assert.ok(catRes.prgScript.includes('ReadRxn Reaction Molecule ButaneCatalog.rxn More'));
   assert.ok(catRes.prgScript.includes('ReadMech Mechanisms ButaneCatalog.mech'));
 });
+
+test('translateForAnalysisSuite(reaction_patterns) handles DB patternsList + substructures sdfText', () => {
+  const subsSdf = fs.readFileSync(
+    path.join(WORKSPACE_ROOT, 'REACTCLOUD/data/rxn/TestPatts.sdf'),
+    'utf8'
+  );
+  const res = translateForAnalysisSuite({
+    objectType: 'reaction_patterns',
+    rootName: 'DbPatterns_2',
+    sdfText: subsSdf,
+    patternsList: [
+      {
+        name: 'H-Abstraction-Test',
+        reactants: ['methyl-radical', 'aldehyde-group'],
+        products: ['methane', 'acyl-radical'],
+        forward: { A: 1.5e12, n: 0.0, Ea: 35.2 },
+        reverse: null,
+        reference: '[REACTPattern:H-Abstraction-Test]'
+      }
+    ]
+  });
+
+  assert.equal(res.report.patternCount, 1);
+  assert.ok(res.report.extractedSubstructureCount > 0);
+  assert.ok(res.files['DbPatterns_2-substructures.sdf']);
+  assert.ok(res.files['DbPatterns_2.rxn'].includes('H-Abstraction-Test  methyl-radical + aldehyde-group = methane + acyl-radical'));
+  assert.ok(res.prgScript.includes('ReadMol Substructure DbPatterns_2-substructures.sdf'));
+  assert.ok(res.prgScript.includes('ReadRxn Patterns SubStructure DbPatterns_2.rxn More'));
+});

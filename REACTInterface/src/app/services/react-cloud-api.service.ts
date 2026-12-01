@@ -65,8 +65,44 @@ export interface StoredMechanismDocument {
   reactionCount: number;
   moleculeCount: number;
   jobId?: string;
+  scope?: 'system' | 'personal';
+  overridesSystem?: boolean;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface DbSummaryItem {
+  ID: number;
+  Name: string;
+  docId?: string;
+  scope?: 'system' | 'personal';
+  isSystem?: boolean;
+  isPersonal?: boolean;
+  overridesSystem?: boolean;
+}
+
+export interface ExportForTransferResponse {
+  ok: boolean;
+  objectType: string;
+  rootName: string;
+  mechName?: string;
+  mechGcsPath?: string;
+  sdfGcsPath?: string;
+  thmGcsPath?: string;
+  corrsGcsPath?: string;
+  sdfText?: string;
+  thmText?: string;
+  corrsText?: string;
+  mechText?: string;
+  rxnText?: string;
+  reactionsList?: unknown[];
+  patternsList?: unknown[];
+  resolvedCount: number;
+  thermoResolvedCount?: number;
+  substructureCount?: number;
+  missingNames: string[];
+  warnings: string[];
+  error?: string;
 }
 
 export interface ApiRunSubmechanismResponse {
@@ -731,6 +767,38 @@ export class ReactCloudApiService {
   }): Observable<any> {
     return this.http.post<any>(
       `${this.baseUrl}/api/molecules/store-bundle`,
+      payload
+    );
+  }
+
+  /**
+   * Lists database records (ID, Name, scope) for a given REACTCLOUD database collection
+   * (e.g., 'Molecules', 'Substructures', 'ReactionPatterns', 'Reactions').
+   */
+  public listDbSummary(dbName: string): Observable<{ count: number; items: DbSummaryItem[] }> {
+    return this.http.post<{ count: number; items: DbSummaryItem[] }>(
+      `${this.baseUrl}/api/db/listSummary`,
+      { dbName, fields: ['ID', 'Name'] }
+    ).pipe(
+      map((res: any) => ({
+        count: res?.count ?? (Array.isArray(res?.items) ? res.items.length : (Array.isArray(res?.records) ? res.records.length : 0)),
+        items: (res?.items || res?.records || []) as DbSummaryItem[]
+      }))
+    );
+  }
+
+  /**
+   * Exports selected REACTCLOUD database objects (single or multiple) into ready-to-translate
+   * payloads for AnalysisSuite ("Transfer to AnalysisSuite").
+   */
+  public exportDbForTransfer(payload: {
+    objectType: string;
+    names?: string[];
+    mechName?: string;
+    rootName?: string;
+  }): Observable<ExportForTransferResponse> {
+    return this.http.post<ExportForTransferResponse>(
+      `${this.baseUrl}/api/db/export-for-transfer`,
       payload
     );
   }

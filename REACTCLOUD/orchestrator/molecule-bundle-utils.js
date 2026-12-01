@@ -538,6 +538,60 @@ function buildV2000SdfBlock(name, id, rawData, options = {}) {
   return [coreBlock, ...extraBlocks, '$$$$'].join('\n');
 }
 
+/**
+ * Formats a Firestore ChemkinThermoRead JSON document into a standard 4-line
+ * 80-column CHEMKIN NASA-7 polynomial block (mirrors StringMoleculeStandardChemkinThermo in chemkinutil.c).
+ */
+function formatChemkinThermoRead(thermo, fallbackSpecies = '') {
+  if (!thermo || typeof thermo !== 'object') return null;
+  const upper = thermo.UpperTempCoefficients?.Coefficients || thermo.upperTempCoefficients;
+  const lower = thermo.LowerTempCoefficients?.Coefficients || thermo.lowerTempCoefficients;
+  if (!Array.isArray(upper) || upper.length < 7 || !Array.isArray(lower) || lower.length < 7) {
+    return null;
+  }
+
+  const species = String(thermo.Species || thermo.Name || fallbackSpecies || 'SPECIES').trim().slice(0, 18);
+  const atoms = Array.isArray(thermo.AtomicSet?.Atoms) ? thermo.AtomicSet.Atoms : [];
+  let atomStr = '';
+  for (let i = 0; i < 4; i++) {
+    const a = atoms[i];
+    const sym = a && a.Name && Number(a.Formula) > 0 ? String(a.Name).trim().slice(0, 2) : '';
+    const cnt = a && a.Name && Number(a.Formula) > 0 ? String(Math.round(Number(a.Formula))).padStart(3, ' ') : '   ';
+    atomStr += sym.padEnd(2, ' ') + cnt;
+  }
+
+  const lowT = Number(thermo.LowTemperature ?? 300.0);
+  const highT = Number(thermo.HighTemperature ?? 5000.0);
+  const commonT = Number(thermo.CommonTemperature ?? 1000.0);
+  const phase = typeof thermo.Phase === 'string' && thermo.Phase.trim() ? thermo.Phase.trim()[0] : 'G';
+
+  const fmtCoeff = (val) => {
+    const num = Number(val || 0);
+    const s = num.toExponential(8);
+    // Normalize e+0 -> e+00 (Fortran 2-digit exponent style expected by NASA readers)
+    const normalized = s.replace(/e([+-])(\d)$/i, 'e$10$2');
+    return normalized.padStart(15, ' ');
+  };
+
+  const line1 =
+    species.padEnd(18, ' ') +
+    '      ' +
+    atomStr +
+    phase +
+    lowT.toFixed(3).padStart(10, ' ') +
+    highT.toFixed(3).padStart(10, ' ') +
+    commonT.toFixed(3).padStart(8, ' ') +
+    '      1';
+  const line2 =
+    fmtCoeff(upper[0]) + fmtCoeff(upper[1]) + fmtCoeff(upper[2]) + fmtCoeff(upper[3]) + fmtCoeff(upper[4]) + '    2';
+  const line3 =
+    fmtCoeff(upper[5]) + fmtCoeff(upper[6]) + fmtCoeff(lower[0]) + fmtCoeff(lower[1]) + fmtCoeff(lower[2]) + '    3';
+  const line4 =
+    fmtCoeff(lower[3]) + fmtCoeff(lower[4]) + fmtCoeff(lower[5]) + fmtCoeff(lower[6]) + '                   4';
+
+  return [line1, line2, line3, line4].join('\n');
+}
+
 module.exports = {
   parseEnrichedSdf,
   parseNamesLst,
@@ -545,5 +599,6 @@ module.exports = {
   validateMoleculeBundle,
   computeMolecularFormulaFromRecord,
   extractAltNamesFromMolRecord,
-  buildV2000SdfBlock
+  buildV2000SdfBlock,
+  formatChemkinThermoRead
 };

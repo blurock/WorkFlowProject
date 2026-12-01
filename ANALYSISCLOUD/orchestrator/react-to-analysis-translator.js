@@ -770,6 +770,7 @@ function translateReactions({
 function translateReactionPatterns({
   rootName = 'TransferredPattern',
   rxnText = '',
+  sdfText = '',
   patternsList = null,
   forward = { A: 1.0e12, n: 0.0, Ea: 0.0 },
   reverse = null,
@@ -783,6 +784,16 @@ function translateReactionPatterns({
   let reactions = [];
 
   if (Array.isArray(patternsList) && patternsList.length > 0) {
+    if (sdfText && sdfText.trim()) {
+      const parsedSubs = parseReactSdf(sdfText);
+      warnings.push(...parsedSubs.warnings);
+      parsedSubs.records.forEach((rec) => extractedSubstructures.push(rec));
+      if (extractedSubstructures.length > 0) {
+        const subFile = `${cleanRoot}-substructures.sdf`;
+        files[subFile] = emitAnalysisSdf(extractedSubstructures);
+        prgLines.push(`ReadMol Substructure ${subFile}`);
+      }
+    }
     reactions = patternsList.map((p, idx) => ({
       name: p.name || `${cleanRoot}_${idx + 1}`,
       reactants: p.reactants || [],

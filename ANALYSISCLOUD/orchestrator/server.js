@@ -228,7 +228,8 @@ app.use(
     runner: analysisRunner,
     logWriter: analysisLogWriter,
     storage,
-    bucketName: BUCKET_NAME
+    bucketName: BUCKET_NAME,
+    systemUid: SYSTEM_UID
   })
 );
 

@@ -100,7 +100,7 @@ function createAnalysisLogWriter({ firestore, storage, bucketName }) {
     jobId,
     jobCategory = 'analysis_run_prg',
     accessMode,
-    status = 'completed',
+    status = 'SUCCESS',
     exitCode = 0,
     durationMs = 0,
     commandSummary = '',
@@ -207,6 +207,15 @@ function createAnalysisLogWriter({ firestore, storage, bucketName }) {
     const totalSizeBytes = fileManifest.reduce((sum, f) => sum + (f.sizeBytes || 0), 0);
     const artifactPaths = fileManifest.map((f) => f.gcsPath);
 
+    const normalizedStatus =
+      String(status || '').toUpperCase() === 'COMPLETED' || String(status || '').toUpperCase() === 'SUCCESS'
+        ? 'SUCCESS'
+        : String(status || '').toUpperCase() === 'FAILED' || String(status || '').toUpperCase() === 'ERROR'
+          ? 'FAILED'
+          : Number(exitCode) === 0
+            ? 'SUCCESS'
+            : 'FAILED';
+
     const docPayload = {
       jobId,
       sessionId: String(sessionId || 'default_session'),
@@ -227,7 +236,7 @@ function createAnalysisLogWriter({ firestore, storage, bucketName }) {
       subCategory: taxonomy.subCategory,
       targetName: taxonomy.targetName,
       jobSignature: taxonomy.jobSignature,
-      status,
+      status: normalizedStatus,
       exitCode: Number(exitCode),
       durationMs: Number(durationMs) || 0,
       commandSummary: String(commandSummary || '').slice(0, 500),

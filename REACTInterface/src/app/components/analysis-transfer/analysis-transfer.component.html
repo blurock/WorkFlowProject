@@ -6,7 +6,7 @@
         <div>
           <h2 class="page-title">Transfer to AnalysisSuite</h2>
           <p class="page-subtitle">
-            Stage 1 Prerequisite: Translate REACTCLOUD mechanisms, molecules, substructures, reactions, and reaction patterns into AnalysisSuite before running analysis.
+            Stage 1 Prerequisite: Select objects directly from the REACT database or upload files to translate into AnalysisSuite before running analysis.
           </p>
         </div>
       </div>
@@ -15,7 +15,10 @@
         Refresh Projects
       </button>
     </div>
-    <mat-progress-bar *ngIf="isLoadingContext || isPreviewing || isTransferring" mode="indeterminate"></mat-progress-bar>
+    <mat-progress-bar
+      *ngIf="isLoadingContext || isLoadingMechanisms || isLoadingDbCatalog || isPreviewing || isTransferring"
+      mode="indeterminate"
+    ></mat-progress-bar>
   </mat-card>
 
   <div class="alert-banner error-banner" *ngIf="errorMessage" role="alert">
@@ -51,7 +54,7 @@
   <mat-card class="section-card mat-elevation-z1">
     <h3 class="section-heading">
       <span class="step-pill">2</span>
-      Target Project &amp; REACT Source Files
+      Target Project &amp; REACT Source Data
     </h3>
 
     <div class="form-grid">
@@ -73,7 +76,7 @@
 
       <mat-form-field appearance="outline">
         <mat-label>Root / Mechanism Name</mat-label>
-        <input matInput [(ngModel)]="rootName" placeholder="e.g. ButaneLowTemp" />
+        <input matInput [(ngModel)]="rootName" (ngModelChange)="onRootNameManualInput()" placeholder="e.g. ButaneLowTemp" />
       </mat-form-field>
 
       <mat-form-field appearance="outline">
@@ -125,13 +128,346 @@
     <!-- Source Mode Switcher -->
     <div class="source-mode-row">
       <span class="source-label">Input Source:</span>
-      <mat-button-toggle-group [(ngModel)]="inputSourceMode" aria-label="Source input mode">
-        <mat-button-toggle value="upload">Upload / Paste Files</mat-button-toggle>
-        <mat-button-toggle value="gcs">REACT Cloud Storage (GCS Paths)</mat-button-toggle>
+      <mat-button-toggle-group
+        [(ngModel)]="inputSourceMode"
+        (ngModelChange)="onInputSourceModeChange()"
+        aria-label="Source input mode"
+      >
+        <mat-button-toggle value="database">
+          <mat-icon class="toggle-icon">storage</mat-icon>
+          From REACT Database
+        </mat-button-toggle>
+        <mat-button-toggle value="upload">
+          <mat-icon class="toggle-icon">upload_file</mat-icon>
+          Upload / Paste Files
+        </mat-button-toggle>
+        <mat-button-toggle value="gcs">
+          <mat-icon class="toggle-icon">cloud</mat-icon>
+          GCS Paths
+        </mat-button-toggle>
       </mat-button-toggle-group>
     </div>
 
-    <!-- Upload / Paste Inputs -->
+    <!-- =================================================================== -->
+    <!-- MODE A: FROM REACT DATABASE                                         -->
+    <!-- =================================================================== -->
+    <div class="db-picker-panel" *ngIf="inputSourceMode === 'database'">
+      <!-- Reactions sub-mode switcher (From Stored Mechanism vs Reactions DB) -->
+      <div class="sub-mode-row" *ngIf="selectedType === 'reactions'">
+        <span class="source-label">Reactions Source:</span>
+        <mat-button-toggle-group
+          [(ngModel)]="reactionsDbSubMode"
+          (ngModelChange)="onReactionsDbSubModeChange()"
+          aria-label="Reactions source"
+        >
+          <mat-button-toggle value="mechanism">From Stored Mechanism (.mech)</mat-button-toggle>
+          <mat-button-toggle value="database">From Reactions Database (Multi-Select)</mat-button-toggle>
+        </mat-button-toggle-group>
+      </div>
+
+      <!-- A1. STORED MECHANISM LIST PICKER (mirrors Mechanism List) -->
+      <ng-container *ngIf="isMechanismPickerActive()">
+        <div class="db-toolbar">
+          <div class="filter-pill-group">
+            <button
+              mat-stroked-button
+              type="button"
+              [class.active-filter]="mechanismTypeFilter === 'submechanism'"
+              (click)="onMechanismTypeFilterChange('submechanism')"
+            >
+              <mat-icon>alt_route</mat-icon>
+              Submechanisms
+              <span class="mini-count">{{ getSubmechCount() }}</span>
+            </button>
+            <button
+              mat-stroked-button
+              type="button"
+              [class.active-filter]="mechanismTypeFilter === 'combined'"
+              (click)="onMechanismTypeFilterChange('combined')"
+            >
+              <mat-icon>merge_type</mat-icon>
+              Combined Mechanisms
+              <span class="mini-count">{{ getCombinedCount() }}</span>
+            </button>
+            <button
+              mat-stroked-button
+              type="button"
+              [class.active-filter]="mechanismTypeFilter === 'all'"
+              (click)="onMechanismTypeFilterChange('all')"
+            >
+              <mat-icon>folder_special</mat-icon>
+              All
+              <span class="mini-count">{{ storedMechanisms.length }}</span>
+            </button>
+          </div>
+
+          <div class="db-toolbar-actions">
+            <button mat-stroked-button type="button" (click)="toggleAllMechanismGroups(true)">
+              <mat-icon>unfold_more</mat-icon> Expand All
+            </button>
+            <button mat-stroked-button type="button" (click)="toggleAllMechanismGroups(false)">
+              <mat-icon>unfold_less</mat-icon> Collapse All
+            </button>
+            <button mat-stroked-button type="button" (click)="loadStoredMechanisms()" [disabled]="isLoadingMechanisms">
+              <mat-icon>refresh</mat-icon> Refresh
+            </button>
+          </div>
+        </div>
+
+        <mat-form-field appearance="outline" class="db-search-field">
+          <mat-label>Filter stored mechanisms by name, molecule, or pathway</mat-label>
+          <input
+            matInput
+            [(ngModel)]="mechanismSearchQuery"
+            (ngModelChange)="rebuildMechanismGroups()"
+            placeholder="e.g. butane, propane, HighTemperature..."
+          />
+          <mat-icon matPrefix>search</mat-icon>
+          <button
+            mat-icon-button
+            matSuffix
+            type="button"
+            *ngIf="mechanismSearchQuery"
+            (click)="mechanismSearchQuery = ''; rebuildMechanismGroups()"
+            aria-label="Clear search"
+          >
+            <mat-icon>close</mat-icon>
+          </button>
+        </mat-form-field>
+
+        <!-- Selected Mechanism Banner -->
+        <div class="selection-summary-bar" *ngIf="selectedMechanism">
+          <mat-icon color="primary">check_circle</mat-icon>
+          <span>
+            Selected Mechanism: <strong>{{ selectedMechanism.mechName }}</strong>
+            ({{ selectedMechanism.targetMolecule }} &bull;
+            {{ selectedMechanism.reactionCount || 0 }} reactions,
+            {{ selectedMechanism.moleculeCount || 0 }} molecules)
+          </span>
+          <span class="file-tag" *ngFor="let ext of getMechanismFileTags(selectedMechanism)">{{ ext }}</span>
+        </div>
+
+        <div class="db-empty-state" *ngIf="!isLoadingMechanisms && mechanismMoleculeGroups.length === 0">
+          <mat-icon>folder_off</mat-icon>
+          <p>No stored mechanisms match the current filter in your active scope.</p>
+        </div>
+
+        <div class="mech-accordion-scroll" *ngIf="mechanismMoleculeGroups.length > 0">
+          <mat-accordion multi>
+            <mat-expansion-panel
+              *ngFor="let group of mechanismMoleculeGroups"
+              [expanded]="group.isExpanded"
+              (opened)="group.isExpanded = true"
+              (closed)="group.isExpanded = false"
+            >
+              <mat-expansion-panel-header>
+                <mat-panel-title class="mech-group-title">
+                  <mat-icon color="primary">science</mat-icon>
+                  <span>{{ group.molecule }}</span>
+                </mat-panel-title>
+                <mat-panel-description>
+                  <span class="group-count-pill">
+                    {{ group.mechanisms.length }} mechanism{{ group.mechanisms.length === 1 ? '' : 's' }}
+                  </span>
+                </mat-panel-description>
+              </mat-expansion-panel-header>
+
+              <div class="mech-picker-grid">
+                <button
+                  type="button"
+                  class="mech-picker-card"
+                  *ngFor="let mech of group.mechanisms"
+                  [class.selected]="selectedMechanism?.mechName === mech.mechName"
+                  (click)="selectStoredMechanism(mech)"
+                >
+                  <div class="mech-card-top">
+                    <span class="mech-card-name">{{ mech.mechName }}</span>
+                    <mat-icon *ngIf="selectedMechanism?.mechName === mech.mechName" color="primary">check_circle</mat-icon>
+                  </div>
+                  <div class="mech-card-badges">
+                    <span class="type-pill" [class.combined]="mech.mechanismType === 'combined'">
+                      {{ mech.mechanismType === 'combined' ? 'Combined' : 'Submechanism' }}
+                    </span>
+                    <span class="scope-pill" *ngIf="mech.scope">{{ mech.scope }}</span>
+                    <span class="stat-pill">{{ mech.reactionCount || 0 }} rxns &bull; {{ mech.moleculeCount || 0 }} mols</span>
+                  </div>
+                  <div class="mech-card-files">
+                    <span class="file-tag" *ngFor="let ext of getMechanismFileTags(mech)">{{ ext }}</span>
+                  </div>
+                </button>
+              </div>
+            </mat-expansion-panel>
+          </mat-accordion>
+        </div>
+      </ng-container>
+
+      <!-- A2. REACTION PATTERNS TREE DIALOG PICKER (mirrors Submechanism Path selection) -->
+      <ng-container *ngIf="selectedType === 'reaction_patterns'">
+        <div class="pattern-picker-box">
+          <div class="pattern-picker-header">
+            <div>
+              <strong>Select Reaction Patterns from REACT Database</strong>
+              <p class="picker-hint">
+                Browse the three-level Reaction Patterns tree (prefix &rarr; class &rarr; pattern) or search by reactive center in Ketcher. Multiple patterns can be transferred together; their referenced substructures are exported automatically.
+              </p>
+            </div>
+            <button
+              mat-raised-button
+              color="primary"
+              type="button"
+              (click)="openRxnPatternSelectionDialog()"
+            >
+              <mat-icon>account_tree</mat-icon>
+              Browse &amp; Select Reaction Patterns ({{ selectedDbItemNames.length }})
+            </button>
+          </div>
+
+          <div class="selected-chips-box" *ngIf="selectedDbItemNames.length > 0">
+            <div class="selected-chips-header">
+              <span><strong>{{ selectedDbItemNames.length }}</strong> reaction pattern{{ selectedDbItemNames.length === 1 ? '' : 's' }} selected</span>
+              <button mat-button color="warn" type="button" (click)="clearSelectedDbItems()">
+                <mat-icon>delete_sweep</mat-icon> Clear All
+              </button>
+            </div>
+            <div class="selected-chips-wrap">
+              <span class="selected-pill" *ngFor="let name of selectedDbItemNames">
+                <code>{{ name }}</code>
+                <button type="button" class="pill-remove-btn" (click)="removeSelectedDbItem(name)" [attr.aria-label]="'Remove ' + name">
+                  <mat-icon>close</mat-icon>
+                </button>
+              </span>
+            </div>
+          </div>
+        </div>
+      </ng-container>
+
+      <!-- A3. MULTI-SELECT CATALOG PICKER (Molecules, Substructures, Reactions DB) -->
+      <ng-container *ngIf="isMultiSelectCatalogActive()">
+        <!-- Quick Autocomplete Add via standard <app-database-structure-selector> (Molecules / Substructures) -->
+        <div class="quick-structure-add" *ngIf="getStructureCatalogType() as catType">
+          <app-database-structure-selector
+            [catalogType]="catType"
+            [(value)]="quickStructureQuery"
+            (itemSelected)="onQuickStructureSelected($event)"
+            [autoFetchStructure]="false"
+            [showStatusBadge]="false"
+            [label]="catType === 'molecules' ? 'Quick Add Molecule from Database' : 'Quick Add Substructure from Database'"
+            [placeholder]="catType === 'molecules' ? 'Type a molecule name (e.g. butane, propane) to add...' : 'Type a substructure name to add...'"
+          ></app-database-structure-selector>
+        </div>
+
+        <div class="db-toolbar">
+          <mat-form-field appearance="outline" class="db-search-field compact">
+            <mat-label>Filter {{ selectedType }} list by name or #ID</mat-label>
+            <input
+              matInput
+              [(ngModel)]="dbSearchQuery"
+              (ngModelChange)="applyDbCatalogFilter()"
+              placeholder="Search database items..."
+            />
+            <mat-icon matPrefix>search</mat-icon>
+            <button
+              mat-icon-button
+              matSuffix
+              type="button"
+              *ngIf="dbSearchQuery"
+              (click)="dbSearchQuery = ''; applyDbCatalogFilter()"
+              aria-label="Clear filter"
+            >
+              <mat-icon>close</mat-icon>
+            </button>
+          </mat-form-field>
+
+          <div class="db-toolbar-actions">
+            <span class="catalog-count-note">
+              Showing <strong>{{ filteredDbCatalogItems.length }}</strong> of <strong>{{ dbCatalogItems.length }}</strong>
+            </span>
+            <button
+              mat-stroked-button
+              type="button"
+              (click)="selectAllFilteredDbItems()"
+              [disabled]="filteredDbCatalogItems.length === 0"
+            >
+              <mat-icon>done_all</mat-icon> Select Filtered
+            </button>
+            <button
+              mat-stroked-button
+              type="button"
+              (click)="clearSelectedDbItems()"
+              [disabled]="selectedDbItemNames.length === 0"
+            >
+              <mat-icon>clear_all</mat-icon> Clear ({{ selectedDbItemNames.length }})
+            </button>
+            <button
+              mat-stroked-button
+              type="button"
+              (click)="loadDatabaseSourceForCurrentType(true)"
+              [disabled]="isLoadingDbCatalog"
+            >
+              <mat-icon>refresh</mat-icon>
+            </button>
+          </div>
+        </div>
+
+        <!-- Selected Items Chips -->
+        <div class="selected-chips-box" *ngIf="selectedDbItemNames.length > 0">
+          <div class="selected-chips-header">
+            <span><strong>{{ selectedDbItemNames.length }}</strong> item{{ selectedDbItemNames.length === 1 ? '' : 's' }} selected for transfer</span>
+            <button mat-button color="warn" type="button" (click)="clearSelectedDbItems()">
+              <mat-icon>delete_sweep</mat-icon> Clear All
+            </button>
+          </div>
+          <div class="selected-chips-wrap">
+            <span class="selected-pill" *ngFor="let name of selectedDbItemNames">
+              <code>{{ name }}</code>
+              <button type="button" class="pill-remove-btn" (click)="removeSelectedDbItem(name)" [attr.aria-label]="'Remove ' + name">
+                <mat-icon>close</mat-icon>
+              </button>
+            </span>
+          </div>
+        </div>
+
+        <!-- Multi-Select Checklist -->
+        <div class="db-empty-state" *ngIf="!isLoadingDbCatalog && filteredDbCatalogItems.length === 0">
+          <mat-icon>inbox</mat-icon>
+          <p *ngIf="dbCatalogItems.length === 0 && selectedType === 'reactions'">
+            No standalone records found in the Reactions database. Switch to <strong>From Stored Mechanism (.mech)</strong> above to transfer reactions from a generated or combined mechanism.
+          </p>
+          <p *ngIf="dbCatalogItems.length > 0 || selectedType !== 'reactions'">
+            No {{ selectedType }} records match your filter in the active scope.
+          </p>
+        </div>
+
+        <div class="db-checklist-scroll" *ngIf="filteredDbCatalogItems.length > 0">
+          <div
+            class="db-checklist-row"
+            *ngFor="let item of filteredDbCatalogItems"
+            [class.checked]="isDbItemSelected(item.Name)"
+            (click)="toggleDbItem(item.Name)"
+          >
+            <mat-checkbox
+              [checked]="isDbItemSelected(item.Name)"
+              (click)="$event.stopPropagation()"
+              (change)="toggleDbItem(item.Name)"
+            ></mat-checkbox>
+            <span class="db-item-name">{{ item.Name }}</span>
+            <span class="db-item-meta">
+              <span class="id-pill">#{{ item.ID }}</span>
+              <span class="scope-pill" *ngIf="item.scope">{{ item.scope }}</span>
+            </span>
+          </div>
+        </div>
+      </ng-container>
+
+      <div class="db-export-note" *ngIf="dbExportStatusNote">
+        <mat-icon>info</mat-icon>
+        <span>{{ dbExportStatusNote }}</span>
+      </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- MODE B: UPLOAD / PASTE FILES                                        -->
+    <!-- =================================================================== -->
     <div class="files-input-grid" *ngIf="inputSourceMode === 'upload'">
       <div class="file-input-block" *ngIf="requiresInput('mech')">
         <div class="file-input-header">
@@ -189,7 +525,9 @@
       </div>
     </div>
 
-    <!-- GCS Path Inputs -->
+    <!-- =================================================================== -->
+    <!-- MODE C: GCS PATHS                                                   -->
+    <!-- =================================================================== -->
     <div class="form-grid" *ngIf="inputSourceMode === 'gcs'">
       <mat-form-field appearance="outline" *ngIf="requiresInput('mech')">
         <mat-label>GCS Path (.mech)</mat-label>
@@ -214,7 +552,7 @@
     </div>
 
     <div class="action-bar">
-      <button mat-raised-button color="primary" type="button" (click)="runPreview()" [disabled]="isPreviewing">
+      <button mat-raised-button color="primary" type="button" (click)="runPreview()" [disabled]="!canRunPreview()">
         <mat-icon>preview</mat-icon>
         Preview Translation (Dry Run)
       </button>

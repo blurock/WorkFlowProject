@@ -18,7 +18,8 @@ function createAnalysisRouter({
   runner,
   logWriter,
   storage,
-  bucketName
+  bucketName,
+  systemUid = 'UOqk0KtFtaXma5TGsi8Seh9RMbx1'
 }) {
   const router = express.Router();
 
@@ -35,8 +36,11 @@ function createAnalysisRouter({
     const normalized = String(gcsPath)
       .replace(`gs://${bucketName}/`, '')
       .replace(/^\/+/, '');
-    // Tenant boundary guard: non-admins may only read from their own users/{uid}/ prefix
-    if (!isAdmin && !normalized.startsWith(`users/${uid}/`)) {
+    // Tenant boundary guard: non-admins may read their own users/{uid}/ prefix
+    // OR shared read-only System mechanism catalog artifacts under users/{systemUid}/mechanisms/
+    const isOwnPath = normalized.startsWith(`users/${uid}/`);
+    const isSharedSystemMech = Boolean(systemUid) && normalized.startsWith(`users/${systemUid}/mechanisms/`);
+    if (!isAdmin && !isOwnPath && !isSharedSystemMech) {
       const err = new Error(`Forbidden: cannot read GCS artifact outside users/${uid}/`);
       err.statusCode = 403;
       throw err;
@@ -185,7 +189,7 @@ function createAnalysisRouter({
         jobId,
         jobCategory: 'analysis_setup',
         accessMode: 'db-modifying',
-        status: allSucceeded ? 'completed' : 'failed',
+        status: allSucceeded ? 'SUCCESS' : 'FAILED',
         exitCode: allSucceeded ? 0 : 1,
         durationMs: totalDurationMs,
         commandSummary: `Setup Pipeline (${steps.length} steps, root=${saveRoot})`,
@@ -342,7 +346,7 @@ function createAnalysisRouter({
         jobId,
         jobCategory: 'analysis_run_prg',
         accessMode: mode === 'Experiment' ? 'read-only' : 'db-modifying',
-        status: result.exitCode === 0 ? 'completed' : 'failed',
+        status: result.exitCode === 0 ? 'SUCCESS' : 'FAILED',
         exitCode: result.exitCode,
         durationMs: result.durationMs,
         commandSummary: `Reaction.exe xxx ${mode} ${project.saveRoot} ${saveVersion}`,
@@ -532,7 +536,7 @@ function createAnalysisRouter({
         jobId,
         jobCategory: 'analysis_transfer_react',
         accessMode: mode === 'Experiment' ? 'read-only' : 'db-modifying',
-        status: result.exitCode === 0 ? 'completed' : 'failed',
+        status: result.exitCode === 0 ? 'SUCCESS' : 'FAILED',
         exitCode: result.exitCode,
         durationMs: result.durationMs,
         commandSummary: `Transfer ${translated.objectType} (${translated.rootName}) -> ${project.name}`,

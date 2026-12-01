@@ -237,6 +237,7 @@ test('3-location Execution Log Writer writes mirrored, flat user, and session do
     inputFiles: [{ name: 'transfer.prg', content: 'END\n' }]
   });
 
+  assert.equal(doc.status, 'SUCCESS');
   assert.equal(doc.catalogLabel, 'Transfer to AnalysisSuite');
   assert.equal(doc.subCategory, 'mechanism_generated');
   assert.equal(doc.targetName, 'butane');
