@@ -208,6 +208,13 @@ export class TaskCategoryRegistry {
           type: 'analysis-transfer'
         },
         {
+          id: 'analysis-mechanism-paths',
+          title: 'Find Mechanism Paths',
+          description: 'Stage 2: Bipartite mechanism graph path & cycle search with hub pruning and end-of-path product discovery',
+          icon: 'timeline',
+          type: 'analysis-mechanism-paths'
+        },
+        {
           id: 'analysis-workspace',
           title: 'Analysis Workspace & Projects',
           description: 'Stage 2: Manage versioned AnalysisSuite project states (v0 -> v1 -> v2) and execute .prg workflows',

@@ -13,8 +13,12 @@
  
 /*I  . . . INCLUDES  . . . . . . . . . . . . . . . . . . . . . . . . . . . . 
 */
+// clang-format off
 #include "FullSystem.hh"
 #include "Dbase.hh"
+#include "Pairs.hh"
+#include "Graph.hh"
+#include "GraphCycle.hh"
 #include "GeneralGraph.hh"
 #include "StaticAtom.hh"
 #include "MolAtom.hh"
@@ -24,6 +28,11 @@
 #include "Rxn.hh"
 #include "Mechanism.hh"
 #include "MechanismGraph.hh"
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
+// clang-format on
 
 /*S RxnDataMechanismNode
  */ 
@@ -2287,6 +2296,667 @@ bool TopDecode(CommBuffer& buffer, BaseDataMechanismGraphReduction*& obj)
      return obj->DecodeThis(buffer);
      }
 
+/*S RxnDataFindMechanismPaths
+ */
+RxnDataFindMechanismPaths::RxnDataFindMechanismPaths()
+  : MechanismInstanceNameS("Mechanism"),
+    StartTypeS("StartType"),
+    StartNodeS("StartNode"),
+    PathTypeS("PathType"),
+    MaxIterationsS("MaxIterations"),
+    MaxPathsS("MaxPaths"),
+    MaxSpeciesBranchS("MaxSpeciesBranch"),
+    ExcludeSpeciesS("ExcludeSpecies"),
+    Instance(NULL),
+    Mechanism(NULL),
+    StartType("Molecule"),
+    StartNode(""),
+    PathType("ForwardPaths"),
+    MaxIterations(8),
+    MaxPaths(500),
+    MaxSpeciesBranch(10),
+    ExcludeSpecies(NULL),
+    includeReverse(false)
+{
+  Identification = MECHANISMGRAPH_FINDPATHS_ID;
+  NameTag = MECHANISMGRAPH_FINDPATHS_NAME;
+  SetType(Identification);
+  String name("Object.");
+  name.AppendToEnd(NameTag);
+  EncodeDecodeClass = name;
+}
+
+RxnDataFindMechanismPaths::RxnDataFindMechanismPaths(const RxnDataFindMechanismPaths& data)
+  : BaseDataAlgorithmOperation(data),
+    MechanismInstanceNameS(data.MechanismInstanceNameS),
+    StartTypeS(data.StartTypeS),
+    StartNodeS(data.StartNodeS),
+    PathTypeS(data.PathTypeS),
+    MaxIterationsS(data.MaxIterationsS),
+    MaxPathsS(data.MaxPathsS),
+    MaxSpeciesBranchS(data.MaxSpeciesBranchS),
+    ExcludeSpeciesS(data.ExcludeSpeciesS),
+    Instance(NULL),
+    Mechanism(NULL),
+    StartType(data.StartType),
+    StartNode(data.StartNode),
+    PathType(data.PathType),
+    MaxIterations(data.MaxIterations),
+    MaxPaths(data.MaxPaths),
+    MaxSpeciesBranch(data.MaxSpeciesBranch),
+    ExcludeSpecies(NULL),
+    includeReverse(data.includeReverse)
+{
+}
+
+bool RxnDataFindMechanismPaths::Read(istream& in, DataObjectClass* objc)
+{
+  StreamObjectInput str(in,' ');
+  NameTag = str.ReadNext();
+  return Read(in,objc,NameTag);
+}
+
+bool RxnDataFindMechanismPaths::Read(istream& in, DataObjectClass* objc, const String& name)
+{
+  return BaseDataAlgorithmOperation::Read(in,objc,name);
+}
+
+ostream& RxnDataFindMechanismPaths::print(ostream& out) const
+{
+  BaseDataAlgorithmOperation::print(out);
+  out << "Mechanism Parameter:       " << MechanismInstanceNameS << endl;
+  out << "StartType Parameter:       " << StartTypeS << endl;
+  out << "StartNode Parameter:       " << StartNodeS << endl;
+  out << "PathType Parameter:        " << PathTypeS << endl;
+  out << "MaxIterations Parameter:   " << MaxIterationsS << endl;
+  out << "MaxPaths Parameter:        " << MaxPathsS << endl;
+  out << "MaxSpeciesBranch Parameter:" << MaxSpeciesBranchS << endl;
+  out << "ExcludeSpecies Parameter:  " << ExcludeSpeciesS << endl;
+  return out;
+}
+
+Identify * RxnDataFindMechanismPaths::Clone()
+{
+  RxnDataFindMechanismPaths *obj = new RxnDataFindMechanismPaths(*this);
+  return obj;
+}
+
+void RxnDataFindMechanismPaths::CopyClone(Identify * obj)
+{
+  RxnDataFindMechanismPaths *objfull = (RxnDataFindMechanismPaths *) obj;
+  *this = *objfull;
+}
+
+bool RxnDataFindMechanismPaths::EncodeThis(CommBuffer& buffer)
+{
+  bool result = BaseDataAlgorithmOperation::EncodeThis(buffer);
+  result = result && Encode(buffer,MechanismInstanceNameS);
+  result = result && Encode(buffer,StartTypeS);
+  result = result && Encode(buffer,StartNodeS);
+  result = result && Encode(buffer,PathTypeS);
+  result = result && Encode(buffer,MaxIterationsS);
+  result = result && Encode(buffer,MaxPathsS);
+  result = result && Encode(buffer,MaxSpeciesBranchS);
+  result = result && Encode(buffer,ExcludeSpeciesS);
+  return result;
+}
+
+bool RxnDataFindMechanismPaths::DecodeThis(CommBuffer& buffer)
+{
+  bool result = BaseDataAlgorithmOperation::DecodeThis(buffer);
+  result = result && Decode(buffer,MechanismInstanceNameS);
+  result = result && Decode(buffer,StartTypeS);
+  result = result && Decode(buffer,StartNodeS);
+  result = result && Decode(buffer,PathTypeS);
+  result = result && Decode(buffer,MaxIterationsS);
+  result = result && Decode(buffer,MaxPathsS);
+  result = result && Decode(buffer,MaxSpeciesBranchS);
+  result = result && Decode(buffer,ExcludeSpeciesS);
+  return result;
+}
+
+bool RxnDataFindMechanismPaths::SetUpAlgorithms(BaseDataSetOfInstances *instances,
+						DataSetOfInstancesClass *instancesclass,
+						BaseDataAlgorithmRun *run,
+						DataAlgorithmRunClass *runclass)
+{
+  return true;
+}
+
+bool RxnDataFindMechanismPaths::CheckInput(BaseDataSetOfInstances *instances,
+					   DataSetOfInstancesClass *instancesclass,
+					   BaseDataAlgorithmRun *run,
+					   DataAlgorithmRunClass *runclass)
+{
+  bool result = true;
+  result = result && CheckInputVariable(MechanismInstanceNameS,"Mechanism Instance Name",run);
+  result = result && CheckInputVariable(StartTypeS,"Start Node Type (Molecule or Reaction)",run);
+  result = result && CheckInputVariable(StartNodeS,"Start Molecule or Reaction Name",run);
+  result = result && CheckInputVariable(PathTypeS,"Path Search Type (ForwardPaths, FullPaths, OnlyCycles, AllPaths)",run);
+  result = result && CheckInputVariable(MaxIterationsS,"Max Iterations",run);
+  result = result && CheckInputVariable(MaxPathsS,"Max Paths Safety Cap",run);
+  result = result && CheckInputVariable(MaxSpeciesBranchS,"Max Species Branch Threshold",run);
+  result = result && CheckInputVariable(ExcludeSpeciesS,"Exclude Species List (Do Not Branch Further)",run);
+  return result;
+}
+
+bool RxnDataFindMechanismPaths::SetUpInput(BaseDataSetOfInstances *instances,
+					   DataSetOfInstancesClass *instancesclass,
+					   BaseDataAlgorithmRun *run,
+					   DataAlgorithmRunClass *runclass)
+{
+  bool result = true;
+  BaseDataString *mechNameObj = (BaseDataString *) run->ParameterValue(MechanismInstanceNameS);
+  BaseDataString *startTypeObj = (BaseDataString *) run->ParameterValue(StartTypeS);
+  BaseDataString *startNodeObj = (BaseDataString *) run->ParameterValue(StartNodeS);
+  BaseDataString *pathTypeObj = (BaseDataString *) run->ParameterValue(PathTypeS);
+  BaseDataInteger *maxIterObj = (BaseDataInteger *) run->ParameterValue(MaxIterationsS);
+  BaseDataInteger *maxPathsObj = (BaseDataInteger *) run->ParameterValue(MaxPathsS);
+  BaseDataInteger *maxBranchObj = (BaseDataInteger *) run->ParameterValue(MaxSpeciesBranchS);
+  ExcludeSpecies = (BaseDataKeyWords *) run->ParameterValue(ExcludeSpeciesS);
+
+  StartType = startTypeObj ? startTypeObj->getString() : String("Molecule");
+  StartNode = startNodeObj ? startNodeObj->getString() : String("");
+  PathType = pathTypeObj ? pathTypeObj->getString() : String("ForwardPaths");
+  MaxIterations = maxIterObj ? maxIterObj->GetValue() : 8;
+  MaxPaths = maxPathsObj ? maxPathsObj->GetValue() : 500;
+  MaxSpeciesBranch = maxBranchObj ? maxBranchObj->GetValue() : 10;
+  includeReverse = run->AlgorithmSummary.KeyWordInList("IncludeReverse");
+
+  String mechName = mechNameObj ? mechNameObj->getString() : String("");
+  std::string pathTypeStr(PathType.c_str());
+  if(pathTypeStr == "ListMechanisms") {
+    Instance = NULL;
+    Mechanism = NULL;
+    return true;
+  }
+
+  if(instances->InstanceInSet(mechName)) {
+    Instance = instances->GetInstance(mechName);
+    if(Instance->IsInList("Mechanism")) {
+      Mechanism = (RxnDataMechanism *) Instance->GetObject("Mechanism");
+    } else {
+      cerr << "FindMechanismPaths: 'Mechanism' object not found in instance '" << mechName << "'" << endl;
+      result = false;
+    }
+  } else {
+    cerr << "FindMechanismPaths: Instance '" << mechName << "' not found in project state" << endl;
+    result = false;
+  }
+  return result;
+}
+
+struct MechPathParsedRxnEntry {
+  std::string name;
+  std::vector<std::string> reactants;
+  std::vector<std::string> products;
+  bool hasReverse;
+};
+
+bool RxnDataFindMechanismPaths::Calculate(BaseDataSetOfInstances *instances,
+					  DataSetOfInstancesClass *instancesclass,
+					  BaseDataAlgorithmRun *run,
+					  DataAlgorithmRunClass *runclass)
+{
+  std::string pathTypeStr(PathType.c_str());
+
+  // Mode 0: ListMechanisms — enumerate all instances in the project that hold a RxnDataMechanism
+  if(pathTypeStr == "ListMechanisms") {
+    cout << "=== PROJECT MECHANISMS ===" << endl;
+    ObjectList<String> instNames = instances->ListOfInstanceNames();
+    for(ObjectList<String>::iterator it = instNames.begin(); it != instNames.end(); ++it) {
+      BaseDataInstance *inst = instances->GetInstance(*it);
+      if(inst && inst->IsInList("Mechanism")) {
+	RxnDataMechanism *m = (RxnDataMechanism *) inst->GetObject("Mechanism");
+	int nMols = m ? m->getMoleculeNames().GetKeyWords().size() : 0;
+	int nRxns = m ? m->getReactionNames().GetKeyWords().size() : 0;
+	cout << *it << "\t" << nMols << "\t" << nRxns << endl;
+      }
+    }
+    cout << "=== END PROJECT MECHANISMS ===" << endl;
+    return true;
+  }
+
+  if(!Mechanism || !Instance) return false;
+
+  unsigned int mechtype = Mechanism->GetType();
+  RxnMechanismClass *mechclass =
+    (RxnMechanismClass *) instancesclass->PointerToAllowedClasses()->GetObjectClass(mechtype);
+
+  // Build set of explicitly excluded species (reachable as terminal nodes, but NOT branched further)
+  std::set<std::string> excludeSet;
+  if(ExcludeSpecies != NULL) {
+    ObjectList<String> exList = ExcludeSpecies->GetKeyWords();
+    for(ObjectList<String>::iterator it = exList.begin(); it != exList.end(); ++it) {
+      std::string s(it->c_str());
+      if(!s.empty()) excludeSet.insert(s);
+    }
+  }
+
+  std::string startTypeStr(StartType.c_str());
+  std::string startNodeStr(StartNode.c_str());
+  bool isStartMolecule = (startTypeStr != "Reaction");
+
+  // Collect all molecules and resolved reactions from RxnDataMechanism
+  std::set<std::string> allMolecules;
+  ObjectList<String> molNames = Mechanism->getMoleculeNames().GetKeyWords();
+  for(ObjectList<String>::iterator it = molNames.begin(); it != molNames.end(); ++it) {
+    std::string m(it->c_str());
+    if(!m.empty()) allMolecules.insert(m);
+  }
+
+  std::vector<MechPathParsedRxnEntry> rxnEntries;
+  ObjectList<String> rxnNames = Mechanism->getReactionNames().GetKeyWords();
+  for(ObjectList<String>::iterator it = rxnNames.begin(); it != rxnNames.end(); ++it) {
+    RxnDataReactionSummary *summary = (RxnDataReactionSummary *) Mechanism->getReactionSummary(*it);
+    if(!summary) continue;
+    RxnDataReaction *rxn = Mechanism->getReaction(summary->getReactionName(),
+						  mechclass->getReactionClass(),
+						  instances,
+						  instancesclass);
+    if(!rxn) continue;
+
+    MechPathParsedRxnEntry entry;
+    entry.name = std::string(rxn->NameTag.c_str());
+    entry.hasReverse = false;
+
+    ObjectListString reactants = rxn->getReactantNames().GetKeyWords();
+    for(ObjectList<String>::iterator rit = reactants.begin(); rit != reactants.end(); ++rit) {
+      std::string s(rit->c_str());
+      if(!s.empty()) {
+	entry.reactants.push_back(s);
+	allMolecules.insert(s);
+      }
+    }
+
+    ObjectListString products = rxn->getProductNames().GetKeyWords();
+    for(ObjectList<String>::iterator pit = products.begin(); pit != products.end(); ++pit) {
+      std::string s(pit->c_str());
+      if(!s.empty()) {
+	entry.products.push_back(s);
+	allMolecules.insert(s);
+      }
+    }
+
+    if(includeReverse && rxn->IsInList("Reverse")) {
+      RxnDataReactionRates *rate = (RxnDataReactionRates *) rxn->GetObject("Reverse");
+      if(rate) {
+	RxnReactionRatesClass *rclass = (RxnReactionRatesClass *)
+	  instancesclass->PointerToAllowedClasses()->GetObjectClass(rate->GetType());
+	if(rclass && rate->getArrheniusValue(rclass) != 0.0) {
+	  entry.hasReverse = true;
+	}
+      }
+    }
+
+    rxnEntries.push_back(entry);
+  }
+
+  // Pass 1: Compute per-species reaction branching count for MaxSpeciesBranch hub pruning
+  std::map<std::string, int> speciesBranchCount;
+  for(std::set<std::string>::const_iterator mit = allMolecules.begin(); mit != allMolecules.end(); ++mit) {
+    speciesBranchCount[*mit] = 0;
+  }
+  for(size_t i = 0; i < rxnEntries.size(); ++i) {
+    std::set<std::string> touched;
+    for(size_t r = 0; r < rxnEntries[i].reactants.size(); ++r) {
+      touched.insert(rxnEntries[i].reactants[r]);
+    }
+    for(size_t p = 0; p < rxnEntries[i].products.size(); ++p) {
+      touched.insert(rxnEntries[i].products[p]);
+    }
+    for(std::set<std::string>::const_iterator tit = touched.begin(); tit != touched.end(); ++tit) {
+      speciesBranchCount[*tit] += 1;
+    }
+  }
+
+  std::set<std::string> highBranchSet;
+  if(MaxSpeciesBranch > 0) {
+    for(std::map<std::string, int>::const_iterator bit = speciesBranchCount.begin();
+	bit != speciesBranchCount.end(); ++bit) {
+      if(bit->second > MaxSpeciesBranch) {
+	// Never eliminate the explicit StartNode itself
+	if(isStartMolecule && bit->first == startNodeStr) continue;
+	highBranchSet.insert(bit->first);
+      }
+    }
+  }
+
+  // Mode 1: Inspect — return all molecules (with branch degrees) and reactions for UI dropdowns
+  if(pathTypeStr == "Inspect") {
+    cout << "=== MECHANISM INSPECT ===" << endl;
+    cout << "Mechanism: " << Instance->NameTag << endl;
+    cout << "TotalMolecules: " << allMolecules.size() << endl;
+    cout << "TotalReactions: " << rxnEntries.size() << endl;
+    cout << "=== MECHANISM MOLECULES ===" << endl;
+    for(std::map<std::string, int>::const_iterator bit = speciesBranchCount.begin();
+	bit != speciesBranchCount.end(); ++bit) {
+      cout << bit->first << "\t" << bit->second << endl;
+    }
+    cout << "=== MECHANISM REACTIONS ===" << endl;
+    for(size_t i = 0; i < rxnEntries.size(); ++i) {
+      const MechPathParsedRxnEntry& rxn = rxnEntries[i];
+      cout << rxn.name << "\t";
+      for(size_t r = 0; r < rxn.reactants.size(); ++r) {
+	if(r > 0) cout << " + ";
+	cout << rxn.reactants[r];
+      }
+      cout << " = ";
+      for(size_t p = 0; p < rxn.products.size(); ++p) {
+	if(p > 0) cout << " + ";
+	cout << rxn.products[p];
+      }
+      cout << "\t" << (rxn.hasReverse ? "reversible" : "forward") << endl;
+    }
+    cout << "=== END MECHANISM INSPECT ===" << endl;
+    return true;
+  }
+
+  // Pass 2: Build bipartite directed Graph<Identify, Identify>
+  // - HighBranchSpecies: all branches to/from these species are eliminated
+  // - ExcludeSpecies: incoming edges kept (reachable as terminal nodes), outgoing edges skipped (not branched further)
+  Graph<Identify, Identify> mechGraph;
+  int molNodesAdded = 0;
+  int rxnNodesAdded = 0;
+  int edgeCount = 0;
+
+  for(std::set<std::string>::const_iterator mit = allMolecules.begin(); mit != allMolecules.end(); ++mit) {
+    if(highBranchSet.count(*mit)) continue;
+    String mName(mit->c_str());
+    Identify molId(MECHANISMGRAPH_MOLECULE_NODE_ID, mName);
+    mechGraph.AddNodeToGraph(molId, molId);
+    molNodesAdded++;
+  }
+
+  for(size_t i = 0; i < rxnEntries.size(); ++i) {
+    const MechPathParsedRxnEntry& rxn = rxnEntries[i];
+    String fwdName(rxn.name.c_str());
+    Identify fwdRxnId(MECHANISMGRAPH_REACTION_NODE_ID, fwdName);
+    mechGraph.AddNodeToGraph(fwdRxnId, fwdRxnId);
+    rxnNodesAdded++;
+
+    for(size_t r = 0; r < rxn.reactants.size(); ++r) {
+      const std::string& rName = rxn.reactants[r];
+      if(highBranchSet.count(rName)) continue;
+      if(excludeSet.count(rName) && !(isStartMolecule && rName == startNodeStr)) continue;
+      Identify rId(MECHANISMGRAPH_MOLECULE_NODE_ID, String(rName.c_str()));
+      mechGraph.AddBondToGraph(rId, fwdRxnId);
+      edgeCount++;
+    }
+    for(size_t p = 0; p < rxn.products.size(); ++p) {
+      const std::string& pName = rxn.products[p];
+      if(highBranchSet.count(pName)) continue;
+      Identify pId(MECHANISMGRAPH_MOLECULE_NODE_ID, String(pName.c_str()));
+      mechGraph.AddBondToGraph(fwdRxnId, pId);
+      edgeCount++;
+    }
+
+    if(rxn.hasReverse) {
+      std::string revLabel = std::string("Rev:") + rxn.name;
+      Identify revRxnId(MECHANISMGRAPH_REACTION_NODE_ID, String(revLabel.c_str()));
+      mechGraph.AddNodeToGraph(revRxnId, revRxnId);
+      rxnNodesAdded++;
+
+      for(size_t p = 0; p < rxn.products.size(); ++p) {
+	const std::string& pName = rxn.products[p];
+	if(highBranchSet.count(pName)) continue;
+	if(excludeSet.count(pName) && !(isStartMolecule && pName == startNodeStr)) continue;
+	Identify pId(MECHANISMGRAPH_MOLECULE_NODE_ID, String(pName.c_str()));
+	mechGraph.AddBondToGraph(pId, revRxnId);
+	edgeCount++;
+      }
+      for(size_t r = 0; r < rxn.reactants.size(); ++r) {
+	const std::string& rName = rxn.reactants[r];
+	if(highBranchSet.count(rName)) continue;
+	Identify rId(MECHANISMGRAPH_MOLECULE_NODE_ID, String(rName.c_str()));
+	mechGraph.AddBondToGraph(revRxnId, rId);
+	edgeCount++;
+      }
+    }
+  }
+
+  // Pass 3: Resolve StartNode and execute FindPathsInGraph<Identify, Identify>
+  int startCode = isStartMolecule ? MECHANISMGRAPH_MOLECULE_NODE_ID : MECHANISMGRAPH_REACTION_NODE_ID;
+  if(!isStartMolecule && startNodeStr.rfind("For:", 0) == 0) {
+    startNodeStr = startNodeStr.substr(4);
+  }
+  Identify startId(startCode, String(startNodeStr.c_str()));
+  GraphNode<Identify, Identify> checkNode = mechGraph.FindGraphNode(startId);
+  if(!(checkNode.GetKey() == startId)) {
+    cerr << "FindMechanismPaths: Start node '" << startNodeStr << "' (" << startTypeStr
+	 << ") was not found in mechanism '" << Instance->NameTag << "'" << endl;
+    return false;
+  }
+
+  PathSearchConditions cond(true, true, MaxIterations, true, true, MaxPaths);
+  if(pathTypeStr == "AllPaths") {
+    // IncludeParents=true, IncludeIncompletePaths=true, Cycles=true, Paths=true
+  } else if(pathTypeStr == "FullPaths") {
+    cond.IncludeIncompletePaths = false;
+  } else if(pathTypeStr == "OnlyCycles") {
+    cond.IncludeIncompletePaths = false;
+    cond.Paths = false;
+  } else if(pathTypeStr == "ForwardPaths") {
+    cond.IncludeIncompletePaths = false;
+    cond.IncludeParents = false;
+  } else {
+    cerr << "FindMechanismPaths: Illegal PathType '" << pathTypeStr
+	 << "'. Expected AllPaths, FullPaths, OnlyCycles, or ForwardPaths." << endl;
+    return false;
+  }
+
+  FindPathsInGraph<Identify, Identify> pathSearch(startId, mechGraph, cond);
+  bool truncated = (pathSearch.NotFinished.size() > 0);
+
+  // Pass 4: End-of-Path Molecules analysis (all terminal molecules vs. filtered minus ExcludeSpecies)
+  std::set<std::string> endOfPathMolecules;
+  std::set<std::string> filteredEndOfPathMolecules;
+  for(ObjectList<PathsSearchNode<Identify> >::iterator pit = pathSearch.Done.begin();
+      pit != pathSearch.Done.end(); ++pit) {
+    std::string lastMol = "";
+    for(ObjectList<Identify>::iterator nit = pit->Path.begin(); nit != pit->Path.end(); ++nit) {
+      if(nit->Identification == MECHANISMGRAPH_MOLECULE_NODE_ID) {
+	lastMol = std::string(nit->NameTag.c_str());
+      }
+    }
+    if(!lastMol.empty()) {
+      endOfPathMolecules.insert(lastMol);
+      if(!excludeSet.count(lastMol) && !highBranchSet.count(lastMol)) {
+	filteredEndOfPathMolecules.insert(lastMol);
+      }
+    }
+  }
+
+  // Pass 5: Persist HighBranchSpecies, EndOfPathMolecules, and FilteredEndOfPathMolecules onto Instance
+  BaseDataKeyWords *highBranchProp = new BaseDataKeyWords();
+  highBranchProp->NameTag = "HighBranchSpecies";
+  for(std::set<std::string>::const_iterator it = highBranchSet.begin(); it != highBranchSet.end(); ++it) {
+    highBranchProp->AddKeyWord(String(it->c_str()));
+  }
+  Instance->AddObject(highBranchProp);
+  delete highBranchProp;
+
+  BaseDataKeyWords *endMolsProp = new BaseDataKeyWords();
+  endMolsProp->NameTag = "EndOfPathMolecules";
+  for(std::set<std::string>::const_iterator it = endOfPathMolecules.begin(); it != endOfPathMolecules.end(); ++it) {
+    endMolsProp->AddKeyWord(String(it->c_str()));
+  }
+  Instance->AddObject(endMolsProp);
+  delete endMolsProp;
+
+  BaseDataKeyWords *filteredEndMolsProp = new BaseDataKeyWords();
+  filteredEndMolsProp->NameTag = "FilteredEndOfPathMolecules";
+  for(std::set<std::string>::const_iterator it = filteredEndOfPathMolecules.begin(); it != filteredEndOfPathMolecules.end(); ++it) {
+    filteredEndMolsProp->AddKeyWord(String(it->c_str()));
+  }
+  Instance->AddObject(filteredEndMolsProp);
+  delete filteredEndMolsProp;
+
+  // Emit structured, machine-parseable output
+  cout << "=== MECHANISM PATHS SUMMARY ===" << endl;
+  cout << "Mechanism: " << Instance->NameTag << endl;
+  cout << "StartType: " << startTypeStr << endl;
+  cout << "StartNode: " << startNodeStr << endl;
+  cout << "PathType: " << pathTypeStr << endl;
+  cout << "IncludeReverse: " << (includeReverse ? "true" : "false") << endl;
+  cout << "MaxIterations: " << MaxIterations << endl;
+  cout << "MaxPaths: " << MaxPaths << endl;
+  cout << "MaxSpeciesBranch: " << MaxSpeciesBranch << endl;
+  cout << "TotalMolecules: " << allMolecules.size() << endl;
+  cout << "TotalReactions: " << rxnEntries.size() << endl;
+  cout << "GraphMoleculeNodes: " << molNodesAdded << endl;
+  cout << "GraphReactionNodes: " << rxnNodesAdded << endl;
+  cout << "GraphEdges: " << edgeCount << endl;
+  cout << "HighBranchSpeciesCount: " << highBranchSet.size() << endl;
+  cout << "ExcludedSpeciesCount: " << excludeSet.size() << endl;
+  cout << "StraightPathCount: " << pathSearch.Done.size() << endl;
+  cout << "CycleCount: " << pathSearch.Cycle.size() << endl;
+  cout << "EndOfPathMoleculeCount: " << endOfPathMolecules.size() << endl;
+  cout << "FilteredEndOfPathMoleculeCount: " << filteredEndOfPathMolecules.size() << endl;
+  cout << "Truncated: " << (truncated ? "true" : "false") << endl;
+
+  cout << "=== HIGH BRANCH SPECIES ===" << endl;
+  for(std::set<std::string>::const_iterator it = highBranchSet.begin(); it != highBranchSet.end(); ++it) {
+    cout << *it << "\t" << speciesBranchCount[*it] << endl;
+  }
+
+  cout << "=== EXCLUDED SPECIES ===" << endl;
+  for(std::set<std::string>::const_iterator it = excludeSet.begin(); it != excludeSet.end(); ++it) {
+    cout << *it << endl;
+  }
+
+  cout << "=== END OF PATH MOLECULES ===" << endl;
+  for(std::set<std::string>::const_iterator it = endOfPathMolecules.begin(); it != endOfPathMolecules.end(); ++it) {
+    cout << *it << "\t" << (excludeSet.count(*it) ? "excluded" : "terminal") << endl;
+  }
+
+  cout << "=== FILTERED END OF PATH MOLECULES ===" << endl;
+  for(std::set<std::string>::const_iterator it = filteredEndOfPathMolecules.begin(); it != filteredEndOfPathMolecules.end(); ++it) {
+    cout << *it << endl;
+  }
+
+  cout << "=== STRAIGHT PATHS ===" << endl;
+  for(ObjectList<PathsSearchNode<Identify> >::iterator pit = pathSearch.Done.begin();
+      pit != pathSearch.Done.end(); ++pit) {
+    bool first = true;
+    for(ObjectList<Identify>::iterator nit = pit->Path.begin(); nit != pit->Path.end(); ++nit) {
+      if(!first) cout << " -> ";
+      first = false;
+      cout << (nit->Identification == MECHANISMGRAPH_REACTION_NODE_ID ? "R:" : "M:")
+	   << nit->NameTag;
+    }
+    cout << endl;
+  }
+
+  cout << "=== CYCLES ===" << endl;
+  for(ObjectList<PathsSearchNode<Identify> >::iterator cit = pathSearch.Cycle.begin();
+      cit != pathSearch.Cycle.end(); ++cit) {
+    bool first = true;
+    for(ObjectList<Identify>::iterator nit = cit->Path.begin(); nit != cit->Path.end(); ++nit) {
+      if(!first) cout << " -> ";
+      first = false;
+      cout << (nit->Identification == MECHANISMGRAPH_REACTION_NODE_ID ? "R:" : "M:")
+	   << nit->NameTag;
+    }
+    cout << endl;
+  }
+  cout << "=== END MECHANISM PATHS ===" << endl;
+
+  return true;
+}
+
+bool RxnDataFindMechanismPaths::WriteOutputValues(BaseDataSetOfInstances *instances,
+						  DataSetOfInstancesClass *instancesclass,
+						  BaseDataAlgorithmRun *run,
+						  DataAlgorithmRunClass *runclass)
+{
+  return true;
+}
+
+bool RxnDataFindMechanismPaths::ConcludeRun(BaseDataSetOfInstances *instances,
+					    DataSetOfInstancesClass *instancesclass,
+					    BaseDataAlgorithmRun *run,
+					    DataAlgorithmRunClass *runclass)
+{
+  return true;
+}
+
+/*S RxnFindMechanismPathsClass
+ */
+RxnFindMechanismPathsClass::RxnFindMechanismPathsClass()
+{
+  Identification = MECHANISMGRAPH_FINDPATHS_ID;
+  NameTag = MECHANISMGRAPH_FINDPATHS_NAME;
+  SubClass = "AlgorithmOperation";
+  EncodeDecodeClass = NameTag;
+}
+
+RxnFindMechanismPathsClass::RxnFindMechanismPathsClass(const RxnFindMechanismPathsClass& data)
+  : DataAlgorithmOperationClass(data)
+{
+}
+
+RxnFindMechanismPathsClass::RxnFindMechanismPathsClass(const int id,
+						       const String& name,
+						       const String& descr)
+  : DataAlgorithmOperationClass(id,name,descr)
+{
+  SubClass = "AlgorithmOperation";
+  EncodeDecodeClass = MECHANISMGRAPH_FINDPATHS_NAME;
+}
+
+ostream& RxnFindMechanismPathsClass::print(ostream& out) const
+{
+  DataAlgorithmOperationClass::print(out);
+  return out;
+}
+
+bool RxnFindMechanismPathsClass::Read(istream& in, DataSetOfObjectsClass &set)
+{
+  return DataAlgorithmOperationClass::Read(in,set);
+}
+
+void RxnFindMechanismPathsClass::CopyClone(Identify * objc)
+{
+  RxnFindMechanismPathsClass *objcfull = (RxnFindMechanismPathsClass *) objc;
+  *this = *objcfull;
+}
+
+Identify * RxnFindMechanismPathsClass::Clone()
+{
+  RxnFindMechanismPathsClass *id = new RxnFindMechanismPathsClass(*this);
+  return (Identify *) id;
+}
+
+bool RxnFindMechanismPathsClass::EncodeThis(CommBuffer& buffer)
+{
+  return DataAlgorithmOperationClass::EncodeThis(buffer);
+}
+
+bool RxnFindMechanismPathsClass::DecodeThis(CommBuffer& buffer)
+{
+  return DataAlgorithmOperationClass::DecodeThis(buffer);
+}
+
+BaseDataObject * RxnFindMechanismPathsClass::BaseDataObjectExample()
+{
+  BaseDataObject *obj = new RxnDataFindMechanismPaths();
+  obj->SetType(Identification);
+  return obj;
+}
+
+bool TopDecode(CommBuffer& buffer, RxnFindMechanismPathsClass*& obj)
+{
+  obj = new RxnFindMechanismPathsClass;
+  return obj->DecodeThis(buffer);
+}
+
+bool TopDecode(CommBuffer& buffer, RxnDataFindMechanismPaths*& obj)
+{
+  obj = new RxnDataFindMechanismPaths;
+  return obj->DecodeThis(buffer);
+}
+
 
 /*S Utilities
  */
@@ -2303,7 +2973,8 @@ void InitialMechanismGraphDecodeFunctions()
   EncodeDecodeRegisterClass(RxnMechanismEdgeClass,RxnDataMechanismEdge,MECHANISMGRAPH_EDGE_NAME);
   EncodeDecodeRegisterClass(RxnMechanismGraphClass,RxnDataMechanismGraph,MECHANISMGRAPH_GRAPH_NAME);
   EncodeDecodeRegisterClass(RxnCreateMechanismGraphClass,RxnDataCreateMechanismGraph,MECHANISMGRAPH_CREATEGRAPH_NAME);
-EncodeDecodeRegisterClass(DataMechanismGraphReductionClass,BaseDataMechanismGraphReduction,MECHANISMGRAPH_REDUCTION_NAME);
+  EncodeDecodeRegisterClass(DataMechanismGraphReductionClass,BaseDataMechanismGraphReduction,MECHANISMGRAPH_REDUCTION_NAME);
+  EncodeDecodeRegisterClass(RxnFindMechanismPathsClass,RxnDataFindMechanismPaths,MECHANISMGRAPH_FINDPATHS_NAME);
 }
 /*F AddMechanismGraphClasses(set) . . . . . . . . . . . .  EquilibriumConst
 **
@@ -2334,4 +3005,8 @@ void AddMechanismGraphClasses(DataSetOfObjectsClass& set)
   String reductiondescr("The Mechanism Graph Reduction Algorithm Class");
   DataMechanismGraphReductionClass reductionclass(MECHANISMGRAPH_REDUCTION_ID,MECHANISMGRAPH_REDUCTION_NAME,reductiondescr);
   set.AddObjectClass(reductionclass);
+
+  String findpathsdescr("The Find Paths and Cycles in Bipartite Mechanism Graph Algorithm Class");
+  RxnFindMechanismPathsClass findpathsclass(MECHANISMGRAPH_FINDPATHS_ID,MECHANISMGRAPH_FINDPATHS_NAME,findpathsdescr);
+  set.AddObjectClass(findpathsclass);
 }

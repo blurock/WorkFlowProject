@@ -239,5 +239,69 @@ public:
   STANDARD_VIRTUAL_METHODS_CLASS
 };
 
+/*C RxnDataFindMechanismPaths . . . . . . . . . . . . . . . . . . . . .  data
+**
+**  DESCRIPTION
+**    Bipartite mechanism graph path & cycle analysis algorithm
+**    (modern Generation-2 port of legacy MechGraph::FindPathsInMechanism
+**     using AnalysisDevelop/GraphCycle::FindPathsInGraph<Identify,Identify>).
+**
+**    Supports:
+**      - ExcludeSpecies: species reached as terminal nodes but NOT branched further
+**      - MaxSpeciesBranch: species with > MaxSpeciesBranch reaction connections are
+**        recorded in HighBranchSpecies and all branches to/from them eliminated
+**      - EndOfPathMolecules & FilteredEndOfPathMolecules (minus ExcludeSpecies)
+**
+**  REMARKS
+**    Inherits BaseDataAlgorithmOperation
+*/
+class RxnDataFindMechanismPaths : public BaseDataAlgorithmOperation
+{
+  String MechanismInstanceNameS;
+  String StartTypeS;
+  String StartNodeS;
+  String PathTypeS;
+  String MaxIterationsS;
+  String MaxPathsS;
+  String MaxSpeciesBranchS;
+  String ExcludeSpeciesS;
+
+  BaseDataInstance *Instance;
+  RxnDataMechanism *Mechanism;
+  String StartType;
+  String StartNode;
+  String PathType;
+  int MaxIterations;
+  int MaxPaths;
+  int MaxSpeciesBranch;
+  BaseDataKeyWords *ExcludeSpecies;
+  bool includeReverse;
+
+public:
+  RxnDataFindMechanismPaths();
+  RxnDataFindMechanismPaths(const RxnDataFindMechanismPaths& data);
+
+  STANDARD_VIRTUAL_METHODS_OBJECT;
+  STANDARD_VIRTUAL_ALGORITHM_OBJECT_METHODS;
+};
+
+/*C RxnFindMechanismPathsClass . . . . . . . . . . . the info about a data type
+**
+**  DESCRIPTION
+**
+**  REMARKS
+**     Inherits DataAlgorithmOperationClass
+*/
+class RxnFindMechanismPathsClass : public DataAlgorithmOperationClass
+{
+public:
+  RxnFindMechanismPathsClass();
+  RxnFindMechanismPathsClass(const RxnFindMechanismPathsClass& data);
+  RxnFindMechanismPathsClass(const int id,
+			     const String& name,
+			     const String& descr);
+  STANDARD_VIRTUAL_METHODS_CLASS;
+};
+
 
 #endif

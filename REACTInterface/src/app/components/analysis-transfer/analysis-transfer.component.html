@@ -63,6 +63,7 @@
         <mat-select [(ngModel)]="selectedProjectId">
           <mat-option *ngFor="let p of projects" [value]="p.projectId">
             {{ p.name }} (v{{ p.latestVersion }} &bull; root: {{ p.saveRoot }})
+            <ng-container *ngIf="p.engineCompatible === false"> — [OLD ENGINE: Incompatible]</ng-container>
           </mat-option>
         </mat-select>
       </mat-form-field>
@@ -95,6 +96,15 @@
           <mat-option value="cal/mol">cal/mol (CalorieRateConstants)</mat-option>
         </mat-select>
       </mat-form-field>
+    </div>
+
+    <!-- Inline warning if selected project belongs to an older Reaction.exe build -->
+    <div class="alert-banner warn-banner" *ngIf="isSelectedProjectIncompatible()" role="alert">
+      <mat-icon>warning_amber</mat-icon>
+      <span>
+        <strong>Engine ABI Mismatch:</strong> Project <strong>{{ selectedProject?.name }}</strong> was created with an older <code>Reaction.exe</code> build and cannot be hydrated by the current binary.
+        Run <strong>Setup Pipeline &amp; Analysis DBs</strong> once (if no compatible template is listed under <em>New Project</em>), then click <strong>New Project</strong> above to create a fresh compatible project.
+      </span>
     </div>
 
     <!-- Inline Quick Create Project Panel -->
@@ -603,13 +613,18 @@
 
     <pre class="code-preview" *ngIf="selectedPreviewFile !== 'transfer.prg' && previewResult.files">{{ previewResult.files[selectedPreviewFile] }}</pre>
 
+    <div class="alert-banner error-banner" *ngIf="errorMessage" role="alert" style="margin-top: 12px;">
+      <mat-icon>error_outline</mat-icon>
+      <span>{{ errorMessage }}</span>
+    </div>
+
     <div class="action-bar">
       <button
         mat-raised-button
         color="accent"
         type="button"
         (click)="executeTransfer()"
-        [disabled]="isTransferring || !selectedProjectId"
+        [disabled]="isTransferring || !selectedProjectId || isSelectedProjectIncompatible()"
       >
         <mat-icon>cloud_upload</mat-icon>
         Transfer to AnalysisSuite

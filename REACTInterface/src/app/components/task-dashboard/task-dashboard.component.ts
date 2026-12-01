@@ -28,6 +28,7 @@ import { MechanismPathwayCreatorComponent } from '../mechanism-pathway-creator/m
 import { SearchStructureComponent } from '../search-structure/search-structure.component';
 import { AdministrationPanelComponent } from '../administration-panel/administration-panel.component';
 import { AnalysisTransferComponent } from '../analysis-transfer/analysis-transfer.component';
+import { AnalysisMechanismPathsComponent } from '../analysis-mechanism-paths/analysis-mechanism-paths.component';
 import { AnalysisWorkspaceComponent } from '../analysis-workspace/analysis-workspace.component';
 import { AnalysisSetupComponent } from '../analysis-setup/analysis-setup.component';
 
@@ -60,6 +61,7 @@ import { AnalysisSetupComponent } from '../analysis-setup/analysis-setup.compone
     SearchStructureComponent,
     AdministrationPanelComponent,
     AnalysisTransferComponent,
+    AnalysisMechanismPathsComponent,
     AnalysisWorkspaceComponent,
     AnalysisSetupComponent
   ],

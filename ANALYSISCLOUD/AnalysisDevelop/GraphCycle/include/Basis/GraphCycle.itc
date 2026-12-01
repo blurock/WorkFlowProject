@@ -12,10 +12,7 @@
  
 /*I  . . . INCLUDES  . . . . . . . . . . . . . . . . . . . . . . . . . . . . 
 */
-#include "Basis/System.hh"
-#include "Basis/Pairs.hh"
-#include "Basis/Graph.hh"
-#include "Basis/GraphCycle.hh"
+#include <iterator>
  
 /*S EncodeDecode
 */ 
@@ -32,7 +29,7 @@
 template <class KeyType>
 bool Encode(CommBuffer& buffer, PathsSearchNode<KeyType>& node)
      {
-     return node.DecodeThis(buffer);
+     return node.EncodeThis(buffer);
      }
 /*F ans = Encode(buffer,node) . . . . . . . . . . . . . . . . PathsSearchNode
 **
@@ -83,8 +80,7 @@ ostream& operator<<(ostream& out, const PathsSearchNode<KeyType>& node)
 **
 */
 template <class KeyType>
-inline bool 
-operator<(const PathsSearchNode<KeyType>& searchnode1,
+bool operator<(const PathsSearchNode<KeyType>& searchnode1,
 	  const PathsSearchNode<KeyType>& searchnode2)
      {
      if(searchnode1.Path.size() < searchnode2.Path.size())
@@ -107,8 +103,7 @@ operator<(const PathsSearchNode<KeyType>& searchnode1,
 **
 */
 template <class KeyType>
-inline bool 
-operator==(const PathsSearchNode<KeyType>& searchnode1,
+bool operator==(const PathsSearchNode<KeyType>& searchnode1,
 	   const PathsSearchNode<KeyType>& searchnode2)
      {
      return searchnode1.Path == searchnode2.Path;

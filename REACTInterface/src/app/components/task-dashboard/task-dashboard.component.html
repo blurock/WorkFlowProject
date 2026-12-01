@@ -224,6 +224,11 @@
           <app-analysis-transfer (openWorkspace)="selectTaskById('analysis-workspace')"></app-analysis-transfer>
         </ng-container>
 
+        <!-- 13b. Find Paths Within Mechanism (Bipartite Graph Analysis) -->
+        <ng-container *ngIf="selectedTask.type === 'analysis-mechanism-paths'">
+          <app-analysis-mechanism-paths (openTransfer)="selectTaskById('analysis-transfer')"></app-analysis-mechanism-paths>
+        </ng-container>
+
         <!-- 14. AnalysisSuite Workspace & Projects (Stage 2) -->
         <ng-container *ngIf="selectedTask.type === 'analysis-workspace'">
           <app-analysis-workspace (openTransfer)="selectTaskById('analysis-transfer')"></app-analysis-workspace>

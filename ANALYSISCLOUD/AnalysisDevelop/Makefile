@@ -5,7 +5,7 @@ BASIS=\
       CommBuffer String Objects ONames BasisSystem MixedClasses System\
       Vector MatrixNumeric MatrixUtilities MatrixOut\
       EigenValues EigenValuesOut BasicLaTeXTable PCAAnalysis PrimitiveStats\
-      Pairs Graph StartPairs FindCorrespondences SubGraph\
+      Pairs Graph GraphCycle StartPairs FindCorrespondences SubGraph\
       Dbase LineGraph SimulatedAnnealing
 
 

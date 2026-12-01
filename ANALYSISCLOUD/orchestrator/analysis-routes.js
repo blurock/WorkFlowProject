@@ -12,6 +12,12 @@ const {
   TRANSFER_OBJECT_TYPES,
   translateForAnalysisSuite
 } = require('./react-to-analysis-translator');
+const {
+  buildFindPathsInputs,
+  parseProjectMechanismsOutput,
+  parseMechanismInspectOutput,
+  parseMechanismPathsOutput
+} = require('./mechanism-paths-helper');
 
 function createAnalysisRouter({
   stateStore,
@@ -566,6 +572,233 @@ function createAnalysisRouter({
         durationMs: result.durationMs,
         version: committedVersion,
         logDoc,
+        stdout: result.stdout,
+        stderr: result.stderr
+      });
+    } catch (err) {
+      res.status(err.statusCode || 500).json({ ok: false, jobId, error: err.message });
+    } finally {
+      runner.cleanupWorkspace(ws);
+    }
+  });
+
+  // ---------------------------------------------------------------------------
+  // Mechanism Graph Path & Cycle Analysis (Bipartite FindMechanismPaths)
+  // ---------------------------------------------------------------------------
+  router.get('/projects/:id/mechanisms', async (req, res) => {
+    const uid = req.user.uid;
+    const projectId = req.params.id;
+    const baseVersion = req.query.version !== undefined ? Number(req.query.version) : undefined;
+    const jobId = generateId('mlist');
+    const ws = runner.createWorkspace(uid, jobId);
+
+    try {
+      const hydrated = await stateStore.hydrateVersionToDisk({
+        uid,
+        projectId,
+        version: Number.isFinite(baseVersion) ? baseVersion : undefined,
+        targetSavesDir: path.join(ws, 'saves')
+      });
+      const project = hydrated.project;
+      const inputs = buildFindPathsInputs({ pathType: 'ListMechanisms' });
+      const result = await runner.runPrgInWorkspace({
+        workspaceDir: ws,
+        uid,
+        dbScope: project.dbScope || 'combined',
+        mode: 'Experiment',
+        saveRoot: project.saveRoot,
+        saveVersion: hydrated.saveVersion,
+        prgScript: inputs.prgScript,
+        files: inputs.files
+      });
+
+      const mechanisms = parseProjectMechanismsOutput(result.stdout);
+      res.status(result.exitCode === 0 ? 200 : 500).json({
+        ok: result.exitCode === 0,
+        projectId: project.projectId,
+        version: hydrated.saveVersion,
+        mechanisms,
+        error: result.exitCode === 0 ? undefined : (result.stderr || 'Failed to enumerate project mechanisms (re-run Setup Pipeline to refresh template if FindMechanismPaths is missing)')
+      });
+    } catch (err) {
+      res.status(err.statusCode || 500).json({ ok: false, error: err.message });
+    } finally {
+      runner.cleanupWorkspace(ws);
+    }
+  });
+
+  router.get('/projects/:id/mechanisms/:mechName/inspect', async (req, res) => {
+    const uid = req.user.uid;
+    const projectId = req.params.id;
+    const mechName = req.params.mechName;
+    const baseVersion = req.query.version !== undefined ? Number(req.query.version) : undefined;
+    const jobId = generateId('minsp');
+    const ws = runner.createWorkspace(uid, jobId);
+
+    try {
+      const hydrated = await stateStore.hydrateVersionToDisk({
+        uid,
+        projectId,
+        version: Number.isFinite(baseVersion) ? baseVersion : undefined,
+        targetSavesDir: path.join(ws, 'saves')
+      });
+      const project = hydrated.project;
+      const inputs = buildFindPathsInputs({
+        mechanismName: mechName,
+        pathType: 'Inspect',
+        includeReverse: true
+      });
+      const result = await runner.runPrgInWorkspace({
+        workspaceDir: ws,
+        uid,
+        dbScope: project.dbScope || 'combined',
+        mode: 'Experiment',
+        saveRoot: project.saveRoot,
+        saveVersion: hydrated.saveVersion,
+        prgScript: inputs.prgScript,
+        files: inputs.files
+      });
+
+      const inspected = parseMechanismInspectOutput(result.stdout);
+      res.status(result.exitCode === 0 ? 200 : 500).json({
+        ok: result.exitCode === 0,
+        projectId: project.projectId,
+        version: hydrated.saveVersion,
+        ...inspected,
+        error: result.exitCode === 0 ? undefined : (result.stderr || result.stdout || 'Failed to inspect mechanism')
+      });
+    } catch (err) {
+      res.status(err.statusCode || 500).json({ ok: false, error: err.message });
+    } finally {
+      runner.cleanupWorkspace(ws);
+    }
+  });
+
+  router.post('/projects/:id/mechanism-paths', async (req, res) => {
+    const uid = req.user.uid;
+    const projectId = req.params.id;
+    const body = req.body || {};
+    const sessionId = body.sessionId || 'default_session';
+    const mechanismName = String(body.mechanismName || '').trim();
+    const startType = body.startType === 'Reaction' ? 'Reaction' : 'Molecule';
+    const startNode = String(body.startNode || '').trim();
+    const pathType = String(body.pathType || 'ForwardPaths').trim();
+    const maxIterations = body.maxIterations !== undefined ? Number(body.maxIterations) : 8;
+    const maxPaths = body.maxPaths !== undefined ? Number(body.maxPaths) : 500;
+    const maxSpeciesBranch = body.maxSpeciesBranch !== undefined ? Number(body.maxSpeciesBranch) : 10;
+    const excludeSpecies = Array.isArray(body.excludeSpecies) ? body.excludeSpecies : [];
+    const includeReverse = Boolean(body.includeReverse);
+    const saveResults = Boolean(body.saveResults);
+    const mode = saveResults ? (body.mode === 'Change' ? 'Change' : 'Operate') : 'Experiment';
+
+    if (!mechanismName || !startNode) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Both mechanismName and startNode are required.'
+      });
+    }
+
+    const jobId = generateId('paths');
+    const ws = runner.createWorkspace(uid, jobId);
+
+    try {
+      const hydrated = await stateStore.hydrateVersionToDisk({
+        uid,
+        projectId,
+        version: body.baseVersion,
+        targetSavesDir: path.join(ws, 'saves')
+      });
+      const project = hydrated.project;
+      const saveVersion = hydrated.saveVersion;
+      const dbScope = body.dbScope || project.dbScope || 'combined';
+
+      const inputs = buildFindPathsInputs({
+        mechanismName,
+        startType,
+        startNode,
+        pathType,
+        maxIterations,
+        maxPaths,
+        maxSpeciesBranch,
+        excludeSpecies,
+        includeReverse
+      });
+
+      const result = await runner.runPrgInWorkspace({
+        workspaceDir: ws,
+        uid,
+        dbScope,
+        mode,
+        saveRoot: project.saveRoot,
+        saveVersion,
+        prgScript: inputs.prgScript,
+        files: inputs.files
+      });
+
+      const parsed = parseMechanismPathsOutput(result.stdout);
+
+      let committedVersion = null;
+      if (result.exitCode === 0 && result.outputSavePath && mode !== 'Experiment') {
+        committedVersion = await stateStore.commitVersion({
+          uid,
+          projectId: project.projectId,
+          version: result.outputVersion,
+          parentVersion: saveVersion,
+          mode,
+          operationLabel: `FindPaths ${mechanismName}: ${startNode} (${pathType})`,
+          prgScript: result.prgScript,
+          inputFiles: Object.keys(inputs.files),
+          saveFilePath: result.outputSavePath,
+          jobId,
+          exitCode: result.exitCode,
+          durationMs: result.durationMs
+        });
+      }
+
+      const logDoc = await logWriter.persistJobLog({
+        uid,
+        userEmail: req.user.email || null,
+        sessionId,
+        jobId,
+        jobCategory: 'analysis_run_prg',
+        accessMode: mode === 'Experiment' ? 'read-only' : 'db-modifying',
+        status: result.exitCode === 0 ? 'SUCCESS' : 'FAILED',
+        exitCode: result.exitCode,
+        durationMs: result.durationMs,
+        commandSummary: `FindMechanismPaths ${mechanismName} start=${startType}:${startNode} (${pathType}, maxBranch=${maxSpeciesBranch})`,
+        logText: result.combinedLog,
+        taxonomyContext: {
+          projectName: project.name,
+          operationLabel: `FindPaths_${mechanismName}_${startNode}`
+        },
+        inputFiles: Object.entries(inputs.files).map(([name, content]) => ({ name, content })),
+        extraMetadata: {
+          projectId: project.projectId,
+          mechanismName,
+          startType,
+          startNode,
+          pathType,
+          maxIterations,
+          maxPaths,
+          maxSpeciesBranch,
+          includeReverse,
+          straightPathCount: parsed.straightPaths.length,
+          cycleCount: parsed.cycles.length,
+          endOfPathMoleculeCount: parsed.endOfPathMolecules.length,
+          filteredEndOfPathMoleculeCount: parsed.filteredEndOfPathMolecules.length,
+          highBranchSpeciesCount: parsed.highBranchSpecies.length,
+          outputVersion: committedVersion?.version ?? null
+        }
+      });
+
+      res.status(result.exitCode === 0 ? 200 : 500).json({
+        ok: result.exitCode === 0,
+        jobId,
+        exitCode: result.exitCode,
+        durationMs: result.durationMs,
+        version: committedVersion,
+        logDoc,
+        ...parsed,
         stdout: result.stdout,
         stderr: result.stderr
       });

@@ -37,18 +37,21 @@ class PathSearchConditions
      int MaxNumberOfIterations;
      bool Cycles;
      bool Paths;
+     int MaxPaths;
 
      inline PathSearchConditions(bool includeparents,
 				 bool includeincomplete,
 				 int maxnumiter,
 				 bool Cycles,
-				 bool Paths);
+				 bool Paths,
+				 int maxpaths = 0);
      PathSearchConditions(const PathSearchConditions& conditions)
 	  : IncludeParents(conditions.IncludeParents),
 	  IncludeIncompletePaths(conditions.IncludeIncompletePaths),
 	  MaxNumberOfIterations(conditions.MaxNumberOfIterations),
 	  Cycles(conditions.Cycles),
-	  Paths(conditions.Paths)
+	  Paths(conditions.Paths),
+	  MaxPaths(conditions.MaxPaths)
 	       {
 	       }
      };
@@ -164,12 +167,10 @@ bool Encode(CommBuffer& buffer, PathsSearchNode<KeyType>& node);
 template <class KeyType>
 bool Decode(CommBuffer& buffer, PathsSearchNode<KeyType>& node);
 template <class KeyType>
-inline bool 
-operator==(const PathsSearchNode<KeyType>& searchnode1,
+bool operator==(const PathsSearchNode<KeyType>& searchnode1,
 	   const PathsSearchNode<KeyType>& searchnode2);
 template <class KeyType>
-inline bool 
-operator<(const PathsSearchNode<KeyType>& searchnode1,
+bool operator<(const PathsSearchNode<KeyType>& searchnode1,
 	  const PathsSearchNode<KeyType>& searchnode2);
 template <class KeyType>
 ostream& operator<<(ostream& out, const PathsSearchNode<KeyType>& node);

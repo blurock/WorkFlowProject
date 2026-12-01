@@ -101,12 +101,14 @@ PathSearchConditions::PathSearchConditions(bool includeparents,
 					   bool includeincomplete,
 					   int maxnumiter,
 					   bool cycles,
-					   bool paths)
+					   bool paths,
+					   int maxpaths)
 : IncludeParents(includeparents),
 IncludeIncompletePaths(includeincomplete),
 MaxNumberOfIterations(maxnumiter),
 Cycles(cycles),
-Paths(paths)
+Paths(paths),
+MaxPaths(maxpaths)
      {
      }
 
@@ -135,7 +137,7 @@ DetermineNextNode<KeyType,T>::operator()(const KeyType& key)
 //      cout << "\n=====================================\n";
 //      cout << "DetermineNextNode<KeyType,T>::operator()\n";
      
-     ObjectList<KeyType>::iterator foundkey = find(Current.NodesLeft.begin(),
+     typename ObjectList<KeyType>::iterator foundkey = find(Current.NodesLeft.begin(),
 					       Current.NodesLeft.end(),
 					       key);
      if(foundkey == Current.NodesLeft.end())

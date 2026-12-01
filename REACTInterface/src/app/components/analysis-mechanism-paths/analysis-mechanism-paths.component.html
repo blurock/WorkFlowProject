@@ -1,0 +1,419 @@
+<div class="paths-container">
+  <!-- Header Card -->
+  <mat-card class="header-card mat-elevation-z2">
+    <div class="header-row">
+      <div class="header-title-block">
+        <mat-icon color="primary" class="hero-icon">timeline</mat-icon>
+        <div>
+          <h2 class="page-title">Find Paths Within Mechanism</h2>
+          <p class="page-subtitle">
+            Bipartite mechanism graph path &amp; cycle search (<code>Molecule &harr; Reaction</code>) with high-branch hub pruning, non-branching <code>ExcludeSpecies</code>, and end-of-path product discovery.
+          </p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button mat-stroked-button color="accent" type="button" (click)="goToTransfer()">
+          <mat-icon>swap_horiz</mat-icon>
+          Transfer Mechanism
+        </button>
+        <button mat-stroked-button color="primary" type="button" (click)="loadProjects()" [disabled]="isLoadingProjects">
+          <mat-icon>refresh</mat-icon>
+          Refresh
+        </button>
+      </div>
+    </div>
+    <mat-progress-bar
+      *ngIf="isLoadingProjects || isLoadingMechanisms || isInspecting || isRunning"
+      mode="indeterminate"
+    ></mat-progress-bar>
+  </mat-card>
+
+  <div class="alert-banner error-banner" *ngIf="errorMessage" role="alert">
+    <mat-icon>error_outline</mat-icon>
+    <span>{{ errorMessage }}</span>
+  </div>
+
+  <!-- Step 1: Select Project & Transferred Mechanism -->
+  <mat-card class="section-card mat-elevation-z1">
+    <h3 class="section-heading">
+      <span class="step-pill">1</span>
+      Select Analysis Project &amp; Transferred Mechanism
+    </h3>
+
+    <div class="form-grid">
+      <mat-form-field appearance="outline">
+        <mat-label>Analysis Project</mat-label>
+        <mat-select [(ngModel)]="selectedProjectId" (ngModelChange)="onProjectChanged()">
+          <mat-option *ngFor="let p of projects" [value]="p.projectId">
+            {{ p.name }} (v{{ p.latestVersion }} &bull; {{ p.saveRoot }})
+            <ng-container *ngIf="p.engineCompatible === false"> — [OLD ENGINE: Incompatible]</ng-container>
+          </mat-option>
+        </mat-select>
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
+        <mat-label>Mechanism in Project</mat-label>
+        <mat-select
+          [(ngModel)]="selectedMechanismName"
+          (ngModelChange)="onMechanismChanged()"
+          [disabled]="projectMechanisms.length === 0"
+        >
+          <mat-option *ngFor="let m of projectMechanisms" [value]="m.name">
+            {{ m.name }} ({{ m.moleculeCount }} molecules &bull; {{ m.reactionCount }} reactions)
+          </mat-option>
+        </mat-select>
+      </mat-form-field>
+    </div>
+
+    <div class="empty-hint" *ngIf="selectedProjectId && !isLoadingMechanisms && projectMechanisms.length === 0">
+      <mat-icon>info</mat-icon>
+      <span>
+        No transferred mechanisms found in this project yet. Use <strong>Transfer to AnalysisSuite</strong> first to load a mechanism into this project.
+      </span>
+      <button mat-stroked-button color="primary" type="button" (click)="goToTransfer()">
+        Go to Transfer
+      </button>
+    </div>
+  </mat-card>
+
+  <!-- Step 2: Configure Path Search -->
+  <mat-card class="section-card mat-elevation-z1" *ngIf="inspected">
+    <h3 class="section-heading">
+      <span class="step-pill">2</span>
+      Configure Bipartite Path Search ({{ inspected.mechanism }})
+    </h3>
+
+    <div class="form-grid">
+      <mat-form-field appearance="outline">
+        <mat-label>Start Type</mat-label>
+        <mat-select [(ngModel)]="startType" (ngModelChange)="onStartTypeChanged()">
+          <mat-option value="Molecule">Molecule</mat-option>
+          <mat-option value="Reaction">Reaction</mat-option>
+        </mat-select>
+      </mat-form-field>
+
+      <mat-form-field appearance="outline" class="field-wide">
+        <mat-label>Start {{ startType }}</mat-label>
+        <mat-select [(ngModel)]="startNode">
+          <div class="select-filter-box" (click)="$event.stopPropagation()">
+            <input
+              type="text"
+              class="inline-filter-input"
+              [(ngModel)]="startNodeFilter"
+              [placeholder]="'Filter ' + startType.toLowerCase() + 's...'"
+              (keydown)="$event.stopPropagation()"
+            />
+          </div>
+          <ng-container *ngIf="startType === 'Molecule'">
+            <mat-option *ngFor="let m of filteredStartMolecules" [value]="m.name">
+              {{ m.name }} <span class="opt-meta">({{ m.branchCount }} rxns)</span>
+            </mat-option>
+          </ng-container>
+          <ng-container *ngIf="startType === 'Reaction'">
+            <mat-option *ngFor="let r of filteredStartReactions" [value]="r.name">
+              {{ r.name }} <span class="opt-meta">— {{ r.equation }}</span>
+            </mat-option>
+          </ng-container>
+        </mat-select>
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
+        <mat-label>Path Search Type</mat-label>
+        <mat-select [(ngModel)]="pathType">
+          <mat-option *ngFor="let opt of pathTypeOptions" [value]="opt.value">
+            {{ opt.label }} — {{ opt.hint }}
+          </mat-option>
+        </mat-select>
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
+        <mat-label>Max Iterations (-1 = unlimited)</mat-label>
+        <input matInput type="number" [(ngModel)]="maxIterations" />
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
+        <mat-label>Max Paths Safety Cap</mat-label>
+        <input matInput type="number" min="0" [(ngModel)]="maxPaths" />
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
+        <mat-label>MaxSpeciesBranch (0 = disabled)</mat-label>
+        <input matInput type="number" min="0" [(ngModel)]="maxSpeciesBranch" />
+        <mat-hint>Species with &gt; {{ maxSpeciesBranch }} reactions are recorded in HighBranchSpecies &amp; eliminated</mat-hint>
+      </mat-form-field>
+    </div>
+
+    <div class="toggles-row">
+      <mat-slide-toggle [(ngModel)]="includeReverse" color="primary">
+        Include Reverse Reactions (<code>Rev:</code> nodes for reversible reactions)
+      </mat-slide-toggle>
+      <mat-slide-toggle [(ngModel)]="saveResults" color="accent">
+        Commit Result Properties to Project Version (<code>HighBranchSpecies</code>, <code>EndOfPathMolecules</code>, <code>FilteredEndOfPathMolecules</code>)
+      </mat-slide-toggle>
+    </div>
+
+    <!-- Live Preview of HighBranchSpecies exceeding MaxSpeciesBranch -->
+    <div class="hub-preview-box" *ngIf="predictedHighBranchSpecies.length > 0">
+      <div class="box-title-row">
+        <mat-icon color="warn">hub</mat-icon>
+        <strong>
+          Auto-Eliminated High-Branch Species (&gt; {{ maxSpeciesBranch }} reactions):
+          {{ predictedHighBranchSpecies.length }}
+        </strong>
+      </div>
+      <p class="box-hint">
+        All branches to and from these hub species will be eliminated during path search and saved to the <code>HighBranchSpecies</code> property.
+      </p>
+      <div class="pill-wrap">
+        <span class="hub-pill" *ngFor="let s of predictedHighBranchSpecies">
+          <code>{{ s.name }}</code>
+          <span class="deg-badge">{{ s.branchCount }}</span>
+        </span>
+      </div>
+    </div>
+
+    <!-- ExcludeSpecies Selector (terminal only — do not branch further) -->
+    <div class="exclude-panel">
+      <div class="exclude-header">
+        <div>
+          <strong>ExcludeSpecies (Do Not Branch Further)</strong>
+          <p class="box-hint">
+            Selected species can still be reached at the end of a path, but will not branch into further reactions — and will be removed from <code>FilteredEndOfPathMolecules</code>.
+          </p>
+        </div>
+        <button
+          mat-stroked-button
+          type="button"
+          (click)="clearExcludeSpecies()"
+          [disabled]="excludeSpecies.length === 0"
+        >
+          <mat-icon>clear_all</mat-icon> Clear ({{ excludeSpecies.length }})
+        </button>
+      </div>
+
+      <div class="pill-wrap" *ngIf="excludeSpecies.length > 0">
+        <span class="exclude-pill" *ngFor="let s of excludeSpecies">
+          <code>{{ s }}</code>
+          <button type="button" class="pill-remove-btn" (click)="removeExcludeSpecies(s)" [attr.aria-label]="'Remove ' + s">
+            <mat-icon>close</mat-icon>
+          </button>
+        </span>
+      </div>
+
+      <mat-form-field appearance="outline" class="exclude-search-field">
+        <mat-label>Filter species to add to ExcludeSpecies (sorted by reaction count)</mat-label>
+        <input matInput [(ngModel)]="excludeSearchQuery" placeholder="e.g. oxygen, hydroxyl-radical, butane..." />
+        <mat-icon matPrefix>search</mat-icon>
+      </mat-form-field>
+
+      <div class="exclude-checklist">
+        <div
+          class="exclude-row"
+          *ngFor="let m of filteredExcludeCandidates"
+          [class.checked]="isExcluded(m.name)"
+          [class.is-hub]="isPredictedHighBranch(m.name)"
+          (click)="toggleExcludeSpecies(m.name)"
+        >
+          <mat-checkbox
+            [checked]="isExcluded(m.name)"
+            (click)="$event.stopPropagation()"
+            (change)="toggleExcludeSpecies(m.name)"
+          ></mat-checkbox>
+          <span class="sp-name">{{ m.name }}</span>
+          <span class="deg-badge" [class.over-limit]="isPredictedHighBranch(m.name)">{{ m.branchCount }}</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="action-bar">
+      <button
+        mat-raised-button
+        color="primary"
+        type="button"
+        (click)="runFindPaths()"
+        [disabled]="isRunning || !startNode"
+      >
+        <mat-icon>play_arrow</mat-icon>
+        Find Paths in Mechanism
+      </button>
+    </div>
+  </mat-card>
+
+  <!-- Step 3: Results -->
+  <ng-container *ngIf="result">
+    <!-- Summary & Terminal Products Card -->
+    <mat-card class="section-card mat-elevation-z1">
+      <div class="result-top-row">
+        <h3 class="section-heading">
+          <span class="step-pill">3</span>
+          Path Analysis Results ({{ result.summary.mechanism }} &bull; start: <code>{{ result.summary.startNode }}</code>)
+        </h3>
+        <span class="job-meta">
+          Job <code>{{ result.jobId }}</code> &bull; {{ result.durationMs }} ms
+          <ng-container *ngIf="result.version"> &bull; Saved as <strong>v{{ result.version.version }}</strong></ng-container>
+        </span>
+      </div>
+
+      <div class="alert-banner warn-banner" *ngIf="result.summary.truncated">
+        <mat-icon>warning_amber</mat-icon>
+        <span>
+          Search stopped early because it reached <strong>MaxIterations ({{ result.summary.maxIterations }})</strong> or <strong>MaxPaths ({{ result.summary.maxPaths }})</strong>. Lower <code>MaxSpeciesBranch</code> or add bath species to <code>ExcludeSpecies</code> for deeper paths.
+        </span>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <span class="kpi-label">Straight Paths</span>
+          <span class="kpi-val">{{ result.summary.straightPathCount }}</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Cycles</span>
+          <span class="kpi-val">{{ result.summary.cycleCount }}</span>
+        </div>
+        <div class="kpi-card highlight">
+          <span class="kpi-label">Filtered End-of-Path Products</span>
+          <span class="kpi-val">{{ result.filteredEndOfPathMolecules.length }}</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">All End-of-Path Molecules</span>
+          <span class="kpi-val">{{ result.endOfPathMolecules.length }}</span>
+        </div>
+        <div class="kpi-card warn">
+          <span class="kpi-label">High-Branch Eliminated</span>
+          <span class="kpi-val">{{ result.highBranchSpecies.length }}</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Graph Size</span>
+          <span class="kpi-val small">{{ result.summary.graphMoleculeNodes }}M / {{ result.summary.graphReactionNodes }}R / {{ result.summary.graphEdges }}E</span>
+        </div>
+      </div>
+
+      <!-- End-of-Path Molecules Analysis Grid -->
+      <div class="analysis-buckets">
+        <div class="bucket-card primary-bucket">
+          <div class="bucket-header">
+            <div>
+              <h4>Filtered End-of-Path Molecules (Terminal Products)</h4>
+              <p class="bucket-sub">End-of-path molecules minus <code>ExcludeSpecies</code></p>
+            </div>
+            <button
+              mat-icon-button
+              type="button"
+              (click)="copyList(result.filteredEndOfPathMolecules)"
+              matTooltip="Copy list"
+              [disabled]="result.filteredEndOfPathMolecules.length === 0"
+            >
+              <mat-icon>content_copy</mat-icon>
+            </button>
+          </div>
+          <div class="pill-wrap" *ngIf="result.filteredEndOfPathMolecules.length > 0">
+            <span class="product-pill" *ngFor="let m of result.filteredEndOfPathMolecules">
+              <code>{{ m }}</code>
+            </span>
+          </div>
+          <p class="empty-bucket" *ngIf="result.filteredEndOfPathMolecules.length === 0">None</p>
+        </div>
+
+        <div class="bucket-card">
+          <div class="bucket-header">
+            <div>
+              <h4>All End-of-Path Molecules</h4>
+              <p class="bucket-sub">Including non-branching <code>ExcludeSpecies</code> sinks</p>
+            </div>
+          </div>
+          <div class="pill-wrap" *ngIf="result.endOfPathMolecules.length > 0">
+            <span
+              class="end-pill"
+              *ngFor="let m of result.endOfPathMolecules"
+              [class.is-excluded]="m.status === 'excluded'"
+            >
+              <code>{{ m.name }}</code>
+              <span class="status-tag" *ngIf="m.status === 'excluded'">excluded</span>
+            </span>
+          </div>
+          <p class="empty-bucket" *ngIf="result.endOfPathMolecules.length === 0">None</p>
+        </div>
+
+        <div class="bucket-card warn-bucket" *ngIf="result.highBranchSpecies.length > 0">
+          <div class="bucket-header">
+            <div>
+              <h4>High-Branch Species (&gt; {{ result.summary.maxSpeciesBranch }} rxns)</h4>
+              <p class="bucket-sub">Eliminated from graph traversal (stored in <code>HighBranchSpecies</code>)</p>
+            </div>
+          </div>
+          <div class="pill-wrap">
+            <span class="hub-pill" *ngFor="let s of result.highBranchSpecies">
+              <code>{{ s.name }}</code>
+              <span class="deg-badge">{{ s.branchCount }}</span>
+            </span>
+          </div>
+        </div>
+      </div>
+    </mat-card>
+
+    <!-- Paths, Cycles & Raw Log Tabs -->
+    <mat-card class="section-card mat-elevation-z1">
+      <mat-form-field appearance="outline" class="path-filter-field">
+        <mat-label>Filter paths and cycles by molecule or reaction name</mat-label>
+        <input matInput [(ngModel)]="pathFilterQuery" placeholder="e.g. butane, 1-butyl-radical, H-Abstraction..." />
+        <mat-icon matPrefix>search</mat-icon>
+      </mat-form-field>
+
+      <mat-tab-group animationDuration="150ms">
+        <mat-tab [label]="'Straight Paths (' + filteredStraightPaths.length + ')'">
+          <div class="paths-list-wrap">
+            <div class="empty-bucket" *ngIf="filteredStraightPaths.length === 0">
+              No straight paths match your filter.
+            </div>
+            <div class="path-row" *ngFor="let steps of filteredStraightPaths; let i = index">
+              <span class="path-index">#{{ i + 1 }}</span>
+              <div class="path-chain">
+                <ng-container *ngFor="let step of steps; let last = last; let first = first">
+                  <span
+                    class="step-chip"
+                    [class.mol-chip]="step.type === 'molecule'"
+                    [class.rxn-chip]="step.type === 'reaction'"
+                    [class.start-chip]="first"
+                    [class.end-chip]="last && step.type === 'molecule'"
+                  >
+                    {{ step.name }}
+                  </span>
+                  <mat-icon class="chain-arrow" *ngIf="!last">arrow_forward</mat-icon>
+                </ng-container>
+              </div>
+            </div>
+          </div>
+        </mat-tab>
+
+        <mat-tab [label]="'Cycles (' + filteredCycles.length + ')'">
+          <div class="paths-list-wrap">
+            <div class="empty-bucket" *ngIf="filteredCycles.length === 0">
+              No cycles detected under the active search settings.
+            </div>
+            <div class="path-row" *ngFor="let steps of filteredCycles; let i = index">
+              <span class="path-index">#{{ i + 1 }}</span>
+              <div class="path-chain">
+                <ng-container *ngFor="let step of steps; let last = last">
+                  <span
+                    class="step-chip"
+                    [class.mol-chip]="step.type === 'molecule'"
+                    [class.rxn-chip]="step.type === 'reaction'"
+                  >
+                    {{ step.name }}
+                  </span>
+                  <mat-icon class="chain-arrow" *ngIf="!last">arrow_forward</mat-icon>
+                </ng-container>
+                <mat-icon class="chain-arrow cycle-return">replay</mat-icon>
+              </div>
+            </div>
+          </div>
+        </mat-tab>
+
+        <mat-tab label="Raw Engine Log">
+          <pre class="raw-log">{{ result.stdout || '(no stdout)' }}</pre>
+          <pre class="raw-log stderr" *ngIf="result.stderr">{{ result.stderr }}</pre>
+        </mat-tab>
+      </mat-tab-group>
+    </mat-card>
+  </ng-container>
+</div>

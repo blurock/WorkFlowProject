@@ -13,6 +13,9 @@ MechanismUtilities    Initial
              Reduce Initial#MechanismUtilities#GraphAlg
                     ReductionMethods Initial#MechanismUtilities#GraphAlg#Reduce
                     MechanismGraphReduction Initial#MechanismUtilities#GraphAlg#Reduce#ReductionMethods SimpleReduction
+             Paths Initial#MechanismUtilities#GraphAlg
+                    PathMethods Initial#MechanismUtilities#GraphAlg#Paths
+                    FindMechanismPaths Initial#MechanismUtilities#GraphAlg#Paths#PathMethods FindPaths
         Output    Initial#MechanismUtilities
            Choices Initial#MechanismUtilities#Output
              PrintOutMechanism    Initial#MechanismUtilities#Output#Choices        Print
@@ -60,6 +63,8 @@ FillMechanism                  AlgorithmSummary
 MechanismAsGraph               AlgorithmSummary
 SimpleReduction                AlgorithmSummary
 SimpleReductionOnlyForward     AlgorithmSummary
+FindMechanismPaths             AlgorithmSummary
+FindMechanismPathsWithReverse  AlgorithmSummary
 ReduceMechanism               AlgorithmSummary
 AddClassKeyWords              AlgorithmSummary
 PredicatesDistributions                AlgorithmSummary

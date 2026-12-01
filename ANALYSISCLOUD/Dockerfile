@@ -82,12 +82,12 @@ RUN chmod +x /opt/analysis/bin-scripts/* \
 
 # 1. Compile & merge AnalysisDevelop in dependency order
 WORKDIR /opt/analysis/dev
-RUN make all && test -s /opt/analysis/stable/lib/libCommBuffer.a && test -s /opt/analysis/stable/lib/libDbase.a && test -s /opt/analysis/stable/lib/libFullSystem.a
+RUN make all && test -s /opt/analysis/stable/lib/libCommBuffer.a && test -s /opt/analysis/stable/lib/libDbase.a && test -s /opt/analysis/stable/lib/libGraphCycle.a && test -s /opt/analysis/stable/lib/libFullSystem.a
 
 # 2. Copy, compile & merge REACTION in dependency order
 COPY ANALYSISCLOUD/REACTION/ /opt/analysis/reaction/
 WORKDIR /opt/analysis/reaction
-RUN make all && test -s /opt/analysis/stable/lib/libMolecule.a && test -s /opt/analysis/stable/lib/libMechanism.a && test -s /opt/analysis/stable/lib/libFullReaction.a
+RUN make all && test -s /opt/analysis/stable/lib/libMolecule.a && test -s /opt/analysis/stable/lib/libMechanism.a && test -s /opt/analysis/stable/lib/libMechanismGraph.a && test -s /opt/analysis/stable/lib/libFullReaction.a
 
 # 3. Compile master executable (REACTION/Mechanism/examples/Mechanism/otest)
 WORKDIR /opt/analysis/reaction/Mechanism/examples/Mechanism

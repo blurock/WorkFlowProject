@@ -164,6 +164,86 @@ export interface AnalysisSetupRunResponse {
   error?: string;
 }
 
+export interface ProjectMechanismSummary {
+  name: string;
+  moleculeCount: number;
+  reactionCount: number;
+}
+
+export interface MechanismInspectResponse {
+  ok: boolean;
+  projectId: string;
+  version: number;
+  mechanism: string;
+  totalMolecules: number;
+  totalReactions: number;
+  molecules: Array<{ name: string; branchCount: number }>;
+  reactions: Array<{ name: string; equation: string; reversible: boolean }>;
+  error?: string;
+}
+
+export type MechanismPathSearchType = 'ForwardPaths' | 'FullPaths' | 'OnlyCycles' | 'AllPaths';
+
+export interface MechanismPathStep {
+  type: 'molecule' | 'reaction';
+  name: string;
+}
+
+export interface MechanismPathsRequest {
+  mechanismName: string;
+  startType: 'Molecule' | 'Reaction';
+  startNode: string;
+  pathType: MechanismPathSearchType;
+  maxIterations: number;
+  maxPaths: number;
+  maxSpeciesBranch: number;
+  excludeSpecies: string[];
+  includeReverse: boolean;
+  saveResults?: boolean;
+  mode?: 'Operate' | 'Change' | 'Experiment';
+  baseVersion?: number;
+  dbScope?: AnalysisDbScope;
+}
+
+export interface MechanismPathsResponse {
+  ok: boolean;
+  jobId: string;
+  exitCode: number;
+  durationMs: number;
+  version: AnalysisProjectVersion | null;
+  summary: {
+    mechanism: string;
+    startType: string;
+    startNode: string;
+    pathType: string;
+    includeReverse: boolean;
+    maxIterations: number;
+    maxPaths: number;
+    maxSpeciesBranch: number;
+    totalMolecules: number;
+    totalReactions: number;
+    graphMoleculeNodes: number;
+    graphReactionNodes: number;
+    graphEdges: number;
+    highBranchSpeciesCount: number;
+    excludedSpeciesCount: number;
+    straightPathCount: number;
+    cycleCount: number;
+    endOfPathMoleculeCount: number;
+    filteredEndOfPathMoleculeCount: number;
+    truncated: boolean;
+  };
+  highBranchSpecies: Array<{ name: string; branchCount: number }>;
+  excludedSpecies: string[];
+  endOfPathMolecules: Array<{ name: string; status: 'terminal' | 'excluded' }>;
+  filteredEndOfPathMolecules: string[];
+  straightPaths: MechanismPathStep[][];
+  cycles: MechanismPathStep[][];
+  stdout: string;
+  stderr: string;
+  error?: string;
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -351,6 +431,45 @@ export class AnalysisSuiteService {
   ): Observable<AnalysisTransferResponse> {
     return this.http.post<AnalysisTransferResponse>(
       `${this.baseUrl}/api/analysis/projects/${encodeURIComponent(projectId)}/transfer-react`,
+      payload,
+      { headers: this.getHeaders(payload.dbScope) }
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Mechanism Graph Path & Cycle Analysis (Bipartite FindMechanismPaths)
+  // ---------------------------------------------------------------------------
+  public listProjectMechanisms(
+    projectId: string,
+    version?: number
+  ): Observable<{ ok: boolean; projectId: string; version: number; mechanisms: ProjectMechanismSummary[]; error?: string }> {
+    let params = new HttpParams();
+    if (version !== undefined) params = params.set('version', String(version));
+    return this.http.get<{ ok: boolean; projectId: string; version: number; mechanisms: ProjectMechanismSummary[]; error?: string }>(
+      `${this.baseUrl}/api/analysis/projects/${encodeURIComponent(projectId)}/mechanisms`,
+      { headers: this.getHeaders(), params }
+    );
+  }
+
+  public inspectProjectMechanism(
+    projectId: string,
+    mechName: string,
+    version?: number
+  ): Observable<MechanismInspectResponse> {
+    let params = new HttpParams();
+    if (version !== undefined) params = params.set('version', String(version));
+    return this.http.get<MechanismInspectResponse>(
+      `${this.baseUrl}/api/analysis/projects/${encodeURIComponent(projectId)}/mechanisms/${encodeURIComponent(mechName)}/inspect`,
+      { headers: this.getHeaders(), params }
+    );
+  }
+
+  public findMechanismPaths(
+    projectId: string,
+    payload: MechanismPathsRequest
+  ): Observable<MechanismPathsResponse> {
+    return this.http.post<MechanismPathsResponse>(
+      `${this.baseUrl}/api/analysis/projects/${encodeURIComponent(projectId)}/mechanism-paths`,
       payload,
       { headers: this.getHeaders(payload.dbScope) }
     );

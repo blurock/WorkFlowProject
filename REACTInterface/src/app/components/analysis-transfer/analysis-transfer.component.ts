@@ -533,8 +533,14 @@ export class AnalysisTransferComponent implements OnInit {
     this.analysisService.listProjects().subscribe({
       next: (res) => {
         this.projects = res.projects || [];
-        if (!this.selectedProjectId && this.projects.length > 0) {
-          this.selectedProjectId = this.analysisService.activeProjectId || this.projects[0].projectId;
+        const compatible = this.projects.filter((p) => p.engineCompatible !== false);
+        const preferred =
+          compatible.find((p) => p.projectId === this.analysisService.activeProjectId) ||
+          compatible[0] ||
+          this.projects.find((p) => p.projectId === this.analysisService.activeProjectId) ||
+          this.projects[0];
+        if (preferred && (!this.selectedProjectId || !this.projects.some((p) => p.projectId === this.selectedProjectId))) {
+          this.selectedProjectId = preferred.projectId;
         }
         this.isLoadingContext = false;
       },
@@ -555,6 +561,15 @@ export class AnalysisTransferComponent implements OnInit {
         // Handled by listProjects error banner
       }
     });
+  }
+
+  public get selectedProject(): AnalysisProject | null {
+    return this.projects.find((p) => p.projectId === this.selectedProjectId) || null;
+  }
+
+  public isSelectedProjectIncompatible(): boolean {
+    const p = this.selectedProject;
+    return Boolean(p && p.engineCompatible === false);
   }
 
   public createQuickProject(): void {
@@ -791,7 +806,14 @@ export class AnalysisTransferComponent implements OnInit {
         },
         error: (err) => {
           this.isTransferring = false;
-          this.errorMessage = err?.error?.error || err.message || 'Transfer execution failed.';
+          if (err?.error && (err.error.stdout !== undefined || err.error.stderr !== undefined)) {
+            this.transferResult = err.error as AnalysisTransferResponse;
+          }
+          this.errorMessage =
+            err?.error?.error ||
+            (err?.status === 409
+              ? 'Selected project was created with an older Reaction.exe build. Run Setup Pipeline once and create a new project.'
+              : err?.error?.stderr || err.message || 'Transfer execution failed.');
         }
       });
   }

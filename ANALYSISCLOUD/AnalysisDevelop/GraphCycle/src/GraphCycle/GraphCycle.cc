@@ -10,50 +10,32 @@
 **  COPYRIGHT (C) REACTION Project, Edward S. Blurock
 */
 
- 
-/*I  . . . INCLUDES  . . . . . . . . . . . . . . . . . . . . . . . . . . . . 
+/*I  . . . INCLUDES  . . . . . . . . . . . . . . . . . . . . . . . . . . . .
 */
+// clang-format off
 #define TEMPLATE_INSTANTIATION
-#include "Basis/System.hh"
-#include "Basis/Pairs.hh"
-#include "Basis/Graph.hh"
-#include "Basis/GraphCycle.hh"
+#include "BasisSystem.hh"
+#include "Pairs.hh"
+#include "Graph.hh"
+#include "GraphCycle.hh"
+// clang-format on
 
- 
- 
-/*P  . . . PROTOTYPES  . . . . . . . . . . . . . . . . . . . . . . . . . . . 
+/*P  . . . EXPLICIT INSTANTIATIONS  . . . . . . . . . . . . . . . . . . . . .
 */
+template class PathsSearchNode<int>;
 template class FindPathsInGraph<int, int>;
-//template class PathsSearchNode<int>;
 template class DetermineNextNode<int, int>;
-//template class ostream_iterator<PathsSearchNode<int> >;
+template ostream& operator<<(ostream&, const PathsSearchNode<int>&);
+template bool operator==(const PathsSearchNode<int>&, const PathsSearchNode<int>&);
+template bool operator<(const PathsSearchNode<int>&, const PathsSearchNode<int>&);
+template bool Encode(CommBuffer&, PathsSearchNode<int>&);
+template bool Decode(CommBuffer&, PathsSearchNode<int>&);
 
-template DetermineNextNode<int, int> for_each(list<int>::iterator, 
-					      list<int>::iterator,
-					      DetermineNextNode<int, int>);
-
-// whchange !!  could not deduce...
-//template ostream  operator<<(ostream &, ObjectList<PathsSearchNode<int> > const &);
-template ostream operator<<(ostream &, PathsSearchNode<int> const &);
-
-template bool operator==(PathsSearchNode<int> const &, PathsSearchNode<int> const &);
-template bool operator!=(PathsSearchNode<int> const &, PathsSearchNode<int> const &);
-template bool operator<(PathsSearchNode<int> const &, PathsSearchNode<int> const &);
-template bool Decode(CommBuffer &, PathsSearchNode<int> &);
-template bool Encode(CommBuffer &, PathsSearchNode<int> &);
-
-/*P  . . . PROTOTYPES  . . . . . . . . . . . . . . . . . . . . . . . . . . . 
-*/
-template class FindPathsInGraph<Identify,Identify>;
-//template class PathsSearchNode<Identify>;
+template class PathsSearchNode<Identify>;
+template class FindPathsInGraph<Identify, Identify>;
 template class DetermineNextNode<Identify, Identify>;
-template bool operator<<(ostream &, PathsSearchNode<Identify> const &);
-
-template bool operator==(PathsSearchNode<Identify> const &, PathsSearchNode<Identify> const &);
-template bool lexicographical_compare(Identify const *, Identify const *, Identify const *, Identify
-				      const *, less<Identify>);
-
-template bool operator!=(PathsSearchNode<Identify> const &, PathsSearchNode<Identify> const &);
-template bool operator<(PathsSearchNode<Identify> const &, PathsSearchNode<Identify> const &);
-template bool Decode(CommBuffer &, PathsSearchNode<Identify> &);
-template bool Encode(CommBuffer &, PathsSearchNode<Identify> &);
+template ostream& operator<<(ostream&, const PathsSearchNode<Identify>&);
+template bool operator==(const PathsSearchNode<Identify>&, const PathsSearchNode<Identify>&);
+template bool operator<(const PathsSearchNode<Identify>&, const PathsSearchNode<Identify>&);
+template bool Encode(CommBuffer&, PathsSearchNode<Identify>&);
+template bool Decode(CommBuffer&, PathsSearchNode<Identify>&);

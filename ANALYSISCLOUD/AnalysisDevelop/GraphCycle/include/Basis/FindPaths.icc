@@ -32,7 +32,7 @@ GraphToSearch(graph)
      {
      ObjectList<KeyType> nodes = graph.GetSetOfGraphKeys();
 
-     ObjectList<KeyType>::iterator key;
+     typename ObjectList<KeyType>::iterator key;
      for(key = nodes.begin();
 	 key != nodes.end();
 	 key++)
@@ -184,6 +184,9 @@ FindPathsInGraph<KeyType,T>::Iterate()
      while(NotFinished.size() > 0 &&
 	   count != 0)
 	  {
+	  if(Conditions.MaxPaths > 0 &&
+	     (int)(Done.size() + Cycle.size()) >= Conditions.MaxPaths)
+	       break;
 	  AddNextLevel();
 	  count--;
 	  }

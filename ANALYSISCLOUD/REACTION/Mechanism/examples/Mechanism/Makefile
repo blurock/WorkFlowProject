@@ -84,6 +84,7 @@ LIBS =\
         -lPCAAnalysis\
         -lEigenValues\
         -lEigenValuesOut\
+        -lGraphCycle\
         -lGraph\
 	-lPairs\
 	-lMatrixUtilities\

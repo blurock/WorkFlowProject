@@ -20,6 +20,6 @@ include $(CodeBaseRoot)/etc/Basis/MakeDef
 #V Package specific variable definitions.
 
 DevelopmentRoot = $(PackageRoot)/..
-CPPFLAGS += -I$(PackageRoot)/include
+CPPFLAGS += -I$(PackageRoot)/include/Basis -I$(PackageRoot)/include
 LDFLAGS  += -L$(PackageRoot)/lib
 LDLIBS   := -lGraphCycle $(LDLIBS)

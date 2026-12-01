@@ -116,6 +116,44 @@ END
                                     % Algorithm Output Parameters
 END
 %% -------------------------------------------------
+%%   FindMechanismPaths              AlgorithmSummary
+%% -------------------------------------------------
+                                    % The name of the Algorithm
+Initial MechanismUtilities GraphAlg Paths END      % The Algorithm Category
+ END                                % The Algorithm Keywords
+FindPaths  END                      % Algorithm Specification
+                                    % Algorithm Input Parameters
+Mechanism               String
+StartType               String
+StartNode               String
+PathType                String
+MaxIterations           Integer
+MaxPaths                Integer
+MaxSpeciesBranch        Integer
+ExcludeSpecies          KeyWords
+END
+                                    % Algorithm Output Parameters
+END
+%% -------------------------------------------------
+%%   FindMechanismPathsWithReverse   AlgorithmSummary
+%% -------------------------------------------------
+                                    % The name of the Algorithm
+Initial MechanismUtilities GraphAlg Paths END      % The Algorithm Category
+IncludeReverse END                  % The Algorithm Keywords
+FindPaths  END                      % Algorithm Specification
+                                    % Algorithm Input Parameters
+Mechanism               String
+StartType               String
+StartNode               String
+PathType                String
+MaxIterations           Integer
+MaxPaths                Integer
+MaxSpeciesBranch        Integer
+ExcludeSpecies          KeyWords
+END
+                                    % Algorithm Output Parameters
+END
+%% -------------------------------------------------
 %%   ReduceMechanism                 AlgorithmSummary
 %% -------------------------------------------------
                                     % The name of the Algorithm
