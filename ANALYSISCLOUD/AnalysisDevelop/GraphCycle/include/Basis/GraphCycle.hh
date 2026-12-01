@@ -38,20 +38,23 @@ class PathSearchConditions
      bool Cycles;
      bool Paths;
      int MaxPaths;
+     int MaxPathLength;
 
      inline PathSearchConditions(bool includeparents,
 				 bool includeincomplete,
 				 int maxnumiter,
 				 bool Cycles,
 				 bool Paths,
-				 int maxpaths = 0);
+				 int maxpaths = 0,
+				 int maxpathlength = -1);
      PathSearchConditions(const PathSearchConditions& conditions)
 	  : IncludeParents(conditions.IncludeParents),
 	  IncludeIncompletePaths(conditions.IncludeIncompletePaths),
 	  MaxNumberOfIterations(conditions.MaxNumberOfIterations),
 	  Cycles(conditions.Cycles),
 	  Paths(conditions.Paths),
-	  MaxPaths(conditions.MaxPaths)
+	  MaxPaths(conditions.MaxPaths),
+	  MaxPathLength(conditions.MaxPathLength)
 	       {
 	       }
      };

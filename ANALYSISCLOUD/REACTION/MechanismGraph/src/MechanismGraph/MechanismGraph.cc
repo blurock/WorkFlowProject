@@ -2728,7 +2728,16 @@ bool RxnDataFindMechanismPaths::Calculate(BaseDataSetOfInstances *instances,
     return false;
   }
 
-  PathSearchConditions cond(true, true, MaxIterations, true, true, MaxPaths);
+  // MaxIterations specifies maximum path depth in reaction steps (-1 = unlimited):
+  //   Molecule start: 1 reaction step = M0 -> R1 -> M1 (2*d + 1 bipartite nodes)
+  //   Reaction start: 1 reaction step = R1 -> M1       (2*d     bipartite nodes)
+  // MaxNumberOfIterations guards total BFS queue pops so dense graphs cannot hang.
+  int maxPathNodes = -1;
+  if(MaxIterations > 0) {
+    maxPathNodes = isStartMolecule ? (2 * MaxIterations + 1) : (2 * MaxIterations);
+  }
+  const int maxQueueExpansions = 50000;
+  PathSearchConditions cond(true, true, maxQueueExpansions, true, true, MaxPaths, maxPathNodes);
   if(pathTypeStr == "AllPaths") {
     // IncludeParents=true, IncludeIncompletePaths=true, Cycles=true, Paths=true
   } else if(pathTypeStr == "FullPaths") {

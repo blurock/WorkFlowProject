@@ -437,19 +437,125 @@ function createAnalysisStateStore({
       createdAt: nowIso
     };
 
+    // If continuing from an earlier baseVersion (rewinding), remove superseded versions > verNum
+    // so latestVersion accurately reflects the newly committed linear save chain.
+    const existingVersionsSnap = await projRef.collection('versions').get();
+    const supersededVersions = [];
+    const staleDeletes = [];
+    existingVersionsSnap.forEach((vDoc) => {
+      const vd = vDoc.data() || {};
+      const existingNum = Number(vd.version !== undefined ? vd.version : vDoc.id);
+      if (Number.isFinite(existingNum) && existingNum > verNum) {
+        supersededVersions.push(existingNum);
+        staleDeletes.push(
+          Promise.all([
+            deleteGcsObject(vd.gcsSavePath),
+            projRef.collection('versions').doc(vDoc.id).delete()
+          ])
+        );
+      }
+    });
+    if (staleDeletes.length > 0) {
+      await Promise.all(staleDeletes);
+    }
+
     await projRef.collection('versions').doc(String(verNum)).set(versionDoc);
-    const newLatest = Math.max(Number(projData.latestVersion ?? -1), verNum);
     await projRef.set(
       {
         ...projData,
-        latestVersion: newLatest,
+        latestVersion: verNum,
         engineBuildId,
         updatedAt: nowIso
       },
       { merge: true }
     );
 
-    return versionDoc;
+    return {
+      ...versionDoc,
+      supersededVersions: supersededVersions.sort((a, b) => a - b)
+    };
+  }
+
+  async function rollbackToVersion({ uid, projectId, version }) {
+    const project = await getProject({ uid, projectId });
+    if (!project) {
+      const err = new Error(`Project '${projectId}' not found`);
+      err.statusCode = 404;
+      throw err;
+    }
+    const targetVer = Number(version);
+    const targetDoc = project.versions.find((v) => Number(v.version) === targetVer);
+    if (!Number.isFinite(targetVer) || !targetDoc) {
+      const err = new Error(`Version ${version} not found in project '${project.projectId}'`);
+      err.statusCode = 404;
+      throw err;
+    }
+
+    const projRef = firestore
+      .collection('users')
+      .doc(uid)
+      .collection('analysis_projects')
+      .doc(project.projectId);
+
+    const deletedVersions = [];
+    for (const v of project.versions) {
+      const vNum = Number(v.version);
+      if (vNum > targetVer) {
+        await deleteGcsObject(v.gcsSavePath);
+        await projRef.collection('versions').doc(String(vNum)).delete();
+        deletedVersions.push(vNum);
+      }
+    }
+
+    const nowIso = new Date().toISOString();
+    await projRef.set(
+      {
+        latestVersion: targetVer,
+        updatedAt: nowIso
+      },
+      { merge: true }
+    );
+
+    return {
+      projectId: project.projectId,
+      activeVersion: targetVer,
+      deletedVersions: deletedVersions.sort((a, b) => a - b)
+    };
+  }
+
+  async function deleteProject({ uid, projectId }) {
+    const project = await getProject({ uid, projectId });
+    if (!project) {
+      const err = new Error(`Project '${projectId}' not found`);
+      err.statusCode = 404;
+      throw err;
+    }
+
+    const projRef = firestore
+      .collection('users')
+      .doc(uid)
+      .collection('analysis_projects')
+      .doc(project.projectId);
+
+    let deletedVersionsCount = 0;
+    let deletedGcsCount = 0;
+    for (const v of project.versions) {
+      if (v.gcsSavePath) {
+        await deleteGcsObject(v.gcsSavePath);
+        deletedGcsCount++;
+      }
+      await projRef.collection('versions').doc(String(v.version)).delete();
+      deletedVersionsCount++;
+    }
+
+    await projRef.delete();
+
+    return {
+      projectId: project.projectId,
+      name: project.name,
+      deletedVersionsCount,
+      deletedGcsCount
+    };
   }
 
   async function setVersionPinned({ uid, projectId, version, pinned }) {
@@ -515,6 +621,8 @@ function createAnalysisStateStore({
     getProject,
     hydrateVersionToDisk,
     commitVersion,
+    rollbackToVersion,
+    deleteProject,
     setVersionPinned,
     pruneStates,
     downloadSaveBuffer,

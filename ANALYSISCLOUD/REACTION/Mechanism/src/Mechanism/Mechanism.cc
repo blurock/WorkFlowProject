@@ -4001,6 +4001,7 @@ bool RxnDataGetGeneratedMechanism::ReadInMolecules(BaseDataSetOfInstances *insta
 	  delete simple;
 	  delete chemkin;
       } else {
+	delete simple;
 	cerr << "ReadMolFileMolecule: not successful" << endl;
       }
     }
@@ -4089,16 +4090,20 @@ bool RxnDataGetGeneratedMechanism::ReadReactionClasses(istream& in,
 
   cout << "Reading Reaction Class Coefficients" << endl;
   String key = str.ReadNext();
-  while(!(key == "CLASSCOEFFICIENTS"))
+  while(!(key == "CLASSCOEFFICIENTS") && !key.IsEmpty())
     key = str.ReadNext();
-  
+  if(!(key == "CLASSCOEFFICIENTS"))
+    {
+      cerr << "ReadReactionClasses: 'CLASSCOEFFICIENTS' section not found in mechanism file" << endl;
+      return false;
+    }
 
   ReadInClassCoefficients(in,instances);
   ReactionList = new BaseDataKeyWords(0);
   ReactionList->NameTag = REACTION_LIST;
 
   key = str.ReadNext();
-  while(!(key == "REACTIONCLASS"))
+  while(!(key == "REACTIONCLASS") && !key.IsEmpty())
     key = str.ReadNext();
   cout << "Reading in Reaction Class Information (the reactions)" << endl;
   while(key == "REACTIONCLASS")
@@ -4126,6 +4131,8 @@ bool RxnDataGetGeneratedMechanism::ReadInReactionSet(istream& in,
   StreamObjectInput str(in,' ');
   String key = str.ReadNext();
   String rxnclassS = str.ReadNext();
+  if(rxnclassS.IsEmpty())
+    return false;
   cout << "Reaction Class: " << rxnclassS << endl;
 
   //  An instance of reaction class  'instance'
@@ -4136,6 +4143,23 @@ bool RxnDataGetGeneratedMechanism::ReadInReactionSet(istream& in,
   instance = (BaseDataInstance *) instances->GetInstance(rxnclassS);
 
   // Get previously read in coefficients in 'rxn'  (stored in instance)
+  if(!Reactions.IsInList(rxnclassS))
+    {
+      cerr << "ReadInReactionSet: Reaction class '" << rxnclassS << "' not found in CLASSCOEFFICIENTS; creating default." << endl;
+      RxnDataReaction *fallbackRxn = (RxnDataReaction *) ReactionClass->BaseDataObjectExample();
+      fallbackRxn->NameTag = rxnclassS;
+      RxnReactionRatesClass *rateclass = ReactionClass->getRatesClass();
+      RxnDataReactionRates *fwd = (RxnDataReactionRates *) rateclass->BaseDataObjectExample();
+      fwd->NameTag = "Forward";
+      RxnDataReactionRates *rev = (RxnDataReactionRates *) rateclass->BaseDataObjectExample();
+      rev->NameTag = "Reverse";
+      fallbackRxn->AddObject(fwd);
+      fallbackRxn->AddObject(rev);
+      delete fwd;
+      delete rev;
+      Reactions.AddObject(fallbackRxn);
+      delete fallbackRxn;
+    }
   RxnDataReaction *rxn = (RxnDataReaction *) Reactions.GetObject(rxnclassS);
   String name = ReactionClass->getNameInInstance();
   rxn->NameTag = name;
@@ -4147,14 +4171,15 @@ bool RxnDataGetGeneratedMechanism::ReadInReactionSet(istream& in,
 
   unsigned int count = 0;
   key = str.ReadNext();
-  while(!(key == "END"))
+  while(!(key == "END") && !key.IsEmpty())
     {
       String rxnname = ReactionName(rxnclassS,count);
       ReactionList->AddKeyWord(rxnname);
       double multiplicity = key.ToFloat();
       RxnDataReaction *newrxn = MakeReaction(rxnname,forward,reverse);
 
-      key = ReadInReaction(key,multiplicity,in,newrxn);
+      String nextKey = ReadInReaction(key,multiplicity,in,newrxn);
+      key = nextKey;
       rxn->AddObject(newrxn);
       Mechanism->addReaction(newrxn);
 
@@ -4266,23 +4291,29 @@ String& RxnDataGetGeneratedMechanism::ReadInReaction(String& key,
   RxnDataMoleculeSet *Reactants = rxn->getReactants();
   RxnDataMoleculeSet *Products  = rxn->getProducts();
   RxnDataReactionRates *forward = (RxnDataReactionRates *) rxn->GetObject("Forward");
-  BaseDataReal *arr = (BaseDataReal *) forward->getArrhenius(ReactionClass->getRatesClass());
-  arr->SetValue( multiplicity * (arr->GetValue()));
+  if(forward != NULL)
+    {
+      BaseDataReal *arr = (BaseDataReal *) forward->getArrhenius(ReactionClass->getRatesClass());
+      if(arr != NULL)
+        arr->SetValue( multiplicity * (arr->GetValue()));
+    }
 
   key = str.ReadNext();
-  while(!(key == "="))
+  while(!(key == "=") && !key.IsEmpty())
     {
       String name = StripParensFromName(key);
-      Reactants->AddMolecule(name);
+      if(!name.IsEmpty())
+        Reactants->AddMolecule(name);
       key = str.ReadNext();
       if(key == "+")
 	key = str.ReadNext();
     }
   key = str.ReadNext();
-  while(key.c_str()[0] == '{')
+  while(!key.IsEmpty() && key.c_str()[0] == '{')
     {
       String name = StripParensFromName(key);
-      Products->AddMolecule(name);
+      if(!name.IsEmpty())
+        Products->AddMolecule(name);
       key = str.ReadNext();
       if(key == "+")
 	key = str.ReadNext();
@@ -4300,9 +4331,17 @@ String& RxnDataGetGeneratedMechanism::ReadInReaction(String& key,
 */
 String RxnDataGetGeneratedMechanism::StripParensFromName(String& name)
 {
-  unsigned int n = name.size();
-  String newname = name.Isolate(1,n-3);
-  return newname;
+  std::string raw(name.c_str());
+  if(raw.size() >= 2 && raw[0] == '{' && raw[raw.size() - 1] == '}')
+    {
+      std::string inner = raw.substr(1, raw.size() - 2);
+      return String(inner.c_str());
+    }
+  if(raw.size() >= 1 && raw[0] == '{')
+    raw = raw.substr(1);
+  if(raw.size() >= 1 && raw[raw.size() - 1] == '}')
+    raw = raw.substr(0, raw.size() - 1);
+  return String(raw.c_str());
 }
 /*F ans = ReadInClassCoefficients(str)  . . . . .  RxnDataGetGeneratedMechanism
 **
@@ -4325,14 +4364,21 @@ bool RxnDataGetGeneratedMechanism::ReadInClassCoefficients(istream& in,
   BaseDataKeyWords rxnclasslist;
   rxnclasslist.NameTag = REACTION_CLASS_LIST;
   String key = str.ReadNext();
-  while(!(key == "END"))
+  while(!(key == "END") && !key.IsEmpty())
     {
       rxnclasslist.AddKeyWord(key);
       //cout << "Reaction Pattern: " << key << endl;
       if(instances->InstanceInSet(key))
 	{
 	  BaseDataInstance *instance = (BaseDataInstance *) instances->GetInstance(key);
-	  rxn = (RxnDataReaction *) instance->GetObject(ReactionClass->getNameInInstance())->Clone();
+	  String rxnObjName = ReactionClass->getNameInInstance();
+	  if(instance != NULL && instance->IsInList(rxnObjName))
+	    rxn = (RxnDataReaction *) instance->GetObject(rxnObjName)->Clone();
+	  else
+	    {
+	      rxn = (RxnDataReaction *) ReactionClass->BaseDataObjectExample();
+	      rxn->NameTag = key;
+	    }
 	}
       else
 	{
@@ -4341,6 +4387,11 @@ bool RxnDataGetGeneratedMechanism::ReadInClassCoefficients(istream& in,
 	}
 
       key = str.ReadNext();
+      if(key.IsEmpty())
+	{
+	  delete rxn;
+	  break;
+	}
       
       RxnDataReactionRates *forward = (RxnDataReactionRates *) rateclass->BaseDataObjectExample();
       forward->NameTag = "Forward";

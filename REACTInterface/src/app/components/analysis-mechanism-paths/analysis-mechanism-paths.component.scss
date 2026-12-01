@@ -84,6 +84,21 @@
   grid-column: span 2;
 }
 
+.project-select-group {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+
+  .project-select-field {
+    flex: 1;
+    min-width: 0;
+  }
+
+  button[mat-icon-button] {
+    margin-top: 8px;
+  }
+}
+
 .select-filter-box {
   padding: 8px 12px;
   border-bottom: 1px solid #e2e8f0;

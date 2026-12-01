@@ -69,6 +69,8 @@ export class AnalysisWorkspaceComponent implements OnInit {
   public isLoading = false;
   public isRunning = false;
   public isPruning = false;
+  public isDeleting = false;
+  public isRollingBack = false;
   public errorMessage = '';
   public statusMessage = '';
   public lastRun: AnalysisRunResponse | null = null;
@@ -253,9 +255,78 @@ export class AnalysisWorkspaceComponent implements OnInit {
         },
         error: (err) => {
           this.isRunning = false;
-          this.errorMessage = err?.error?.error || err.message;
+          if (err?.error && (err.error.stdout !== undefined || err.error.stderr !== undefined)) {
+            this.lastRun = err.error as AnalysisRunResponse;
+          }
+          this.errorMessage = err?.error?.error || err?.error?.stderr || err.message;
         }
       });
+  }
+
+  public deleteSelectedProject(): void {
+    if (!this.selectedProject || this.isDeleting) return;
+    const proj = this.selectedProject;
+    const verCount = proj.versions?.length ?? Math.max(0, proj.latestVersion + 1);
+    const confirmed = window.confirm(
+      `Delete workspace "${proj.name}" and all ${verCount} saved state(s) from Firestore & Cloud Storage?\n\nThis cannot be undone.`
+    );
+    if (!confirmed) return;
+
+    this.isDeleting = true;
+    this.errorMessage = '';
+    this.statusMessage = '';
+
+    this.analysisService.deleteProject(proj.projectId).subscribe({
+      next: (res) => {
+        this.isDeleting = false;
+        this.projects = this.projects.filter((p) => p.projectId !== proj.projectId);
+        this.selectedProject = null;
+        this.selectedProjectId = '';
+        this.lastRun = null;
+        if (this.analysisService.activeProjectId === proj.projectId) {
+          this.analysisService.activeProjectId = null;
+        }
+        this.statusMessage = `Deleted workspace "${res.name || proj.name}" (${res.deletedVersionsCount} saved version(s) removed).`;
+        const nextProj =
+          this.projects.find((p) => p.engineCompatible !== false) || this.projects[0];
+        if (nextProj) {
+          this.selectProject(nextProj.projectId);
+        }
+      },
+      error: (err) => {
+        this.isDeleting = false;
+        this.errorMessage = err?.error?.error || err.message || 'Could not delete workspace.';
+      }
+    });
+  }
+
+  public rollbackToVersion(v: AnalysisProjectVersion): void {
+    if (!this.selectedProject || this.isRollingBack) return;
+    const proj = this.selectedProject;
+    const laterCount = (proj.versions || []).filter((x) => x.version > v.version).length;
+    if (laterCount === 0) return;
+
+    const confirmed = window.confirm(
+      `Roll back "${proj.name}" to v${v.version} (${v.operationLabel})?\n\nThis will discard ${laterCount} later save version(s) (v${v.version + 1}+).`
+    );
+    if (!confirmed) return;
+
+    this.isRollingBack = true;
+    this.errorMessage = '';
+    this.statusMessage = '';
+
+    this.analysisService.rollbackProjectToVersion(proj.projectId, v.version).subscribe({
+      next: (res) => {
+        this.isRollingBack = false;
+        this.baseVersion = res.activeVersion;
+        this.statusMessage = `Rolled back to v${res.activeVersion} (removed ${res.deletedVersions.length} later save version(s): ${res.deletedVersions.map((n) => 'v' + n).join(', ')}).`;
+        this.selectProject(proj.projectId);
+      },
+      error: (err) => {
+        this.isRollingBack = false;
+        this.errorMessage = err?.error?.error || err.message || 'Rollback failed.';
+      }
+    });
   }
 
   public togglePin(v: AnalysisProjectVersion): void {

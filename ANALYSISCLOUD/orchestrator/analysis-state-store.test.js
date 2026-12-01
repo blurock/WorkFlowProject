@@ -254,3 +254,53 @@ test('3-location Execution Log Writer writes mirrored, flat user, and session do
   // Verify execution.log + input file uploaded to GCS
   assert.equal(storage.blobs.size, 2);
 });
+
+test('continuing from earlier save supersedes later versions, rollbackToVersion truncates, and deleteProject removes all saves', async () => {
+  const firestore = createMockFirestore();
+  const storage = createMockStorage();
+  const store = createAnalysisStateStore({
+    firestore,
+    storage,
+    bucketName: 'test-bucket',
+    engineBuildId: 'engine-sha-v1'
+  });
+
+  const proj = await store.createProject({ uid: 'u1', name: 'Retry Study' });
+  await store.commitVersion({ uid: 'u1', projectId: proj.projectId, version: 0, parentVersion: null, mode: 'Initial', operationLabel: 'v0', saveBuffer: Buffer.from('S0') });
+  await store.commitVersion({ uid: 'u1', projectId: proj.projectId, version: 1, parentVersion: 0, mode: 'Operate', operationLabel: 'v1', saveBuffer: Buffer.from('S1') });
+  await store.commitVersion({ uid: 'u1', projectId: proj.projectId, version: 2, parentVersion: 1, mode: 'Operate', operationLabel: 'v2-bad', saveBuffer: Buffer.from('S2-OLD') });
+  await store.commitVersion({ uid: 'u1', projectId: proj.projectId, version: 3, parentVersion: 2, mode: 'Operate', operationLabel: 'v3-bad', saveBuffer: Buffer.from('S3-OLD') });
+
+  // Continue from v0 -> produces new v1, supersedes v2 & v3
+  const retried = await store.commitVersion({
+    uid: 'u1',
+    projectId: proj.projectId,
+    version: 1,
+    parentVersion: 0,
+    mode: 'Operate',
+    operationLabel: 'v1-retry',
+    saveBuffer: Buffer.from('S1-NEW')
+  });
+  assert.deepEqual(retried.supersededVersions, [2, 3]);
+
+  const afterRetry = await store.getProject({ uid: 'u1', projectId: proj.projectId });
+  assert.equal(afterRetry.latestVersion, 1);
+  assert.deepEqual(afterRetry.versions.map((v) => v.version), [0, 1]);
+  assert.equal(storage.blobs.size, 2);
+
+  // Explicit rollback to v0 removes v1
+  const rb = await store.rollbackToVersion({ uid: 'u1', projectId: proj.projectId, version: 0 });
+  assert.equal(rb.activeVersion, 0);
+  assert.deepEqual(rb.deletedVersions, [1]);
+  const afterRb = await store.getProject({ uid: 'u1', projectId: proj.projectId });
+  assert.equal(afterRb.latestVersion, 0);
+  assert.deepEqual(afterRb.versions.map((v) => v.version), [0]);
+  assert.equal(storage.blobs.size, 1);
+
+  // Delete entire project removes project doc, remaining version doc, and GCS blob
+  const del = await store.deleteProject({ uid: 'u1', projectId: proj.projectId });
+  assert.equal(del.deletedVersionsCount, 1);
+  assert.equal(del.deletedGcsCount, 1);
+  assert.equal(await store.getProject({ uid: 'u1', projectId: proj.projectId }), null);
+  assert.equal(storage.blobs.size, 0);
+});

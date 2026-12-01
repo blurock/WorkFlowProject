@@ -102,13 +102,15 @@ PathSearchConditions::PathSearchConditions(bool includeparents,
 					   int maxnumiter,
 					   bool cycles,
 					   bool paths,
-					   int maxpaths)
+					   int maxpaths,
+					   int maxpathlength)
 : IncludeParents(includeparents),
 IncludeIncompletePaths(includeincomplete),
 MaxNumberOfIterations(maxnumiter),
 Cycles(cycles),
 Paths(paths),
-MaxPaths(maxpaths)
+MaxPaths(maxpaths),
+MaxPathLength(maxpathlength)
      {
      }
 

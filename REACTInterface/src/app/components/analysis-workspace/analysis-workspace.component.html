@@ -24,7 +24,7 @@
         </button>
       </div>
     </div>
-    <mat-progress-bar *ngIf="isLoading || isRunning || isPruning" mode="indeterminate"></mat-progress-bar>
+    <mat-progress-bar *ngIf="isLoading || isRunning || isPruning || isDeleting || isRollingBack" mode="indeterminate"></mat-progress-bar>
   </mat-card>
 
   <div class="alert-banner error-banner" *ngIf="errorMessage" role="alert">
@@ -75,6 +75,7 @@
         <mat-select [ngModel]="selectedProjectId" (ngModelChange)="selectProject($event)">
           <mat-option *ngFor="let p of projects" [value]="p.projectId">
             {{ p.name }} &mdash; latest v{{ p.latestVersion }} (root: {{ p.saveRoot }})
+            <ng-container *ngIf="p.engineCompatible === false"> &mdash; [OLD ENGINE: Incompatible]</ng-container>
           </mat-option>
         </mat-select>
       </mat-form-field>
@@ -85,6 +86,17 @@
         <span class="meta-pill" [class.compat-ok]="selectedProject.engineCompatible" [class.compat-bad]="!selectedProject.engineCompatible">
           {{ selectedProject.engineCompatible ? 'Engine Compatible' : 'Engine Mismatch' }}
         </span>
+        <button
+          mat-stroked-button
+          color="warn"
+          type="button"
+          (click)="deleteSelectedProject()"
+          [disabled]="isDeleting || isRunning"
+          matTooltip="Permanently delete this workspace and all its saved states"
+        >
+          <mat-icon>delete_forever</mat-icon>
+          Delete Workspace
+        </button>
       </div>
     </div>
 
@@ -140,8 +152,26 @@
                 <button mat-icon-button type="button" (click)="togglePin(v)" [matTooltip]="v.pinned ? 'Unpin checkpoint' : 'Pin checkpoint'">
                   <mat-icon [color]="v.pinned ? 'accent' : undefined">{{ v.pinned ? 'star' : 'star_border' }}</mat-icon>
                 </button>
-                <button mat-stroked-button type="button" (click)="useAsBase(v)">
-                  Use Base
+                <button
+                  mat-stroked-button
+                  [color]="v.version === baseVersion ? 'primary' : undefined"
+                  type="button"
+                  (click)="useAsBase(v)"
+                  matTooltip="Run the next command starting from this save version"
+                >
+                  {{ v.version === baseVersion ? 'Selected Base' : 'Use Base' }}
+                </button>
+                <button
+                  *ngIf="v.version < selectedProject.latestVersion"
+                  mat-stroked-button
+                  color="warn"
+                  type="button"
+                  (click)="rollbackToVersion(v)"
+                  [disabled]="isRollingBack || isRunning"
+                  matTooltip="Discard all saves after v{{ v.version }} and restore v{{ v.version }} as latest"
+                >
+                  <mat-icon>history</mat-icon>
+                  Rollback
                 </button>
               </td>
             </tr>
@@ -178,6 +208,25 @@
           <mat-label>Operation Label</mat-label>
           <input matInput [(ngModel)]="operationLabel" placeholder="e.g. Run Mechanism Graph Reduction" />
         </mat-form-field>
+      </div>
+
+      <div
+        class="rewind-hint"
+        *ngIf="runMode !== 'Initial' && baseVersion < selectedProject.latestVersion"
+      >
+        <mat-icon>restore</mat-icon>
+        <span>
+          Continuing from earlier save <strong>v{{ baseVersion }}</strong> (latest is v{{ selectedProject.latestVersion }}):
+          <ng-container *ngIf="runMode === 'Operate'">
+            <strong>Operate</strong> will write a new <strong>v{{ baseVersion + 1 }}</strong> and replace any later saves on success.
+          </ng-container>
+          <ng-container *ngIf="runMode === 'Change'">
+            <strong>Change</strong> will update <strong>v{{ baseVersion }}</strong> in place and discard later saves on success.
+          </ng-container>
+          <ng-container *ngIf="runMode === 'Experiment'">
+            <strong>Experiment</strong> runs read-only against <strong>v{{ baseVersion }}</strong> without modifying any saved versions.
+          </ng-container>
+        </span>
       </div>
 
       <!-- Quick Command Snippets -->

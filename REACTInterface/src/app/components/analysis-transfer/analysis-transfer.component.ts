@@ -17,6 +17,7 @@ import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { Observable, of, switchMap, tap } from 'rxjs';
 import {
   AnalysisProject,
+  AnalysisProjectVersion,
   AnalysisSuiteService,
   AnalysisTemplate,
   AnalysisTransferResponse,
@@ -183,10 +184,13 @@ export class AnalysisTransferComponent implements OnInit {
   public projects: AnalysisProject[] = [];
   public templates: AnalysisTemplate[] = [];
   public selectedProjectId = '';
+  public selectedProjectVersions: AnalysisProjectVersion[] = [];
+  public selectedBaseVersion: number | null = null;
   public showQuickCreate = false;
   public newProjectName = '';
   public newProjectTemplateId = '';
   public isCreatingProject = false;
+  public isDeletingProject = false;
 
   // Preview & Execution state
   public isLoadingContext = false;
@@ -543,6 +547,12 @@ export class AnalysisTransferComponent implements OnInit {
           this.selectedProjectId = preferred.projectId;
         }
         this.isLoadingContext = false;
+        if (this.selectedProjectId) {
+          this.loadSelectedProjectVersions();
+        } else {
+          this.selectedProjectVersions = [];
+          this.selectedBaseVersion = null;
+        }
       },
       error: (err) => {
         this.isLoadingContext = false;
@@ -572,6 +582,65 @@ export class AnalysisTransferComponent implements OnInit {
     return Boolean(p && p.engineCompatible === false);
   }
 
+  public onSelectedProjectChanged(): void {
+    this.analysisService.activeProjectId = this.selectedProjectId || null;
+    this.loadSelectedProjectVersions();
+  }
+
+  public loadSelectedProjectVersions(): void {
+    if (!this.selectedProjectId) {
+      this.selectedProjectVersions = [];
+      this.selectedBaseVersion = null;
+      return;
+    }
+    this.analysisService.getProject(this.selectedProjectId).subscribe({
+      next: (res) => {
+        const proj = res.project;
+        this.selectedProjectVersions = proj.versions || [];
+        const idx = this.projects.findIndex((p) => p.projectId === proj.projectId);
+        if (idx >= 0) {
+          this.projects[idx] = { ...this.projects[idx], ...proj };
+        }
+        this.selectedBaseVersion = proj.latestVersion >= 0 ? proj.latestVersion : null;
+      },
+      error: () => {
+        this.selectedProjectVersions = [];
+        this.selectedBaseVersion = null;
+      }
+    });
+  }
+
+  public deleteSelectedProject(): void {
+    const proj = this.selectedProject;
+    if (!proj || this.isDeletingProject) return;
+    const verCount = this.selectedProjectVersions.length || Math.max(0, proj.latestVersion + 1);
+    const confirmed = window.confirm(
+      `Delete workspace "${proj.name}" and all ${verCount} saved state(s)?\n\nThis cannot be undone.`
+    );
+    if (!confirmed) return;
+
+    this.isDeletingProject = true;
+    this.errorMessage = '';
+
+    this.analysisService.deleteProject(proj.projectId).subscribe({
+      next: () => {
+        this.isDeletingProject = false;
+        this.projects = this.projects.filter((p) => p.projectId !== proj.projectId);
+        if (this.analysisService.activeProjectId === proj.projectId) {
+          this.analysisService.activeProjectId = null;
+        }
+        const nextProj =
+          this.projects.find((p) => p.engineCompatible !== false) || this.projects[0];
+        this.selectedProjectId = nextProj ? nextProj.projectId : '';
+        this.onSelectedProjectChanged();
+      },
+      error: (err) => {
+        this.isDeletingProject = false;
+        this.errorMessage = err?.error?.error || err.message || 'Could not delete workspace.';
+      }
+    });
+  }
+
   public createQuickProject(): void {
     const name = this.newProjectName.trim() || `${this.rootName} Project`;
     const tpl = this.templates.find((t) => t.templateId === this.newProjectTemplateId);
@@ -591,6 +660,8 @@ export class AnalysisTransferComponent implements OnInit {
           this.projects = [res.project, ...this.projects];
           this.selectedProjectId = res.project.projectId;
           this.analysisService.activeProjectId = res.project.projectId;
+          this.selectedProjectVersions = res.project.versions || [];
+          this.selectedBaseVersion = res.project.latestVersion >= 0 ? res.project.latestVersion : null;
           this.showQuickCreate = false;
           this.newProjectName = '';
         },
@@ -790,6 +861,7 @@ export class AnalysisTransferComponent implements OnInit {
           this.analysisService.executeTransfer(this.selectedProjectId, {
             ...reqPayload,
             mode: this.runMode,
+            baseVersion: this.selectedBaseVersion !== null ? this.selectedBaseVersion : undefined,
             dbScope:
               this.analysisService.getCurrentWriteScope() === 'system'
                 ? ('system' as const)
@@ -803,6 +875,7 @@ export class AnalysisTransferComponent implements OnInit {
           this.isTransferring = false;
           this.transferResult = res;
           this.analysisService.activeProjectId = this.selectedProjectId;
+          this.loadSelectedProjectVersions();
         },
         error: (err) => {
           this.isTransferring = false;

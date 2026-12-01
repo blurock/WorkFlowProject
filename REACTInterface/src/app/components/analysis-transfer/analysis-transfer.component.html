@@ -60,7 +60,7 @@
     <div class="form-grid">
       <mat-form-field appearance="outline" class="field-wide">
         <mat-label>Target Analysis Project</mat-label>
-        <mat-select [(ngModel)]="selectedProjectId">
+        <mat-select [(ngModel)]="selectedProjectId" (ngModelChange)="onSelectedProjectChanged()">
           <mat-option *ngFor="let p of projects" [value]="p.projectId">
             {{ p.name }} (v{{ p.latestVersion }} &bull; root: {{ p.saveRoot }})
             <ng-container *ngIf="p.engineCompatible === false"> — [OLD ENGINE: Incompatible]</ng-container>
@@ -73,7 +73,27 @@
           <mat-icon>add</mat-icon>
           {{ showQuickCreate ? 'Hide Quick Create' : 'New Project' }}
         </button>
+        <button
+          mat-icon-button
+          color="warn"
+          type="button"
+          *ngIf="selectedProjectId"
+          (click)="deleteSelectedProject()"
+          [disabled]="isDeletingProject || isTransferring"
+          matTooltip="Delete selected workspace and all its saved versions"
+        >
+          <mat-icon>delete_forever</mat-icon>
+        </button>
       </div>
+
+      <mat-form-field appearance="outline" *ngIf="selectedProjectVersions.length > 0">
+        <mat-label>Starting Save Version</mat-label>
+        <mat-select [(ngModel)]="selectedBaseVersion">
+          <mat-option *ngFor="let v of selectedProjectVersions" [value]="v.version">
+            v{{ v.version }} &mdash; {{ v.operationLabel }}
+          </mat-option>
+        </mat-select>
+      </mat-form-field>
 
       <mat-form-field appearance="outline">
         <mat-label>Root / Mechanism Name</mat-label>

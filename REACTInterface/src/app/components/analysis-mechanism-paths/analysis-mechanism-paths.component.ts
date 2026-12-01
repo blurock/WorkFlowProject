@@ -14,6 +14,7 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import {
   AnalysisProject,
+  AnalysisProjectVersion,
   AnalysisSuiteService,
   MechanismInspectResponse,
   MechanismPathSearchType,
@@ -51,6 +52,9 @@ export class AnalysisMechanismPathsComponent implements OnInit {
   // Project & Mechanism selection
   public projects: AnalysisProject[] = [];
   public selectedProjectId = '';
+  public selectedProjectVersions: AnalysisProjectVersion[] = [];
+  public selectedBaseVersion: number | null = null;
+  public isDeletingProject = false;
   public projectMechanisms: ProjectMechanismSummary[] = [];
   public selectedMechanismName = '';
   public inspected: MechanismInspectResponse | null = null;
@@ -118,8 +122,18 @@ export class AnalysisMechanismPathsComponent implements OnInit {
   }
 
   public onProjectChanged(): void {
-    if (!this.selectedProjectId) return;
+    if (!this.selectedProjectId) {
+      this.selectedProjectVersions = [];
+      this.selectedBaseVersion = null;
+      this.projectMechanisms = [];
+      this.selectedMechanismName = '';
+      this.inspected = null;
+      this.result = null;
+      return;
+    }
     this.analysisService.activeProjectId = this.selectedProjectId;
+    this.selectedProjectVersions = [];
+    this.selectedBaseVersion = null;
     this.projectMechanisms = [];
     this.selectedMechanismName = '';
     this.inspected = null;
@@ -129,7 +143,36 @@ export class AnalysisMechanismPathsComponent implements OnInit {
     this.errorMessage = '';
     this.isLoadingMechanisms = true;
 
-    this.analysisService.listProjectMechanisms(this.selectedProjectId).subscribe({
+    this.analysisService.getProject(this.selectedProjectId).subscribe({
+      next: (projRes) => {
+        const proj = projRes.project;
+        this.selectedProjectVersions = proj.versions || [];
+        this.selectedBaseVersion = proj.latestVersion >= 0 ? proj.latestVersion : null;
+        this.loadMechanismsForSelectedVersion();
+      },
+      error: () => {
+        this.loadMechanismsForSelectedVersion();
+      }
+    });
+  }
+
+  public onVersionChanged(): void {
+    this.loadMechanismsForSelectedVersion();
+  }
+
+  private loadMechanismsForSelectedVersion(): void {
+    if (!this.selectedProjectId) return;
+    this.projectMechanisms = [];
+    this.selectedMechanismName = '';
+    this.inspected = null;
+    this.result = null;
+    this.excludeSpecies = [];
+    this.startNode = '';
+    this.errorMessage = '';
+    this.isLoadingMechanisms = true;
+
+    const ver = this.selectedBaseVersion !== null ? this.selectedBaseVersion : undefined;
+    this.analysisService.listProjectMechanisms(this.selectedProjectId, ver).subscribe({
       next: (res) => {
         this.projectMechanisms = res.mechanisms || [];
         this.isLoadingMechanisms = false;
@@ -145,6 +188,37 @@ export class AnalysisMechanismPathsComponent implements OnInit {
     });
   }
 
+  public deleteSelectedProject(): void {
+    const proj = this.projects.find((p) => p.projectId === this.selectedProjectId);
+    if (!proj || this.isDeletingProject) return;
+    const verCount = this.selectedProjectVersions.length || Math.max(0, proj.latestVersion + 1);
+    const confirmed = window.confirm(
+      `Delete workspace "${proj.name}" and all ${verCount} saved state(s)?\n\nThis cannot be undone.`
+    );
+    if (!confirmed) return;
+
+    this.isDeletingProject = true;
+    this.errorMessage = '';
+
+    this.analysisService.deleteProject(proj.projectId).subscribe({
+      next: () => {
+        this.isDeletingProject = false;
+        this.projects = this.projects.filter((p) => p.projectId !== proj.projectId);
+        if (this.analysisService.activeProjectId === proj.projectId) {
+          this.analysisService.activeProjectId = null;
+        }
+        const nextProj =
+          this.projects.find((p) => p.engineCompatible !== false) || this.projects[0];
+        this.selectedProjectId = nextProj ? nextProj.projectId : '';
+        this.onProjectChanged();
+      },
+      error: (err) => {
+        this.isDeletingProject = false;
+        this.errorMessage = err?.error?.error || err.message || 'Could not delete workspace.';
+      }
+    });
+  }
+
   public onMechanismChanged(): void {
     if (!this.selectedProjectId || !this.selectedMechanismName) return;
     this.inspected = null;
@@ -154,7 +228,8 @@ export class AnalysisMechanismPathsComponent implements OnInit {
     this.errorMessage = '';
     this.isInspecting = true;
 
-    this.analysisService.inspectProjectMechanism(this.selectedProjectId, this.selectedMechanismName).subscribe({
+    const ver = this.selectedBaseVersion !== null ? this.selectedBaseVersion : undefined;
+    this.analysisService.inspectProjectMechanism(this.selectedProjectId, this.selectedMechanismName, ver).subscribe({
       next: (res) => {
         this.inspected = res;
         this.isInspecting = false;
@@ -260,12 +335,21 @@ export class AnalysisMechanismPathsComponent implements OnInit {
         includeReverse: this.includeReverse,
         saveResults: this.saveResults,
         mode: this.saveResults ? 'Operate' : 'Experiment',
+        baseVersion: this.selectedBaseVersion !== null ? this.selectedBaseVersion : undefined,
         dbScope: this.analysisService.getCurrentReadScope()
       })
       .subscribe({
         next: (res) => {
           this.isRunning = false;
           this.result = res;
+          if (res.version) {
+            this.analysisService.getProject(this.selectedProjectId).subscribe({
+              next: (projRes) => {
+                this.selectedProjectVersions = projRes.project.versions || [];
+                this.selectedBaseVersion = projRes.project.latestVersion >= 0 ? projRes.project.latestVersion : null;
+              }
+            });
+          }
         },
         error: (err) => {
           this.isRunning = false;

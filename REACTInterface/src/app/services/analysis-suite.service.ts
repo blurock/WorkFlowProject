@@ -375,6 +375,31 @@ export class AnalysisSuiteService {
     );
   }
 
+  public deleteProject(
+    projectId: string
+  ): Observable<{ ok: boolean; projectId: string; name: string; deletedVersionsCount: number; deletedGcsCount: number }> {
+    return this.http.delete<{
+      ok: boolean;
+      projectId: string;
+      name: string;
+      deletedVersionsCount: number;
+      deletedGcsCount: number;
+    }>(`${this.baseUrl}/api/analysis/projects/${encodeURIComponent(projectId)}`, {
+      headers: this.getHeaders()
+    });
+  }
+
+  public rollbackProjectToVersion(
+    projectId: string,
+    version: number
+  ): Observable<{ ok: boolean; projectId: string; activeVersion: number; deletedVersions: number[] }> {
+    return this.http.post<{ ok: boolean; projectId: string; activeVersion: number; deletedVersions: number[] }>(
+      `${this.baseUrl}/api/analysis/projects/${encodeURIComponent(projectId)}/rollback`,
+      { version },
+      { headers: this.getHeaders() }
+    );
+  }
+
   public runProjectPrg(
     projectId: string,
     payload: {

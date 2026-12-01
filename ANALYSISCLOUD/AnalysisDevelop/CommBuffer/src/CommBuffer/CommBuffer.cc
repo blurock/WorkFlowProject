@@ -733,22 +733,42 @@ extern bool Unpack(CommBuffer& buffer, char** string)
 #ifndef _noxdr
   if(buffer.IsReading())
     {
-      unsigned int size;
+      unsigned int size = 0;
       bool ans = Unpack(buffer,size);
       if(ans)
         {
-          *string = (char *) malloc(size);
-          return xdr_opaque(buffer.Xdr,*string,size);
+          *string = (char *) malloc(size + 1);
+          if(*string == NULL)
+            return false;
+          bool ok = (size == 0) ? true : (bool) xdr_opaque(buffer.Xdr,*string,size);
+          if(ok)
+            {
+              (*string)[size] = '\0';
+              return true;
+            }
+          free(*string);
+          *string = NULL;
+          return false;
         }
+      return false;
     }
   else 
     return false;
 #else
   //wh change
-      int length;
+  unsigned int length = 0;
   bool ans = Unpack(buffer, length);
-  *string = (char *) malloc(length);
-  memcpy(*string, buffer.Xdr->Buffer + buffer.Xdr->BufferUsed, length);
+  if(!ans || length > buffer.Xdr->BufferLeft)
+    {
+      *string = NULL;
+      return false;
+    }
+  *string = (char *) malloc(length + 1);
+  if(*string == NULL)
+    return false;
+  if(length > 0)
+    memcpy(*string, buffer.Xdr->Buffer + buffer.Xdr->BufferUsed, length);
+  (*string)[length] = '\0';
      
   buffer.Xdr->BufferUsed += length;
   buffer.Xdr->BufferLeft -= length;

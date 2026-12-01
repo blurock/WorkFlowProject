@@ -940,7 +940,7 @@ function translateGeneratedMechanism({
   const files = {
     [`${cleanRoot}.sdf`]: emitAnalysisSdf(alignedSdfRecords),
     [`${cleanRoot}.thm`]: alignedThmText,
-    [`${cleanRoot}.mech`]: normalizeNewlines(mechText),
+    [`${cleanRoot}.mech`]: normalizeNewlines(mechText).trimEnd() + '\n',
     'InputGeneratedClass.inp': inputGenClassInp,
     'InputGenerated.inp': inputGenInp,
     'transfer.prg': prgScript

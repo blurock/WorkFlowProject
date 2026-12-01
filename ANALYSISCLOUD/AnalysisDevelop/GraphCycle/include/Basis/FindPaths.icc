@@ -130,6 +130,15 @@ FindPathsInGraph<KeyType,T>::AddNextLevel()
 //     cout << graphnode;
 //     cout << "\n-------------------------------------\n";
 
+     if(Conditions.MaxPathLength > 0 &&
+        (int)searchnode.GetPath().size() >= Conditions.MaxPathLength)
+          {
+          if(Conditions.Paths)
+               Done.AddObjectIfNotThere(searchnode);
+          NotFinished.pop_front();
+          return;
+          }
+
      if(Conditions.IncludeIncompletePaths)
 	  Done.AddObjectIfNotThere(searchnode);
      

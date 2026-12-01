@@ -10,6 +10,8 @@
 **  COPYRIGHT (C) 1995  REACTION Project / Edward S. Blurock 
 */
 #include <iostream>
+#include <cstdlib>
+#include <cstring>
 using namespace std;
 #include "CommBuffer.hh"
 #include "String.hh"
@@ -40,13 +42,17 @@ SYS_RETURN String::SkipCommentLines(istream& in)
   SYS_RETURN ret = SYSTEM_NORMAL_RETURN;
   if(getline(in,*this,'\n'))
     {
-      if(!in.eof())
-	{
-	  while((*this)[0] == '%')
-	      getline(in,*this,'\n');
-	}
-      else
-	ret = SYSTEM_ERROR_RETURN;
+      while(size() > 0 && (*this)[0] == '%')
+        {
+          if(!getline(in,*this,'\n'))
+            {
+              erase((*this).begin(),(*this).end());
+              ret = SYSTEM_ERROR_RETURN;
+              break;
+            }
+        }
+      if(size() > 0 && (*this)[size()-1] == '\r')
+        erase(end()-1);
       push_back('\0');
     }
   else
@@ -107,7 +113,7 @@ SYS_RETURN String::ReadFullLine(istream& in)
 */
 SYS_RETURN String::EliminateLeadingBlanks()
 {
-  while((*this)[0] == ' ' || (*this)[0] == '\t')
+  while(size() > 0 && ((*this)[0] == ' ' || (*this)[0] == '\t'))
     erase(begin());
   return(SYSTEM_NORMAL_RETURN);
 }
@@ -143,8 +149,11 @@ SYS_RETURN String::EliminateBlanks()
 */
 SYS_RETURN String::AppendToEnd(const String& buffer)
 {
-  erase(end()-1);
+  if(size() > 0 && (*this)[size()-1] == '\0')
+    erase(end()-1);
   append(buffer);
+  if(size() == 0 || (*this)[size()-1] != '\0')
+    push_back('\0');
   return(SYSTEM_NORMAL_RETURN);
 }
 
@@ -168,10 +177,14 @@ SYS_RETURN String::IsolateNextWord(String& buffer, int delim)
     unsigned int ptr1 = find(delim,0);
     if(ptr1 >= size()) {// i.e. delim not found
       buffer = ((*this).substr(0,ptr1)).c_str();
+      if(buffer.size() == 0 || buffer[buffer.size()-1] != '\0')
+        buffer.push_back('\0');
       erase(begin(),end());
       push_back('\0');
     } else {
       buffer = ((*this).substr(0,ptr1)).c_str();
+      if(buffer.size() == 0 || buffer[buffer.size()-1] != '\0')
+        buffer.push_back('\0');
       erase(begin(),begin()+ptr1+1);
     }  
   } else {
@@ -194,17 +207,17 @@ SYS_RETURN String::IsolateNextWord(String& buffer, int delim)
 */
 String String::Isolate(INDEX left_margin, INDEX right_margin)
 {
-  String *buf;
-  //if(right_margin >= left_margin && left_margin >= 0 && right_margin < this->size()-1) {
-  if(right_margin >= left_margin && right_margin < this->size()-1) {
-    string b(right_margin-left_margin+1,' ');
-    buf = new String(b.c_str());
-    std::copy(begin()+left_margin,begin()+right_margin+1,buf->begin());
-    } else {
-      buf = new String("");
-      cerr << "Isolate: illegal boundaries\n";
-    }
-  return *buf;
+  size_t effectiveLen = this->size();
+  if(effectiveLen > 0 && (*this)[effectiveLen - 1] == '\0')
+    effectiveLen--;
+  if(effectiveLen > 0 && right_margin >= left_margin && right_margin < effectiveLen) {
+    string b(right_margin - left_margin + 1, ' ');
+    std::copy(begin() + left_margin, begin() + right_margin + 1, b.begin());
+    return String(b.c_str());
+  } else {
+    cerr << "Isolate: illegal boundaries\n";
+    return String("");
+  }
 }
 /*S EncodeDecode
  */
@@ -250,19 +263,17 @@ bool Decode(CommBuffer& buffer, String& string)
 */
 bool String::EncodeThis(CommBuffer& buffer)
 {
-  if(size() != 0)
-    {
-      unsigned int size = (*this).size();
-      char *copych = (char *) malloc(size);
-      memcpy(copych,c_str(),size);
-      return Encode(buffer,(char**)&copych);
-    }
-  else
-    {
-      char *copych = (char *) malloc(1);
-      *copych = '\0';
-      return Encode(buffer,(char**)&copych);
-    }	  
+  const char *raw = c_str();
+  unsigned int slen = (raw != NULL) ? (unsigned int) strlen(raw) : 0;
+  char *copych = (char *) malloc(slen + 1);
+  if(copych == NULL)
+    return false;
+  if(slen > 0)
+    memcpy(copych, raw, slen);
+  copych[slen] = '\0';
+  bool ans = Encode(buffer,(char**)&copych);
+  free(copych);
+  return ans;
 }
 /*F ans = DecodeThis(buffer)  . . . . . . . . . . . . . . . . . . . .  String
 **
@@ -275,10 +286,21 @@ bool String::EncodeThis(CommBuffer& buffer)
 */
 bool String::DecodeThis(CommBuffer& buffer)
 {
-  char* ch;
+  char* ch = NULL;
   bool ans = Decode(buffer,&ch);
   if(ans)
-    (*this) = ch;
+    {
+      if(ch != NULL)
+        {
+          (*this).assign(ch);
+          free(ch);
+        }
+      else
+        {
+          (*this).assign("");
+        }
+      (*this).push_back('\0');
+    }
   return ans;
 }
 

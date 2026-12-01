@@ -269,6 +269,35 @@ function createAnalysisRouter({
     }
   });
 
+  router.delete('/projects/:id', async (req, res) => {
+    try {
+      const summary = await stateStore.deleteProject({
+        uid: req.user.uid,
+        projectId: req.params.id
+      });
+      res.json({ ok: true, ...summary });
+    } catch (err) {
+      res.status(err.statusCode || 500).json({ ok: false, error: err.message });
+    }
+  });
+
+  router.post('/projects/:id/rollback', async (req, res) => {
+    try {
+      const targetVersion = Number(req.body?.version);
+      if (!Number.isFinite(targetVersion)) {
+        return res.status(400).json({ ok: false, error: 'A numeric version is required for rollback.' });
+      }
+      const summary = await stateStore.rollbackToVersion({
+        uid: req.user.uid,
+        projectId: req.params.id,
+        version: targetVersion
+      });
+      res.json({ ok: true, ...summary });
+    } catch (err) {
+      res.status(err.statusCode || 500).json({ ok: false, error: err.message });
+    }
+  });
+
   router.post('/projects/:id/run', async (req, res) => {
     const uid = req.user.uid;
     const isAdmin = Boolean(req.user.isAdmin);

@@ -49,14 +49,12 @@ StreamObjectInput::StreamObjectInput(istream& in, char delim)
 */
 char StreamObjectInput::SkipUnUsed(char c)
 {
-  if(c == Delimitor || c == '\n' || c == '\r') {
-      while(c == Delimitor || c == '\n' || c == '\r')
-	if(In.good()) {
-	  In.get(c);
-	} else {
-	  c = 0;
-	}
+  while(c == Delimitor || c == '\n' || c == '\r' || (Delimitor == ' ' && c == '\t')) {
+    if(!In.get(c)) {
+      c = 0;
+      break;
     }
+  }
   return c;
 }
  
@@ -94,13 +92,23 @@ char StreamObjectInput::OverComments(char c)
   if(c == '%')
     {
       while(c != '\n' && c != '\r')
-        In.get(c);
-      In.get(c);
+        {
+          if(!In.get(c))
+            return 0;
+        }
+      if(!In.get(c))
+        return 0;
     }
   if(c == '\r') {
-    In.get(c);
-    if(c != '\n') {
-      In.putback(c);
+    char nextc = 0;
+    if(In.get(nextc)) {
+      if(nextc != '\n') {
+        In.putback(nextc);
+      } else {
+        c = nextc;
+      }
+    } else {
+      c = 0;
     }
   }
   return c;
@@ -118,8 +126,9 @@ char StreamObjectInput::OverComments(char c)
 bool StreamObjectInput::ExpectAsNextCharacter(char ch)
 {
   bool result = true;
-  char c;
-  In.get(c);
+  char c = 0;
+  if(!In.get(c))
+    return false;
       
   c = OverAllComments(c);
       
@@ -139,19 +148,27 @@ bool StreamObjectInput::ExpectAsNextCharacter(char ch)
 String& StreamObjectInput::ReadNext()
 {
   current.erase(current.begin(),current.end());
-  char c;
-  In.get(c);
+  char c = 0;
+  if(!In.get(c))
+    {
+      current.insert(current.end(),'\0');
+      String *str = new String(current);
+      return *str;
+    }
   c = OverAllComments(c);
-  while(c != Delimitor && c != '\n' && c != '\r')
+  while(c != 0 && c != Delimitor && c != '\n' && c != '\r' && !(Delimitor == ' ' && c == '\t'))
     {
       current.insert(current.end(),c);
-      c = Delimitor;
-      In.get(c);
+      if(!In.get(c))
+        {
+          c = 0;
+          break;
+        }
     }
   if(c == '\r') {
-    In.get(c);
-    if(c != '\n') {
-      In.putback(c);
+    char nextc = 0;
+    if(In.get(nextc) && nextc != '\n') {
+      In.putback(nextc);
     }
   }
   current.insert(current.end(),'\0');

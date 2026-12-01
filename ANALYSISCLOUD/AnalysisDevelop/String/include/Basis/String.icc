@@ -246,7 +246,7 @@ inline double String::ToFloat(INDEX left_margin, INDEX right_margin)
 */
 inline bool String::IsEmpty(void)
 {
-      if ((*this).size() == 1)
+      if ((*this).size() == 0 || ((*this).size() == 1 && (*this)[0] == '\0'))
 	return true;
       else
 	return false;

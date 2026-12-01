@@ -53,7 +53,10 @@ public:
   virtual ostream& print(ostream& out) const
   {
     if(size() > 0) {
-      for(String::const_iterator c=begin();c!=end()-1;c++)
+      String::const_iterator last = end();
+      if((*this)[size() - 1] == '\0')
+        --last;
+      for(String::const_iterator c=begin();c!=last;c++)
 	out << *c;
     }
     return out;
