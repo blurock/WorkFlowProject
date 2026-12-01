@@ -5,6 +5,7 @@ services:
       dockerfile: ANALYSISCLOUD/Dockerfile
     image: analysiscloud:dev
     pull_policy: never
+    init: true
     container_name: analysiscloud-terminal
     stdin_open: true
     tty: true

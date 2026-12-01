@@ -312,6 +312,28 @@ bool RxnDataSimpleMolecule::ReadInProperties(istream &file) {
     line.ReadFullLine(file);
     if (!strncmp(line.c_str(), "$$$$", 4)) {
       notdone = false;
+    } else if (!strncmp(line.c_str(), "M  END", 6)) {
+      // Handle all three SDF/MOL conventions after M  END:
+      // 1) M  END followed by $$$$ or > <PROP>...$$$$ (standard MDL V2000 SDF)
+      // 2) M  END followed directly by the next molecule ID (REACT generated SDF)
+      // 3) M  END followed by EOF (single-molecule MOL)
+      streampos afterMEnd = file.tellg();
+      if (file.eof() || afterMEnd == streampos(-1)) {
+        notdone = false;
+      } else {
+        String nextLine;
+        nextLine.ReadFullLine(file);
+        if (!strncmp(nextLine.c_str(), "$$$$", 4) || file.eof()) {
+          notdone = false;
+        } else if (nextLine.c_str()[0] == '>') {
+          // Standard SDF data block: keep scanning until $$$$ or EOF
+        } else {
+          // Next line begins the next molecule (e.g. REACT generated SDF); rewind
+          file.clear();
+          file.seekg(afterMEnd);
+          notdone = false;
+        }
+      }
     } else if (file.eof()) {
       notdone = false;
     } else if (line.IsEmpty() && !file.good()) {

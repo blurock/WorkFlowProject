@@ -84,7 +84,10 @@ export class LoggingAdminService {
     { jobCategory: 'mechanism_store', label: 'Mechanism Storage', defaultAccessMode: 'db-modifying', subCategoryField: 'entityType / mechName', targetField: 'targetName', signatureFormat: 'mechanism_store::<targetName>' },
     { jobCategory: 'script_runner', label: 'Generic Script Runner', defaultAccessMode: 'read-only', subCategoryField: 'inputFile', targetField: 'root', signatureFormat: 'script_runner::<inputFile>::<root>' },
     { jobCategory: 'db_mutation', label: 'Database Mutation', defaultAccessMode: 'db-modifying', subCategoryField: 'entityType', targetField: 'targetName', signatureFormat: 'db_mutation::<entityType>::<targetName>' },
-    { jobCategory: 'read_query', label: 'Database Read Query', defaultAccessMode: 'read-only', subCategoryField: 'entityType', targetField: 'targetName', signatureFormat: 'read_query::<entityType>::<targetName>' }
+    { jobCategory: 'read_query', label: 'Database Read Query', defaultAccessMode: 'read-only', subCategoryField: 'entityType', targetField: 'targetName', signatureFormat: 'read_query::<entityType>::<targetName>' },
+    { jobCategory: 'analysis_setup', label: 'AnalysisSuite Setup Pipeline', defaultAccessMode: 'db-modifying', subCategoryField: 'templateName', targetField: 'stepName', signatureFormat: 'analysis_setup::<templateName>::<stepName>' },
+    { jobCategory: 'analysis_run_prg', label: 'AnalysisSuite Program Run', defaultAccessMode: 'db-modifying', subCategoryField: 'projectName', targetField: 'operationLabel', signatureFormat: 'analysis_run_prg::<projectName>::<operationLabel>' },
+    { jobCategory: 'analysis_transfer_react', label: 'Transfer to AnalysisSuite', defaultAccessMode: 'db-modifying', subCategoryField: 'objectType', targetField: 'targetName', signatureFormat: 'analysis_transfer_react::<objectType>::<targetName>' }
   ];
 
   constructor() {}

@@ -27,6 +27,9 @@ import { TestReactionPatternComponent } from '../test-reaction-pattern/test-reac
 import { MechanismPathwayCreatorComponent } from '../mechanism-pathway-creator/mechanism-pathway-creator.component';
 import { SearchStructureComponent } from '../search-structure/search-structure.component';
 import { AdministrationPanelComponent } from '../administration-panel/administration-panel.component';
+import { AnalysisTransferComponent } from '../analysis-transfer/analysis-transfer.component';
+import { AnalysisWorkspaceComponent } from '../analysis-workspace/analysis-workspace.component';
+import { AnalysisSetupComponent } from '../analysis-setup/analysis-setup.component';
 
 @Component({
   selector: 'app-task-dashboard',
@@ -55,7 +58,10 @@ import { AdministrationPanelComponent } from '../administration-panel/administra
     TestReactionPatternComponent,
     MechanismPathwayCreatorComponent,
     SearchStructureComponent,
-    AdministrationPanelComponent
+    AdministrationPanelComponent,
+    AnalysisTransferComponent,
+    AnalysisWorkspaceComponent,
+    AnalysisSetupComponent
   ],
   templateUrl: './task-dashboard.component.html',
   styleUrls: ['./task-dashboard.component.scss']

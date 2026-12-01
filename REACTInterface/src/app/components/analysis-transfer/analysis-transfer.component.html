@@ -1,0 +1,312 @@
+<div class="transfer-container">
+  <mat-card class="header-card mat-elevation-z2">
+    <div class="header-row">
+      <div class="header-title-block">
+        <mat-icon color="primary" class="hero-icon">swap_horiz</mat-icon>
+        <div>
+          <h2 class="page-title">Transfer to AnalysisSuite</h2>
+          <p class="page-subtitle">
+            Stage 1 Prerequisite: Translate REACTCLOUD mechanisms, molecules, substructures, reactions, and reaction patterns into AnalysisSuite before running analysis.
+          </p>
+        </div>
+      </div>
+      <button mat-stroked-button color="primary" (click)="loadProjectsAndTemplates()" [disabled]="isLoadingContext">
+        <mat-icon>refresh</mat-icon>
+        Refresh Projects
+      </button>
+    </div>
+    <mat-progress-bar *ngIf="isLoadingContext || isPreviewing || isTransferring" mode="indeterminate"></mat-progress-bar>
+  </mat-card>
+
+  <div class="alert-banner error-banner" *ngIf="errorMessage" role="alert">
+    <mat-icon>error_outline</mat-icon>
+    <span>{{ errorMessage }}</span>
+  </div>
+
+  <!-- Step 1: Select Object Type -->
+  <mat-card class="section-card mat-elevation-z1">
+    <h3 class="section-heading">
+      <span class="step-pill">1</span>
+      Choose Database Object Type to Transfer
+    </h3>
+    <div class="type-grid">
+      <button
+        type="button"
+        class="type-tile"
+        *ngFor="let opt of transferOptions"
+        [class.selected]="selectedType === opt.type"
+        (click)="selectTransferType(opt.type)"
+      >
+        <div class="tile-top">
+          <mat-icon>{{ opt.icon }}</mat-icon>
+          <span class="tile-badge" [class.primary-badge]="opt.badge === 'PRIMARY'">{{ opt.badge }}</span>
+        </div>
+        <div class="tile-label">{{ opt.label }}</div>
+        <div class="tile-summary">{{ opt.summary }}</div>
+      </button>
+    </div>
+  </mat-card>
+
+  <!-- Step 2: Target Project & Source Inputs -->
+  <mat-card class="section-card mat-elevation-z1">
+    <h3 class="section-heading">
+      <span class="step-pill">2</span>
+      Target Project &amp; REACT Source Files
+    </h3>
+
+    <div class="form-grid">
+      <mat-form-field appearance="outline" class="field-wide">
+        <mat-label>Target Analysis Project</mat-label>
+        <mat-select [(ngModel)]="selectedProjectId">
+          <mat-option *ngFor="let p of projects" [value]="p.projectId">
+            {{ p.name }} (v{{ p.latestVersion }} &bull; root: {{ p.saveRoot }})
+          </mat-option>
+        </mat-select>
+      </mat-form-field>
+
+      <div class="quick-create-toggle">
+        <button mat-stroked-button color="accent" type="button" (click)="showQuickCreate = !showQuickCreate">
+          <mat-icon>add</mat-icon>
+          {{ showQuickCreate ? 'Hide Quick Create' : 'New Project' }}
+        </button>
+      </div>
+
+      <mat-form-field appearance="outline">
+        <mat-label>Root / Mechanism Name</mat-label>
+        <input matInput [(ngModel)]="rootName" placeholder="e.g. ButaneLowTemp" />
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
+        <mat-label>Execution Mode</mat-label>
+        <mat-select [(ngModel)]="runMode">
+          <mat-option value="Operate">Operate (new version vN+1)</mat-option>
+          <mat-option value="Change">Change (update current vN)</mat-option>
+          <mat-option value="Experiment">Experiment (dry run, no save)</mat-option>
+        </mat-select>
+      </mat-form-field>
+
+      <mat-form-field appearance="outline" *ngIf="showEnergyUnitOption()">
+        <mat-label>Activation Energy Units</mat-label>
+        <mat-select [(ngModel)]="energyUnit">
+          <mat-option value="kJ/mol">kJ/mol (StandardRateConstants)</mat-option>
+          <mat-option value="cal/mol">cal/mol (CalorieRateConstants)</mat-option>
+        </mat-select>
+      </mat-form-field>
+    </div>
+
+    <!-- Inline Quick Create Project Panel -->
+    <div class="quick-create-box" *ngIf="showQuickCreate">
+      <div class="quick-create-fields">
+        <mat-form-field appearance="outline">
+          <mat-label>New Project Name</mat-label>
+          <input matInput [(ngModel)]="newProjectName" placeholder="e.g. Butane Mechanism Analysis" />
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Base State Template (v0)</mat-label>
+          <mat-select [(ngModel)]="newProjectTemplateId">
+            <mat-option *ngFor="let t of templates" [value]="t.templateId">
+              {{ t.name }} [{{ t.scope }}]
+            </mat-option>
+          </mat-select>
+        </mat-form-field>
+        <button
+          mat-raised-button
+          color="primary"
+          type="button"
+          (click)="createQuickProject()"
+          [disabled]="isCreatingProject"
+        >
+          <mat-icon>create_new_folder</mat-icon>
+          Create &amp; Select
+        </button>
+      </div>
+    </div>
+
+    <!-- Source Mode Switcher -->
+    <div class="source-mode-row">
+      <span class="source-label">Input Source:</span>
+      <mat-button-toggle-group [(ngModel)]="inputSourceMode" aria-label="Source input mode">
+        <mat-button-toggle value="upload">Upload / Paste Files</mat-button-toggle>
+        <mat-button-toggle value="gcs">REACT Cloud Storage (GCS Paths)</mat-button-toggle>
+      </mat-button-toggle-group>
+    </div>
+
+    <!-- Upload / Paste Inputs -->
+    <div class="files-input-grid" *ngIf="inputSourceMode === 'upload'">
+      <div class="file-input-block" *ngIf="requiresInput('mech')">
+        <div class="file-input-header">
+          <label for="mech-textarea"><strong>REACT Mechanism (.mech)</strong></label>
+          <label class="file-pick-btn">
+            <mat-icon>upload_file</mat-icon> Load .mech
+            <input type="file" accept=".mech,.txt" (change)="onFileSelected($event, 'mech')" hidden />
+          </label>
+        </div>
+        <textarea id="mech-textarea" class="code-textarea" rows="5" [(ngModel)]="mechText" placeholder="Paste or load REACT .mech (CLASSCOEFFICIENTS / REACTIONCLASS)..."></textarea>
+      </div>
+
+      <div class="file-input-block" *ngIf="requiresInput('sdf')">
+        <div class="file-input-header">
+          <label for="sdf-textarea"><strong>Structures (.sdf / .mol)</strong></label>
+          <label class="file-pick-btn">
+            <mat-icon>upload_file</mat-icon> Load .sdf
+            <input type="file" accept=".sdf,.mol" (change)="onFileSelected($event, 'sdf')" hidden />
+          </label>
+        </div>
+        <textarea id="sdf-textarea" class="code-textarea" rows="5" [(ngModel)]="sdfText" placeholder="Paste or load REACT .sdf (M END or $$$$ supported; names kept verbatim)..."></textarea>
+      </div>
+
+      <div class="file-input-block" *ngIf="requiresInput('thm')">
+        <div class="file-input-header">
+          <label for="thm-textarea"><strong>NASA-7 Thermodynamics (.thm)</strong></label>
+          <label class="file-pick-btn">
+            <mat-icon>upload_file</mat-icon> Load .thm
+            <input type="file" accept=".thm,.dat,.txt" (change)="onFileSelected($event, 'thm')" hidden />
+          </label>
+        </div>
+        <textarea id="thm-textarea" class="code-textarea" rows="5" [(ngModel)]="thmText" placeholder="Paste or load CHEMKIN NASA-7 .thm blocks..."></textarea>
+      </div>
+
+      <div class="file-input-block" *ngIf="requiresInput('corrs')">
+        <div class="file-input-header">
+          <label for="corrs-textarea"><strong>Name Correspondences (.corrs — optional)</strong></label>
+          <label class="file-pick-btn">
+            <mat-icon>upload_file</mat-icon> Load .corrs
+            <input type="file" accept=".corrs,.lst,.txt" (change)="onFileSelected($event, 'corrs')" hidden />
+          </label>
+        </div>
+        <textarea id="corrs-textarea" class="code-textarea" rows="4" [(ngModel)]="corrsText" placeholder="e.g.&#10;butane   C4H10&#10;1-butyl-radical   pC4H9"></textarea>
+      </div>
+
+      <div class="file-input-block" *ngIf="requiresInput('rxn')">
+        <div class="file-input-header">
+          <label for="rxn-textarea"><strong>Reaction Pattern (MDL $RXN)</strong></label>
+          <label class="file-pick-btn">
+            <mat-icon>upload_file</mat-icon> Load .rxn
+            <input type="file" accept=".rxn" (change)="onFileSelected($event, 'rxn')" hidden />
+          </label>
+        </div>
+        <textarea id="rxn-textarea" class="code-textarea" rows="6" [(ngModel)]="rxnText" placeholder="Paste or load MDL $RXN file..."></textarea>
+      </div>
+    </div>
+
+    <!-- GCS Path Inputs -->
+    <div class="form-grid" *ngIf="inputSourceMode === 'gcs'">
+      <mat-form-field appearance="outline" *ngIf="requiresInput('mech')">
+        <mat-label>GCS Path (.mech)</mat-label>
+        <input matInput [(ngModel)]="mechGcsPath" placeholder="users/{uid}/logs/.../butane.mech" />
+      </mat-form-field>
+      <mat-form-field appearance="outline" *ngIf="requiresInput('sdf')">
+        <mat-label>GCS Path (.sdf)</mat-label>
+        <input matInput [(ngModel)]="sdfGcsPath" placeholder="users/{uid}/logs/.../butane.sdf" />
+      </mat-form-field>
+      <mat-form-field appearance="outline" *ngIf="requiresInput('thm')">
+        <mat-label>GCS Path (.thm)</mat-label>
+        <input matInput [(ngModel)]="thmGcsPath" placeholder="users/{uid}/logs/.../butane.thm" />
+      </mat-form-field>
+      <mat-form-field appearance="outline" *ngIf="requiresInput('corrs')">
+        <mat-label>GCS Path (.corrs — optional)</mat-label>
+        <input matInput [(ngModel)]="corrsGcsPath" placeholder="users/{uid}/logs/.../butane.corrs" />
+      </mat-form-field>
+      <mat-form-field appearance="outline" *ngIf="requiresInput('rxn')">
+        <mat-label>GCS Path (.rxn)</mat-label>
+        <input matInput [(ngModel)]="rxnGcsPath" placeholder="users/{uid}/.../pattern.rxn" />
+      </mat-form-field>
+    </div>
+
+    <div class="action-bar">
+      <button mat-raised-button color="primary" type="button" (click)="runPreview()" [disabled]="isPreviewing">
+        <mat-icon>preview</mat-icon>
+        Preview Translation (Dry Run)
+      </button>
+    </div>
+  </mat-card>
+
+  <!-- Step 3: Translation Preview & Commit -->
+  <mat-card class="section-card mat-elevation-z1" *ngIf="previewResult">
+    <h3 class="section-heading">
+      <span class="step-pill">3</span>
+      Translation Preview &amp; Commit to AnalysisSuite
+    </h3>
+
+    <div class="report-chips">
+      <div class="report-chip" *ngFor="let item of getReportEntries()">
+        <span class="chip-key">{{ item.key }}:</span>
+        <span class="chip-val">{{ item.value }}</span>
+      </div>
+    </div>
+
+    <div class="alert-banner warn-banner" *ngIf="previewResult.report.warnings?.length">
+      <mat-icon>warning_amber</mat-icon>
+      <div>
+        <strong>Translation Warnings:</strong>
+        <ul class="warning-list">
+          <li *ngFor="let w of previewResult.report.warnings">{{ w }}</li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- Generated Files Tabs -->
+    <div class="preview-tabs">
+      <button
+        type="button"
+        class="file-tab-btn"
+        *ngFor="let fname of previewResult.fileNames"
+        [class.active]="selectedPreviewFile === fname"
+        (click)="selectedPreviewFile = fname"
+      >
+        {{ fname }}
+      </button>
+    </div>
+
+    <div *ngIf="selectedPreviewFile === 'transfer.prg'">
+      <label class="editor-caption" for="prg-override">Editable <code>transfer.prg</code> commands (sent to Reaction.exe):</label>
+      <textarea id="prg-override" class="code-textarea" rows="7" [(ngModel)]="editablePrgOverride"></textarea>
+    </div>
+
+    <pre class="code-preview" *ngIf="selectedPreviewFile !== 'transfer.prg' && previewResult.files">{{ previewResult.files[selectedPreviewFile] }}</pre>
+
+    <div class="action-bar">
+      <button
+        mat-raised-button
+        color="accent"
+        type="button"
+        (click)="executeTransfer()"
+        [disabled]="isTransferring || !selectedProjectId"
+      >
+        <mat-icon>cloud_upload</mat-icon>
+        Transfer to AnalysisSuite
+      </button>
+    </div>
+  </mat-card>
+
+  <!-- Transfer Execution Output -->
+  <mat-card class="section-card mat-elevation-z1" *ngIf="transferResult">
+    <div class="result-header">
+      <div class="result-status" [class.ok]="transferResult.ok" [class.fail]="!transferResult.ok">
+        <mat-icon>{{ transferResult.ok ? 'check_circle' : 'error' }}</mat-icon>
+        <span>
+          {{ transferResult.ok ? 'Transfer Completed Successfully' : 'Transfer Failed' }}
+          (exit={{ transferResult.exitCode }}, {{ transferResult.durationMs }} ms)
+        </span>
+      </div>
+      <button
+        *ngIf="transferResult.ok"
+        mat-raised-button
+        color="primary"
+        type="button"
+        (click)="goToWorkspace()"
+      >
+        <span>Proceed to Analysis Workspace</span>
+        <mat-icon>arrow_forward</mat-icon>
+      </button>
+    </div>
+
+    <p class="version-note" *ngIf="transferResult.version">
+      Committed version <strong>v{{ transferResult.version.version }}</strong>
+      (<code>{{ transferResult.version.gcsSavePath }}</code>) &bull; Logged to Execution Tree as <code>{{ transferResult.jobId }}</code>.
+    </p>
+
+    <pre class="code-preview">{{ transferResult.stdout || '(no stdout)' }}</pre>
+    <pre class="code-preview stderr-preview" *ngIf="transferResult.stderr">{{ transferResult.stderr }}</pre>
+  </mat-card>
+</div>

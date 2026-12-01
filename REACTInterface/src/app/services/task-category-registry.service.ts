@@ -192,6 +192,38 @@ export class TaskCategoryRegistry {
       ]
     },
     {
+      id: 'analysis-suite',
+      title: 'AnalysisSuite',
+      description: 'Transfer REACT mechanisms and database objects, run .prg analysis workflows, and manage AnalysisSuite base states',
+      icon: 'analytics',
+      badge: 'ANALYSIS',
+      badgeColor: 'accent',
+      isExpanded: true,
+      tasks: [
+        {
+          id: 'analysis-transfer',
+          title: 'Transfer to AnalysisSuite',
+          description: 'Stage 1: Translate REACT mechanisms, molecules, substructures, reactions, and reaction patterns into AnalysisSuite',
+          icon: 'swap_horiz',
+          type: 'analysis-transfer'
+        },
+        {
+          id: 'analysis-workspace',
+          title: 'Analysis Workspace & Projects',
+          description: 'Stage 2: Manage versioned AnalysisSuite project states (v0 -> v1 -> v2) and execute .prg workflows',
+          icon: 'analytics',
+          type: 'analysis-workspace'
+        },
+        {
+          id: 'analysis-setup',
+          title: 'Setup Pipeline & Analysis DBs',
+          description: 'Initialize StandardMechanismSetup v0 base states and browse AnalysisSuite Firebase databases',
+          icon: 'tune',
+          type: 'analysis-setup'
+        }
+      ]
+    },
+    {
       id: 'simulation',
       title: 'Simulation & Kinetics',
       description: 'Ignition delay, flame speed calculation, and kinetic modeling',

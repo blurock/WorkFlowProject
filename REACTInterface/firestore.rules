@@ -43,6 +43,60 @@ rules_version = '2';
 //         - engineBuildId: string | null (optional, <= 128 chars) - Engine build identifier
 //         - updatedAt: string (required, 1..64 chars) - Last update ISO 8601 timestamp string
 //         - updatedBy: string (required, 1..128 chars, == auth.uid for non-admins) - Last writer UID
+//   - /analysis_templates/{templateId}: Versioned AnalysisSuite v0 base-state templates (System + Personal)
+//       Fields:
+//         - templateId: string (required, immutable, matches {templateId}, 1..128 chars) - Template slug ID
+//         - name: string (required, 1..200 chars) - Human-readable template name
+//         - description: string (required, <= 1000 chars) - Template description
+//         - scope: string (required, immutable, 'system' | 'personal' matching tenant) - Tenant scope
+//         - ownerUid: string (required, immutable, matches {uid}, 1..128 chars) - Owning tenant UID
+//         - saveRoot: string (required, 1..128 chars) - Reaction.exe save file root name
+//         - saveVersion: int (required, >= 0) - Base save version number
+//         - gcsSavePath: string (required, <= 1024 chars, scoped under users/{uid}/analysis-templates/{templateId}/) - GCS save blob path
+//         - sizeBytes: int (required, >= 0, <= 100 MiB) - Save blob byte length
+//         - engineBuildId: string (required, 1..128 chars) - ABI engine build identifier
+//         - setupSteps: list (required, <= 100 items) - Setup steps metadata
+//         - updatedAt: string (required, 1..64 chars) - Last update ISO 8601 timestamp string
+//         - updatedBy: string (required, 1..128 chars, == auth.uid for non-admins) - Last writer UID
+//   - /analysis_definitions/{defId}: Editable setup / .prg script definitions (System + Personal)
+//       Fields:
+//         - defId: string (required, immutable, matches {defId}, 1..128 chars) - Definition slug ID
+//         - category: string (required, 1..64 chars) - Definition category (e.g., 'prg')
+//         - name: string (required, 1..200 chars) - Human-readable definition name
+//         - scope: string (required, immutable, 'system' | 'personal' matching tenant) - Tenant scope
+//         - content: string (required, <= 200000 chars) - Primary definition text content
+//         - files: map (required, <= 50 keys) - Associated companion files map
+//         - updatedAt: string (required, 1..64 chars) - Last update ISO 8601 timestamp string
+//         - updatedBy: string (required, 1..128 chars, == auth.uid for non-admins) - Last writer UID
+//   - /analysis_projects/{projectId}: Private user AnalysisSuite workspace projects (owner/admin only)
+//       Fields:
+//         - projectId: string (required, immutable, matches {projectId}, 1..128 chars) - Project ID
+//         - userId: string (required, immutable, matches {uid}, 1..128 chars) - Owner UID
+//         - name: string (required, 1..200 chars) - Project name
+//         - description: string (required, <= 1000 chars) - Project description
+//         - saveRoot: string (required, immutable, 1..128 chars) - Save file root name
+//         - templateId: string | null (optional, immutable, <= 128 chars) - Source template ID if forked
+//         - latestVersion: int (required, >= -1) - Latest committed version number (-1 if none)
+//         - engineBuildId: string (required, 1..128 chars) - ABI engine build identifier
+//         - dbScope: string (required, 'combined' | 'personal' | 'system') - Database lookup scope
+//         - createdAt: string (required, immutable, 1..64 chars) - Creation ISO 8601 timestamp string
+//         - updatedAt: string (required, 1..64 chars) - Last update ISO 8601 timestamp string
+//   - /analysis_projects/{projectId}/versions/{versionNum}: Private project state-snapshot lineage versions
+//       Fields:
+//         - version: int (required, immutable, >= 0, matches {versionNum}) - Version number
+//         - parentVersion: int | null (optional, >= 0) - Parent version number
+//         - mode: string (required, 'Initial' | 'Operate' | 'Change' | 'Experiment') - Execution mode
+//         - operationLabel: string (required, <= 200 chars) - Human-readable step label
+//         - prgScript: string (required, <= 200000 chars) - Executed .prg script text
+//         - inputFiles: list (required, <= 200 items) - Input file descriptors
+//         - gcsSavePath: string (required, <= 1024 chars, scoped under users/{uid}/analysis-projects/{projectId}/saves/) - GCS save blob path
+//         - sizeBytes: int (required, >= 0, <= 100 MiB) - Save blob byte length
+//         - engineBuildId: string (required, 1..128 chars) - ABI engine build identifier
+//         - pinned: bool (required) - Whether version is protected from pruning
+//         - jobId: string | null (optional, <= 128 chars) - Associated job execution ID
+//         - exitCode: int (required) - Process exit code
+//         - durationMs: int (required, >= 0) - Execution duration in milliseconds
+//         - createdAt: string (required, immutable, 1..64 chars) - Creation ISO 8601 timestamp string
 //   Note: Special tenant IDs 'system' and 'user_default_local' hold shared reference
 //         catalog data (readable by all authorized users, writable only by admins).
 //         For analysis_db, 'UOqk0KtFtaXma5TGsi8Seh9RMbx1' is also a shared system baseline tenant
@@ -172,6 +226,27 @@ service cloud.firestore {
       return isAnalysisSystemTenant(uid) ? isAdmin() : (isOwner(uid) || isAdmin());
     }
 
+    // Validate a safe AnalysisSuite slug identifier (1..128 allowed chars, excluding '.' and '..')
+    function isValidAnalysisSlug(val) {
+      return val is string &&
+             val.size() > 0 &&
+             val.size() <= 128 &&
+             val.matches('^[A-Za-z0-9._-]{1,128}$') &&
+             val != '.' &&
+             val != '..';
+    }
+
+    // Validate a GCS object path begins with a required tenant-scoped prefix and contains no path traversal
+    function hasScopedGcsPrefix(path, prefix) {
+      return path is string &&
+             path.size() > prefix.size() &&
+             path.size() <= 1024 &&
+             path[0:prefix.size()] == prefix &&
+             path[prefix.size():path.size()].matches('^[A-Za-z0-9._/-]+$') &&
+             !path.matches('.*(^|/)\\.\\.(/|$).*') &&
+             !path.matches('.*//.*');
+    }
+
     // ===============================================================
     // Domain Validators (Used in both create and update)
     // ===============================================================
@@ -291,6 +366,234 @@ service cloud.firestore {
              (isAdmin() || data.updatedBy == request.auth.uid);
     }
 
+    // Validate AnalysisSuite base-state template metadata, tenant scoping, and GCS path prefix
+    function isValidAnalysisTemplate(uid, templateId, data) {
+      return data.keys().hasOnly([
+               'templateId',
+               'name',
+               'description',
+               'scope',
+               'ownerUid',
+               'saveRoot',
+               'saveVersion',
+               'gcsSavePath',
+               'sizeBytes',
+               'engineBuildId',
+               'setupSteps',
+               'updatedAt',
+               'updatedBy'
+             ]) &&
+             data.keys().hasAll([
+               'templateId',
+               'name',
+               'description',
+               'scope',
+               'ownerUid',
+               'saveRoot',
+               'saveVersion',
+               'gcsSavePath',
+               'sizeBytes',
+               'engineBuildId',
+               'setupSteps',
+               'updatedAt',
+               'updatedBy'
+             ]) &&
+             isValidAnalysisSlug(templateId) &&
+             data.templateId is string &&
+             data.templateId == templateId &&
+             data.name is string &&
+             data.name.size() > 0 &&
+             data.name.size() <= 200 &&
+             data.description is string &&
+             data.description.size() <= 1000 &&
+             data.scope == (isAnalysisSystemTenant(uid) ? 'system' : 'personal') &&
+             data.ownerUid is string &&
+             data.ownerUid.size() > 0 &&
+             data.ownerUid.size() <= 128 &&
+             data.ownerUid == uid &&
+             isValidAnalysisSlug(data.saveRoot) &&
+             data.saveVersion is int &&
+             data.saveVersion >= 0 &&
+             hasScopedGcsPrefix(data.gcsSavePath, 'users/' + uid + '/analysis-templates/' + templateId + '/') &&
+             data.sizeBytes is int &&
+             data.sizeBytes >= 0 &&
+             data.sizeBytes <= 100 * 1024 * 1024 &&
+             data.engineBuildId is string &&
+             data.engineBuildId.size() > 0 &&
+             data.engineBuildId.size() <= 128 &&
+             data.setupSteps is list &&
+             data.setupSteps.size() <= 100 &&
+             data.updatedAt is string &&
+             data.updatedAt.size() > 0 &&
+             data.updatedAt.size() <= 64 &&
+             data.updatedBy is string &&
+             data.updatedBy.size() > 0 &&
+             data.updatedBy.size() <= 128 &&
+             (isAdmin() || data.updatedBy == request.auth.uid);
+    }
+
+    // Validate AnalysisSuite setup/.prg definition schema, tenant scoping, and content/file bounds
+    function isValidAnalysisDefinition(uid, defId, data) {
+      return data.keys().hasOnly([
+               'defId',
+               'category',
+               'name',
+               'scope',
+               'content',
+               'files',
+               'updatedAt',
+               'updatedBy'
+             ]) &&
+             data.keys().hasAll([
+               'defId',
+               'category',
+               'name',
+               'scope',
+               'content',
+               'files',
+               'updatedAt',
+               'updatedBy'
+             ]) &&
+             isValidAnalysisSlug(defId) &&
+             data.defId is string &&
+             data.defId == defId &&
+             data.category is string &&
+             data.category.size() > 0 &&
+             data.category.size() <= 64 &&
+             data.name is string &&
+             data.name.size() > 0 &&
+             data.name.size() <= 200 &&
+             data.scope == (isAnalysisSystemTenant(uid) ? 'system' : 'personal') &&
+             data.content is string &&
+             data.content.size() <= 200000 &&
+             data.files is map &&
+             data.files.keys().size() <= 50 &&
+             data.updatedAt is string &&
+             data.updatedAt.size() > 0 &&
+             data.updatedAt.size() <= 64 &&
+             data.updatedBy is string &&
+             data.updatedBy.size() > 0 &&
+             data.updatedBy.size() <= 128 &&
+             (isAdmin() || data.updatedBy == request.auth.uid);
+    }
+
+    // Validate private AnalysisSuite project workspace metadata and owner binding
+    function isValidAnalysisProject(uid, projectId, data) {
+      return data.keys().hasOnly([
+               'projectId',
+               'userId',
+               'name',
+               'description',
+               'saveRoot',
+               'templateId',
+               'latestVersion',
+               'engineBuildId',
+               'dbScope',
+               'createdAt',
+               'updatedAt'
+             ]) &&
+             data.keys().hasAll([
+               'projectId',
+               'userId',
+               'name',
+               'description',
+               'saveRoot',
+               'latestVersion',
+               'engineBuildId',
+               'dbScope',
+               'createdAt',
+               'updatedAt'
+             ]) &&
+             isValidAnalysisSlug(projectId) &&
+             data.projectId is string &&
+             data.projectId == projectId &&
+             data.userId is string &&
+             data.userId.size() > 0 &&
+             data.userId.size() <= 128 &&
+             data.userId == uid &&
+             data.name is string &&
+             data.name.size() > 0 &&
+             data.name.size() <= 200 &&
+             data.description is string &&
+             data.description.size() <= 1000 &&
+             isValidAnalysisSlug(data.saveRoot) &&
+             isValidOptionalString(data, 'templateId', 128) &&
+             data.latestVersion is int &&
+             data.latestVersion >= -1 &&
+             data.engineBuildId is string &&
+             data.engineBuildId.size() > 0 &&
+             data.engineBuildId.size() <= 128 &&
+             data.dbScope in ['combined', 'personal', 'system'] &&
+             data.createdAt is string &&
+             data.createdAt.size() > 0 &&
+             data.createdAt.size() <= 64 &&
+             data.updatedAt is string &&
+             data.updatedAt.size() > 0 &&
+             data.updatedAt.size() <= 64;
+    }
+
+    // Validate private AnalysisSuite project version snapshot metadata and scoped GCS save path
+    function isValidAnalysisProjectVersion(uid, projectId, versionNum, data) {
+      return data.keys().hasOnly([
+               'version',
+               'parentVersion',
+               'mode',
+               'operationLabel',
+               'prgScript',
+               'inputFiles',
+               'gcsSavePath',
+               'sizeBytes',
+               'engineBuildId',
+               'pinned',
+               'jobId',
+               'exitCode',
+               'durationMs',
+               'createdAt'
+             ]) &&
+             data.keys().hasAll([
+               'version',
+               'mode',
+               'operationLabel',
+               'prgScript',
+               'inputFiles',
+               'gcsSavePath',
+               'sizeBytes',
+               'engineBuildId',
+               'pinned',
+               'exitCode',
+               'durationMs',
+               'createdAt'
+             ]) &&
+             isValidAnalysisSlug(projectId) &&
+             versionNum.matches('^[0-9]{1,9}$') &&
+             data.version is int &&
+             data.version >= 0 &&
+             string(data.version) == versionNum &&
+             (!('parentVersion' in data) || data.parentVersion == null || (data.parentVersion is int && data.parentVersion >= 0)) &&
+             data.mode in ['Initial', 'Operate', 'Change', 'Experiment'] &&
+             data.operationLabel is string &&
+             data.operationLabel.size() <= 200 &&
+             data.prgScript is string &&
+             data.prgScript.size() <= 200000 &&
+             data.inputFiles is list &&
+             data.inputFiles.size() <= 200 &&
+             hasScopedGcsPrefix(data.gcsSavePath, 'users/' + uid + '/analysis-projects/' + projectId + '/saves/') &&
+             data.sizeBytes is int &&
+             data.sizeBytes >= 0 &&
+             data.sizeBytes <= 100 * 1024 * 1024 &&
+             data.engineBuildId is string &&
+             data.engineBuildId.size() > 0 &&
+             data.engineBuildId.size() <= 128 &&
+             data.pinned is bool &&
+             isValidOptionalString(data, 'jobId', 128) &&
+             data.exitCode is int &&
+             data.durationMs is int &&
+             data.durationMs >= 0 &&
+             data.createdAt is string &&
+             data.createdAt.size() > 0 &&
+             data.createdAt.size() <= 64;
+    }
+
     // ===============================================================
     // Multi-Tenant User Profiles & Subcollections (/users/{uid})
     // ===============================================================
@@ -383,6 +686,49 @@ service cloud.firestore {
                          isValidAnalysisDbItem(uid, dbRoot, docId, request.resource.data) &&
                          areImmutableFieldsUnchanged(['key', 'dbRoot', 'scope']);
         allow delete: if canWriteAnalysisDb(uid);
+      }
+
+      // Personal & System Baseline AnalysisSuite v0 Base-State Templates
+      match /analysis_templates/{templateId} {
+        allow read: if canReadAnalysisDb(uid);
+        allow create: if canWriteAnalysisDb(uid) &&
+                         isValidAnalysisTemplate(uid, templateId, request.resource.data);
+        allow update: if canWriteAnalysisDb(uid) &&
+                         isValidAnalysisTemplate(uid, templateId, request.resource.data) &&
+                         areImmutableFieldsUnchanged(['templateId', 'ownerUid', 'scope']);
+        allow delete: if canWriteAnalysisDb(uid);
+      }
+
+      // Personal & System Baseline AnalysisSuite Editable Setup / .prg Definitions
+      match /analysis_definitions/{defId} {
+        allow read: if canReadAnalysisDb(uid);
+        allow create: if canWriteAnalysisDb(uid) &&
+                         isValidAnalysisDefinition(uid, defId, request.resource.data);
+        allow update: if canWriteAnalysisDb(uid) &&
+                         isValidAnalysisDefinition(uid, defId, request.resource.data) &&
+                         areImmutableFieldsUnchanged(['defId', 'scope']);
+        allow delete: if canWriteAnalysisDb(uid);
+      }
+
+      // Strictly Private AnalysisSuite Projects & Versioned Save-State Lineage (Owner/Admin Only)
+      match /analysis_projects/{projectId} {
+        allow read: if isOwner(uid) || isAdmin();
+        allow create: if (isOwner(uid) || isAdmin()) &&
+                         isValidAnalysisProject(uid, projectId, request.resource.data);
+        allow update: if (isOwner(uid) || isAdmin()) &&
+                         isValidAnalysisProject(uid, projectId, request.resource.data) &&
+                         areImmutableFieldsUnchanged(['projectId', 'userId', 'saveRoot', 'templateId', 'createdAt']);
+        allow delete: if isOwner(uid) || isAdmin();
+
+        match /versions/{versionNum} {
+          allow read: if isOwner(uid) || isAdmin();
+          allow create: if (isOwner(uid) || isAdmin()) &&
+                           isValidAnalysisProjectVersion(uid, projectId, versionNum, request.resource.data);
+          allow update: if (isOwner(uid) || isAdmin()) &&
+                           isValidAnalysisProjectVersion(uid, projectId, versionNum, request.resource.data) &&
+                           areImmutableFieldsUnchanged(['version', 'createdAt']);
+          allow delete: if isOwner(uid) || isAdmin();
+        }
       }
     }
 

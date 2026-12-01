@@ -94,6 +94,51 @@ app.use(cors({
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
+// Optional same-origin reverse proxy for AnalysisCloud service (/api/analysis/*, /api/analysis-db/*)
+const ANALYSIS_CLOUD_URL = (process.env.ANALYSIS_CLOUD_URL || '').replace(/\/$/, '');
+if (ANALYSIS_CLOUD_URL) {
+  const proxyToAnalysisCloud = (req, res) => {
+    try {
+      const targetUrl = new URL(req.originalUrl, ANALYSIS_CLOUD_URL);
+      const client = targetUrl.protocol === 'https:' ? https : http;
+      const bodyStr = req.method !== 'GET' && req.method !== 'HEAD' && req.body !== undefined
+        ? JSON.stringify(req.body)
+        : null;
+      const forwardHeaders = {
+        accept: req.headers.accept || 'application/json',
+        'content-type': 'application/json'
+      };
+      if (req.headers.authorization) forwardHeaders.authorization = req.headers.authorization;
+      if (req.headers['x-analysis-db-scope']) forwardHeaders['x-analysis-db-scope'] = req.headers['x-analysis-db-scope'];
+      if (bodyStr !== null) forwardHeaders['content-length'] = Buffer.byteLength(bodyStr);
+
+      const proxyReq = client.request(
+        targetUrl,
+        { method: req.method, headers: forwardHeaders },
+        (proxyRes) => {
+          res.status(proxyRes.statusCode || 502);
+          Object.entries(proxyRes.headers).forEach(([k, v]) => {
+            if (v !== undefined && k.toLowerCase() !== 'transfer-encoding') {
+              res.setHeader(k, v);
+            }
+          });
+          proxyRes.pipe(res);
+        }
+      );
+      proxyReq.on('error', (err) => {
+        res.status(502).json({ ok: false, error: `AnalysisCloud proxy error: ${err.message}` });
+      });
+      if (bodyStr !== null) proxyReq.write(bodyStr);
+      proxyReq.end();
+    } catch (err) {
+      res.status(500).json({ ok: false, error: `Invalid ANALYSIS_CLOUD_URL proxy target: ${err.message}` });
+    }
+  };
+  app.use('/api/analysis', proxyToAnalysisCloud);
+  app.use('/api/analysis-db', proxyToAnalysisCloud);
+  console.log(`[Orchestrator] Proxying /api/analysis* -> ${ANALYSIS_CLOUD_URL}`);
+}
+
 // ============================================================================
 // Security Configuration, Rate-Limit Tracking, and User Profile Cache
 // ============================================================================
@@ -1333,6 +1378,63 @@ const TASK_OUTPUT_CATALOG = {
     },
     getArtifactPatterns: () => ['*.ans', '*.out'],
     getLogPatterns: () => ['execution.log', 'run.inp']
+  },
+
+  analysis_setup: {
+    label: 'AnalysisSuite Setup Pipeline',
+    defaultAccessMode: 'db-modifying',
+    subCategoryField: 'templateName',
+    targetField: 'stepName',
+    signatureFormat: 'analysis_setup::<templateName>::<stepName>',
+    extractTaxonomy: (ctx) => {
+      const subCategory = normalizeTaxonomyToken(ctx.templateName || ctx.saveRoot, 'StandardSetup');
+      const targetName = normalizeTaxonomyToken(ctx.stepName || ctx.operationLabel, 'full-setup');
+      return {
+        subCategory,
+        targetName,
+        jobSignature: `analysis_setup::${subCategory}::${targetName}`
+      };
+    },
+    getArtifactPatterns: () => ['*.save', '*.out'],
+    getLogPatterns: () => ['execution.log', '*.prg']
+  },
+
+  analysis_run_prg: {
+    label: 'AnalysisSuite Program Run',
+    defaultAccessMode: 'db-modifying',
+    subCategoryField: 'projectName',
+    targetField: 'operationLabel',
+    signatureFormat: 'analysis_run_prg::<projectName>::<operationLabel>',
+    extractTaxonomy: (ctx) => {
+      const subCategory = normalizeTaxonomyToken(ctx.projectName || ctx.projectId, 'Project');
+      const targetName = normalizeTaxonomyToken(ctx.operationLabel || ctx.mode, 'run');
+      return {
+        subCategory,
+        targetName,
+        jobSignature: `analysis_run_prg::${subCategory}::${targetName}`
+      };
+    },
+    getArtifactPatterns: () => ['*.save', '*.out'],
+    getLogPatterns: () => ['execution.log', 'run.prg', '*.inp']
+  },
+
+  analysis_transfer_react: {
+    label: 'Transfer to AnalysisSuite',
+    defaultAccessMode: 'db-modifying',
+    subCategoryField: 'objectType',
+    targetField: 'targetName',
+    signatureFormat: 'analysis_transfer_react::<objectType>::<targetName>',
+    extractTaxonomy: (ctx) => {
+      const subCategory = normalizeTaxonomyToken(ctx.objectType, 'Mechanisms');
+      const targetName = normalizeTaxonomyToken(ctx.targetName || ctx.rootName || ctx.projectName, 'transfer');
+      return {
+        subCategory,
+        targetName,
+        jobSignature: `analysis_transfer_react::${subCategory}::${targetName}`
+      };
+    },
+    getArtifactPatterns: () => ['*.sdf', '*.thm', '*.mech', '*.rxn', '*.inp'],
+    getLogPatterns: () => ['execution.log', 'transfer.prg']
   },
 
   default: {

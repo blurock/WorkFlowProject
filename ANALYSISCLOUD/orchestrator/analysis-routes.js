@@ -1,0 +1,578 @@
+/**
+ * Express Router for AnalysisSuite Projects, Templates, Setup Pipeline,
+ * .prg Execution, and "Transfer to AnalysisSuite" Hydration.
+ *
+ * Mounted at `/api/analysis`.
+ */
+
+const express = require('express');
+const path = require('path');
+const { generateId } = require('./analysis-state-store');
+const {
+  TRANSFER_OBJECT_TYPES,
+  translateForAnalysisSuite
+} = require('./react-to-analysis-translator');
+
+function createAnalysisRouter({
+  stateStore,
+  runner,
+  logWriter,
+  storage,
+  bucketName
+}) {
+  const router = express.Router();
+
+  async function resolveTextOrGcs(inlineText, gcsPath, uid, isAdmin) {
+    if (inlineText !== undefined && inlineText !== null && String(inlineText).length > 0) {
+      return String(inlineText);
+    }
+    if (!gcsPath) return '';
+    if (!storage || !bucketName) {
+      const err = new Error('GCS storage is not configured to download REACT artifacts');
+      err.statusCode = 500;
+      throw err;
+    }
+    const normalized = String(gcsPath)
+      .replace(`gs://${bucketName}/`, '')
+      .replace(/^\/+/, '');
+    // Tenant boundary guard: non-admins may only read from their own users/{uid}/ prefix
+    if (!isAdmin && !normalized.startsWith(`users/${uid}/`)) {
+      const err = new Error(`Forbidden: cannot read GCS artifact outside users/${uid}/`);
+      err.statusCode = 403;
+      throw err;
+    }
+    const [buf] = await storage.bucket(bucketName).file(normalized).download();
+    return buf.toString('utf8');
+  }
+
+  // ---------------------------------------------------------------------------
+  // Templates & Editable Definitions
+  // ---------------------------------------------------------------------------
+  router.get('/templates', async (req, res) => {
+    try {
+      const templates = await stateStore.listTemplates({ uid: req.user.uid });
+      res.json({ ok: true, templates });
+    } catch (err) {
+      res.status(err.statusCode || 500).json({ ok: false, error: err.message });
+    }
+  });
+
+  router.get('/definitions', async (req, res) => {
+    try {
+      const definitions = await stateStore.listDefinitions({ uid: req.user.uid });
+      res.json({ ok: true, definitions });
+    } catch (err) {
+      res.status(err.statusCode || 500).json({ ok: false, error: err.message });
+    }
+  });
+
+  router.post('/definitions', async (req, res) => {
+    try {
+      const def = await stateStore.saveDefinition({
+        uid: req.user.uid,
+        isAdmin: Boolean(req.user.isAdmin),
+        scope: req.body?.scope || 'personal',
+        defId: req.body?.defId,
+        category: req.body?.category,
+        name: req.body?.name,
+        content: req.body?.content,
+        files: req.body?.files
+      });
+      res.json({ ok: true, definition: def });
+    } catch (err) {
+      res.status(err.statusCode || 500).json({ ok: false, error: err.message });
+    }
+  });
+
+  // ---------------------------------------------------------------------------
+  // Setup Pipeline (StandardMechanismSetup broken into editable .prg steps)
+  // ---------------------------------------------------------------------------
+  router.get('/setup/default-steps', (_req, res) => {
+    res.json({ ok: true, steps: runner.buildStandardMechanismSetupSteps() });
+  });
+
+  router.post('/setup/run', async (req, res) => {
+    const uid = req.user.uid;
+    const isAdmin = Boolean(req.user.isAdmin);
+    const sessionId = req.body?.sessionId || 'default_session';
+    const publishScope = String(req.body?.publishScope || 'personal').toLowerCase();
+    const dbScope = String(req.body?.dbScope || (publishScope === 'system' ? 'system' : 'personal')).toLowerCase();
+    const saveRoot = req.body?.saveRoot || 'test';
+    const templateId = req.body?.templateId || 'standard-mechanism-v0';
+    const templateName = req.body?.templateName || 'Standard Mechanism Base State';
+    const description = req.body?.description || 'Initialized via AnalysisSuite Setup Pipeline';
+    const publishTemplateFlag = req.body?.publishTemplate !== false;
+    const steps =
+      Array.isArray(req.body?.steps) && req.body.steps.length > 0
+        ? req.body.steps
+        : runner.buildStandardMechanismSetupSteps();
+
+    if ((publishScope === 'system' || dbScope === 'system') && !isAdmin) {
+      return res.status(403).json({
+        ok: false,
+        error: 'Forbidden: only Administrators can run setup against System scope'
+      });
+    }
+
+    const jobId = generateId('setup');
+    const ws = runner.createWorkspace(uid, jobId);
+    const startedAt = Date.now();
+
+    try {
+      const stepResults = [];
+      const fullLogParts = [];
+      let lastSavePath = null;
+      let lastSaveVersion = 0;
+
+      for (const step of steps) {
+        const result = await runner.runPrgInWorkspace({
+          workspaceDir: ws,
+          uid,
+          dbScope,
+          mode: step.mode || 'Operate',
+          saveRoot,
+          saveVersion: step.saveVersion !== undefined ? Number(step.saveVersion) : lastSaveVersion,
+          prgScript: step.prgScript,
+          files: step.files || {}
+        });
+
+        fullLogParts.push(result.combinedLog);
+        stepResults.push({
+          stepId: step.stepId || step.name,
+          name: step.name || step.stepId,
+          mode: result.mode,
+          inputVersion: result.inputVersion,
+          outputVersion: result.outputVersion,
+          exitCode: result.exitCode,
+          durationMs: result.durationMs,
+          saveProduced: Boolean(result.outputSavePath)
+        });
+
+        if (result.outputSavePath) {
+          lastSavePath = result.outputSavePath;
+          lastSaveVersion = result.outputVersion;
+        }
+        if (result.exitCode !== 0) {
+          break;
+        }
+      }
+
+      const allSucceeded = stepResults.every((s) => s.exitCode === 0) && Boolean(lastSavePath);
+      let publishedTemplate = null;
+
+      if (allSucceeded && publishTemplateFlag) {
+        publishedTemplate = await stateStore.publishTemplate({
+          uid,
+          isAdmin,
+          scope: publishScope,
+          templateId,
+          name: templateName,
+          description,
+          saveRoot,
+          saveVersion: lastSaveVersion,
+          saveFilePath: lastSavePath,
+          setupSteps: steps.map((s) => ({ stepId: s.stepId, name: s.name, mode: s.mode }))
+        });
+      }
+
+      const totalDurationMs = Date.now() - startedAt;
+      const combinedLog = fullLogParts.join('\n\n');
+
+      const logDoc = await logWriter.persistJobLog({
+        uid,
+        userEmail: req.user.email || null,
+        sessionId,
+        jobId,
+        jobCategory: 'analysis_setup',
+        accessMode: 'db-modifying',
+        status: allSucceeded ? 'completed' : 'failed',
+        exitCode: allSucceeded ? 0 : 1,
+        durationMs: totalDurationMs,
+        commandSummary: `Setup Pipeline (${steps.length} steps, root=${saveRoot})`,
+        logText: combinedLog,
+        taxonomyContext: {
+          templateName,
+          saveRoot,
+          stepName: steps.length === 1 ? steps[0].name : 'full-setup'
+        },
+        inputFiles: steps.map((s, idx) => ({
+          name: `${idx}_${s.stepId || 'step'}.prg`,
+          content: s.prgScript || ''
+        })),
+        extraMetadata: { templateId: publishedTemplate?.templateId || templateId, publishScope }
+      });
+
+      res.status(allSucceeded ? 200 : 500).json({
+        ok: allSucceeded,
+        jobId,
+        durationMs: totalDurationMs,
+        steps: stepResults,
+        template: publishedTemplate,
+        logDoc,
+        logTail: combinedLog.slice(-4000)
+      });
+    } catch (err) {
+      res.status(err.statusCode || 500).json({ ok: false, jobId, error: err.message });
+    } finally {
+      runner.cleanupWorkspace(ws);
+    }
+  });
+
+  // ---------------------------------------------------------------------------
+  // Analysis Projects & Versioned Save-State Chain (v0 -> v1 -> v2 ...)
+  // ---------------------------------------------------------------------------
+  router.get('/projects', async (req, res) => {
+    try {
+      const projects = await stateStore.listProjects({ uid: req.user.uid });
+      res.json({ ok: true, projects });
+    } catch (err) {
+      res.status(err.statusCode || 500).json({ ok: false, error: err.message });
+    }
+  });
+
+  router.post('/projects', async (req, res) => {
+    try {
+      const project = await stateStore.createProject({
+        uid: req.user.uid,
+        name: req.body?.name,
+        description: req.body?.description,
+        templateId: req.body?.templateId || null,
+        templateScope: req.body?.templateScope || null,
+        saveRoot: req.body?.saveRoot || 'project',
+        dbScope: req.body?.dbScope || 'combined'
+      });
+      res.status(201).json({ ok: true, project });
+    } catch (err) {
+      res.status(err.statusCode || 500).json({ ok: false, error: err.message });
+    }
+  });
+
+  router.get('/projects/:id', async (req, res) => {
+    try {
+      const project = await stateStore.getProject({ uid: req.user.uid, projectId: req.params.id });
+      if (!project) {
+        return res.status(404).json({ ok: false, error: `Project '${req.params.id}' not found` });
+      }
+      res.json({ ok: true, project });
+    } catch (err) {
+      res.status(err.statusCode || 500).json({ ok: false, error: err.message });
+    }
+  });
+
+  router.post('/projects/:id/run', async (req, res) => {
+    const uid = req.user.uid;
+    const isAdmin = Boolean(req.user.isAdmin);
+    const projectId = req.params.id;
+    const sessionId = req.body?.sessionId || 'default_session';
+    const mode = req.body?.mode || 'Operate';
+    const prgScript = req.body?.prgScript || '';
+    const files = req.body?.files || {};
+    const operationLabel = req.body?.operationLabel || `${mode} step`;
+    const baseVersion = req.body?.baseVersion;
+
+    if (!prgScript.trim()) {
+      return res.status(400).json({ ok: false, error: 'prgScript is required' });
+    }
+
+    const jobId = generateId('run');
+    const ws = runner.createWorkspace(uid, jobId);
+
+    try {
+      let project;
+      let saveVersion;
+
+      if (mode === 'Initial') {
+        project = await stateStore.getProject({ uid, projectId });
+        if (!project) {
+          return res.status(404).json({ ok: false, error: `Project '${projectId}' not found` });
+        }
+        saveVersion = -1;
+      } else {
+        const hydrated = await stateStore.hydrateVersionToDisk({
+          uid,
+          projectId,
+          version: baseVersion,
+          targetSavesDir: path.join(ws, 'saves')
+        });
+        project = hydrated.project;
+        saveVersion = hydrated.saveVersion;
+      }
+
+      const dbScope = req.body?.dbScope || project.dbScope || 'combined';
+      if (dbScope === 'system' && !isAdmin) {
+        return res.status(403).json({
+          ok: false,
+          error: 'Forbidden: only Administrators can execute against System write scope'
+        });
+      }
+
+      const result = await runner.runPrgInWorkspace({
+        workspaceDir: ws,
+        uid,
+        dbScope,
+        mode,
+        saveRoot: project.saveRoot,
+        saveVersion,
+        prgScript,
+        files
+      });
+
+      let committedVersion = null;
+      if (result.exitCode === 0 && result.outputSavePath && mode !== 'Experiment') {
+        committedVersion = await stateStore.commitVersion({
+          uid,
+          projectId: project.projectId,
+          version: result.outputVersion,
+          parentVersion: mode === 'Initial' ? null : saveVersion,
+          mode,
+          operationLabel,
+          prgScript: result.prgScript,
+          inputFiles: Object.keys(files),
+          saveFilePath: result.outputSavePath,
+          jobId,
+          exitCode: result.exitCode,
+          durationMs: result.durationMs
+        });
+      }
+
+      const logDoc = await logWriter.persistJobLog({
+        uid,
+        userEmail: req.user.email || null,
+        sessionId,
+        jobId,
+        jobCategory: 'analysis_run_prg',
+        accessMode: mode === 'Experiment' ? 'read-only' : 'db-modifying',
+        status: result.exitCode === 0 ? 'completed' : 'failed',
+        exitCode: result.exitCode,
+        durationMs: result.durationMs,
+        commandSummary: `Reaction.exe xxx ${mode} ${project.saveRoot} ${saveVersion}`,
+        logText: result.combinedLog,
+        taxonomyContext: {
+          projectId: project.projectId,
+          projectName: project.name,
+          operationLabel,
+          mode
+        },
+        inputFiles: [
+          { name: 'run.prg', content: result.prgScript },
+          ...Object.entries(files).map(([name, content]) => ({ name, content }))
+        ],
+        extraMetadata: {
+          projectId: project.projectId,
+          inputVersion: saveVersion,
+          outputVersion: committedVersion?.version ?? null
+        }
+      });
+
+      res.status(result.exitCode === 0 ? 200 : 500).json({
+        ok: result.exitCode === 0,
+        jobId,
+        exitCode: result.exitCode,
+        durationMs: result.durationMs,
+        version: committedVersion,
+        logDoc,
+        stdout: result.stdout,
+        stderr: result.stderr
+      });
+    } catch (err) {
+      res.status(err.statusCode || 500).json({ ok: false, jobId, error: err.message });
+    } finally {
+      runner.cleanupWorkspace(ws);
+    }
+  });
+
+  router.post('/projects/:id/versions/:v/pin', async (req, res) => {
+    try {
+      const updated = await stateStore.setVersionPinned({
+        uid: req.user.uid,
+        projectId: req.params.id,
+        version: Number(req.params.v),
+        pinned: req.body?.pinned !== false
+      });
+      res.json({ ok: true, version: updated });
+    } catch (err) {
+      res.status(err.statusCode || 500).json({ ok: false, error: err.message });
+    }
+  });
+
+  router.post('/projects/:id/prune-states', async (req, res) => {
+    try {
+      const summary = await stateStore.pruneStates({
+        uid: req.user.uid,
+        projectId: req.params.id
+      });
+      res.json({ ok: true, ...summary });
+    } catch (err) {
+      res.status(err.statusCode || 500).json({ ok: false, error: err.message });
+    }
+  });
+
+  // ---------------------------------------------------------------------------
+  // Transfer to AnalysisSuite (Preview + Guided Execution for All Object Types)
+  // ---------------------------------------------------------------------------
+  router.get('/transfer/types', (_req, res) => {
+    res.json({ ok: true, objectTypes: TRANSFER_OBJECT_TYPES });
+  });
+
+  router.post('/transfer/preview', async (req, res) => {
+    try {
+      const uid = req.user.uid;
+      const isAdmin = Boolean(req.user.isAdmin);
+      const body = req.body || {};
+
+      const [sdfText, thmText, mechText, rxnText, corrsText] = await Promise.all([
+        resolveTextOrGcs(body.sdfText, body.sdfGcsPath, uid, isAdmin),
+        resolveTextOrGcs(body.thmText, body.thmGcsPath, uid, isAdmin),
+        resolveTextOrGcs(body.mechText, body.mechGcsPath, uid, isAdmin),
+        resolveTextOrGcs(body.rxnText, body.rxnGcsPath, uid, isAdmin),
+        resolveTextOrGcs(body.corrsText, body.corrsGcsPath, uid, isAdmin)
+      ]);
+
+      const translated = translateForAnalysisSuite({
+        ...body,
+        sdfText,
+        thmText,
+        mechText,
+        rxnText,
+        corrsText
+      });
+
+      res.json({
+        ok: true,
+        objectType: translated.objectType,
+        rootName: translated.rootName,
+        prgScript: translated.prgScript,
+        fileNames: Object.keys(translated.files),
+        files: body.includeFiles === false ? undefined : translated.files,
+        report: translated.report
+      });
+    } catch (err) {
+      res.status(err.statusCode || 500).json({ ok: false, error: err.message });
+    }
+  });
+
+  router.post('/projects/:id/transfer-react', async (req, res) => {
+    const uid = req.user.uid;
+    const isAdmin = Boolean(req.user.isAdmin);
+    const projectId = req.params.id;
+    const body = req.body || {};
+    const sessionId = body.sessionId || 'default_session';
+    const mode = body.mode || 'Operate';
+    const jobId = generateId('xfer');
+    const ws = runner.createWorkspace(uid, jobId);
+
+    try {
+      const [sdfText, thmText, mechText, rxnText, corrsText] = await Promise.all([
+        resolveTextOrGcs(body.sdfText, body.sdfGcsPath, uid, isAdmin),
+        resolveTextOrGcs(body.thmText, body.thmGcsPath, uid, isAdmin),
+        resolveTextOrGcs(body.mechText, body.mechGcsPath, uid, isAdmin),
+        resolveTextOrGcs(body.rxnText, body.rxnGcsPath, uid, isAdmin),
+        resolveTextOrGcs(body.corrsText, body.corrsGcsPath, uid, isAdmin)
+      ]);
+
+      const translated = translateForAnalysisSuite({
+        ...body,
+        sdfText,
+        thmText,
+        mechText,
+        rxnText,
+        corrsText
+      });
+
+      const hydrated = await stateStore.hydrateVersionToDisk({
+        uid,
+        projectId,
+        version: body.baseVersion,
+        targetSavesDir: path.join(ws, 'saves')
+      });
+      const project = hydrated.project;
+      const saveVersion = hydrated.saveVersion;
+      const dbScope = body.dbScope || project.dbScope || 'combined';
+
+      if (dbScope === 'system' && !isAdmin) {
+        return res.status(403).json({
+          ok: false,
+          error: 'Forbidden: only Administrators can transfer into System scope'
+        });
+      }
+
+      const result = await runner.runPrgInWorkspace({
+        workspaceDir: ws,
+        uid,
+        dbScope,
+        mode,
+        saveRoot: project.saveRoot,
+        saveVersion,
+        prgScript: body.prgScriptOverride || translated.prgScript,
+        files: translated.files
+      });
+
+      let committedVersion = null;
+      if (result.exitCode === 0 && result.outputSavePath && mode !== 'Experiment') {
+        committedVersion = await stateStore.commitVersion({
+          uid,
+          projectId: project.projectId,
+          version: result.outputVersion,
+          parentVersion: saveVersion,
+          mode,
+          operationLabel: `Transfer ${translated.objectType}: ${translated.rootName}`,
+          prgScript: result.prgScript,
+          inputFiles: Object.keys(translated.files),
+          saveFilePath: result.outputSavePath,
+          jobId,
+          exitCode: result.exitCode,
+          durationMs: result.durationMs
+        });
+      }
+
+      const logDoc = await logWriter.persistJobLog({
+        uid,
+        userEmail: req.user.email || null,
+        sessionId,
+        jobId,
+        jobCategory: 'analysis_transfer_react',
+        accessMode: mode === 'Experiment' ? 'read-only' : 'db-modifying',
+        status: result.exitCode === 0 ? 'completed' : 'failed',
+        exitCode: result.exitCode,
+        durationMs: result.durationMs,
+        commandSummary: `Transfer ${translated.objectType} (${translated.rootName}) -> ${project.name}`,
+        logText: result.combinedLog,
+        taxonomyContext: {
+          objectType: translated.objectType,
+          targetName: translated.rootName,
+          projectName: project.name
+        },
+        inputFiles: Object.entries(translated.files).map(([name, content]) => ({ name, content })),
+        extraMetadata: {
+          projectId: project.projectId,
+          objectType: translated.objectType,
+          rootName: translated.rootName,
+          translationReport: translated.report,
+          outputVersion: committedVersion?.version ?? null
+        }
+      });
+
+      res.status(result.exitCode === 0 ? 200 : 500).json({
+        ok: result.exitCode === 0,
+        jobId,
+        objectType: translated.objectType,
+        rootName: translated.rootName,
+        report: translated.report,
+        exitCode: result.exitCode,
+        durationMs: result.durationMs,
+        version: committedVersion,
+        logDoc,
+        stdout: result.stdout,
+        stderr: result.stderr
+      });
+    } catch (err) {
+      res.status(err.statusCode || 500).json({ ok: false, jobId, error: err.message });
+    } finally {
+      runner.cleanupWorkspace(ws);
+    }
+  });
+
+  return router;
+}
+
+module.exports = { createAnalysisRouter };

@@ -1,0 +1,246 @@
+<div class="setup-container">
+  <!-- Header & Engine Health Card -->
+  <mat-card class="header-card mat-elevation-z2">
+    <div class="header-row">
+      <div class="header-title-block">
+        <mat-icon color="primary" class="hero-icon">tune</mat-icon>
+        <div>
+          <h2 class="page-title">AnalysisSuite Setup Pipeline &amp; Firebase Databases</h2>
+          <p class="page-subtitle">
+            Initialize <code>v0</code> base states via <code>.prg</code> scripts and browse zero-GDBM AnalysisSuite records stored in Firestore + GCS.
+          </p>
+        </div>
+      </div>
+      <button mat-stroked-button color="primary" type="button" (click)="refreshAll()">
+        <mat-icon>refresh</mat-icon>
+        Refresh Status
+      </button>
+    </div>
+
+    <div class="health-bar" *ngIf="health">
+      <span class="health-pill online">
+        <mat-icon>check_circle</mat-icon>
+        Online (port {{ health.port }})
+      </span>
+      <span class="health-pill" [matTooltip]="'Full SHA-256: ' + health.engineBuildId">
+        Engine: <code>{{ health.engineBuildId.slice(0, 12) }}</code>
+      </span>
+      <span class="health-pill">Storage: Firestore + GCS (GDBM removed)</span>
+      <span class="health-pill">Active View Scope: <strong>{{ authService.activeViewScope() | uppercase }}</strong></span>
+    </div>
+
+    <div class="alert-banner error-banner" *ngIf="healthError" role="alert">
+      <mat-icon>cloud_off</mat-icon>
+      <span>{{ healthError }}</span>
+    </div>
+
+    <mat-progress-bar *ngIf="isRunningSetup || isLoadingDb" mode="indeterminate"></mat-progress-bar>
+  </mat-card>
+
+  <div class="alert-banner error-banner" *ngIf="errorMessage" role="alert">
+    <mat-icon>error_outline</mat-icon>
+    <span>{{ errorMessage }}</span>
+  </div>
+  <div class="alert-banner info-banner" *ngIf="statusMessage">
+    <mat-icon>check_circle_outline</mat-icon>
+    <span>{{ statusMessage }}</span>
+  </div>
+
+  <mat-card class="tabs-card mat-elevation-z1">
+    <mat-tab-group>
+      <!-- Tab 1: Setup Pipeline & v0 Templates -->
+      <mat-tab label="Setup Pipeline & v0 Templates">
+        <div class="tab-body">
+          <div class="form-grid">
+            <mat-form-field appearance="outline">
+              <mat-label>Template ID</mat-label>
+              <input matInput [(ngModel)]="templateId" />
+            </mat-form-field>
+            <mat-form-field appearance="outline">
+              <mat-label>Template Display Name</mat-label>
+              <input matInput [(ngModel)]="templateName" />
+            </mat-form-field>
+            <mat-form-field appearance="outline">
+              <mat-label>Save Root Name</mat-label>
+              <input matInput [(ngModel)]="saveRoot" />
+            </mat-form-field>
+            <mat-form-field appearance="outline">
+              <mat-label>Publish Scope</mat-label>
+              <mat-select [(ngModel)]="publishScope">
+                <mat-option value="personal">Personal Template</mat-option>
+                <mat-option value="system" [disabled]="!authService.isAdmin()">
+                  System Base Template (Admin only)
+                </mat-option>
+              </mat-select>
+            </mat-form-field>
+          </div>
+
+          <div class="steps-header">
+            <h3>Editable <code>.prg</code> Initialization Steps ({{ setupSteps.length }})</h3>
+            <button mat-button type="button" (click)="resetDefaultSteps()">
+              <mat-icon>restart_alt</mat-icon>
+              Reset Defaults
+            </button>
+          </div>
+
+          <div class="step-card" *ngFor="let step of setupSteps; let i = index">
+            <div class="step-title-row">
+              <strong>Step {{ i + 1 }}: {{ step.name }}</strong>
+              <span class="step-mode-badge">{{ step.mode }} (v{{ step.saveVersion }})</span>
+            </div>
+            <textarea class="code-textarea" rows="4" [(ngModel)]="step.prgScript"></textarea>
+          </div>
+
+          <div class="action-bar">
+            <button
+              mat-raised-button
+              color="primary"
+              type="button"
+              (click)="runSetupPipeline()"
+              [disabled]="isRunningSetup || setupSteps.length === 0"
+            >
+              <mat-icon>play_circle</mat-icon>
+              Run Setup Pipeline &amp; Publish v0 Template
+            </button>
+          </div>
+
+          <!-- Setup Run Results -->
+          <div class="run-results-box" *ngIf="setupRunResult">
+            <h4>
+              Setup Run Result:
+              <strong [class.text-ok]="setupRunResult.ok" [class.text-fail]="!setupRunResult.ok">
+                {{ setupRunResult.ok ? 'SUCCESS' : 'FAILED' }}
+              </strong>
+              ({{ setupRunResult.durationMs }} ms)
+            </h4>
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Step</th>
+                    <th>Mode</th>
+                    <th>Versions</th>
+                    <th>Exit</th>
+                    <th>Duration</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr *ngFor="let s of setupRunResult.steps">
+                    <td>{{ s.name }}</td>
+                    <td><code>{{ s.mode }}</code></td>
+                    <td>v{{ s.inputVersion }} &rarr; v{{ s.outputVersion }}</td>
+                    <td>{{ s.exitCode }}</td>
+                    <td>{{ s.durationMs }} ms</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <pre class="code-preview">{{ setupRunResult.logTail }}</pre>
+          </div>
+
+          <!-- Published Templates Table -->
+          <h3 class="sub-heading">Published Base State Templates (v0)</h3>
+          <div class="table-scroll" *ngIf="templates.length > 0; else noTemplates">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Scope</th>
+                  <th>Root / Ver</th>
+                  <th>Size</th>
+                  <th>Engine Compatibility</th>
+                  <th>Updated</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let t of templates">
+                  <td><strong>{{ t.name }}</strong><br /><small><code>{{ t.templateId }}</code></small></td>
+                  <td><span class="scope-badge" [class.system]="t.scope === 'system'">{{ t.scope }}</span></td>
+                  <td><code>{{ t.saveRoot }}.{{ t.saveVersion }}.save</code></td>
+                  <td>{{ formatBytes(t.sizeBytes) }}</td>
+                  <td>
+                    <span class="compat-badge" [class.ok]="t.engineCompatible" [class.bad]="!t.engineCompatible">
+                      {{ t.engineCompatible ? 'Compatible' : 'Rebuild Required' }}
+                    </span>
+                  </td>
+                  <td>{{ t.updatedAt | date:'short' }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <ng-template #noTemplates>
+            <p class="empty-hint">No templates published yet. Click <strong>Run Setup Pipeline</strong> above to create your first <code>v0</code> base state.</p>
+          </ng-template>
+        </div>
+      </mat-tab>
+
+      <!-- Tab 2: Firebase Analysis DB Browser -->
+      <mat-tab label="AnalysisSuite Firebase Databases (analysis_db)">
+        <div class="tab-body">
+          <div class="roots-grid">
+            <button
+              type="button"
+              class="root-tile"
+              *ngFor="let r of dbRoots"
+              [class.selected]="selectedDbRoot === r.dbRoot"
+              (click)="loadDbItems(r.dbRoot)"
+            >
+              <div class="root-name">{{ r.dbRoot }}</div>
+              <div class="root-count">{{ r.count }} record(s)</div>
+            </button>
+          </div>
+
+          <div class="db-toolbar">
+            <mat-form-field appearance="outline" class="filter-field">
+              <mat-label>Filter {{ selectedDbRoot }} keys</mat-label>
+              <input matInput [(ngModel)]="dbFilter" placeholder="e.g. hydrogen, butane..." />
+            </mat-form-field>
+            <button mat-stroked-button type="button" (click)="loadDbRoots()">
+              <mat-icon>refresh</mat-icon>
+              Reload Scope
+            </button>
+          </div>
+
+          <div class="table-scroll" *ngIf="filteredDbItems.length > 0; else noDbItems">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Key</th>
+                  <th>Scope</th>
+                  <th>Storage</th>
+                  <th>Size</th>
+                  <th>Updated</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let item of filteredDbItems">
+                  <td><code>{{ item.key }}</code></td>
+                  <td><span class="scope-badge" [class.system]="item.scope === 'system'">{{ item.scope }}</span></td>
+                  <td><code>{{ item.storage }}</code></td>
+                  <td>{{ formatBytes(item.sizeBytes) }}</td>
+                  <td>{{ item.updatedAt | date:'short' }}</td>
+                  <td>
+                    <button
+                      mat-icon-button
+                      color="warn"
+                      type="button"
+                      [disabled]="!canDeleteItem(item)"
+                      (click)="deleteItem(item)"
+                      matTooltip="Delete record from Firestore (+ GCS blob if overflow)"
+                    >
+                      <mat-icon>delete</mat-icon>
+                    </button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <ng-template #noDbItems>
+            <p class="empty-hint">No records found in <code>{{ selectedDbRoot }}</code> for the active view scope.</p>
+          </ng-template>
+        </div>
+      </mat-tab>
+    </mat-tab-group>
+  </mat-card>
+</div>

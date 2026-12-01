@@ -219,6 +219,21 @@
           <app-administration-panel></app-administration-panel>
         </ng-container>
 
+        <!-- 13. Transfer to AnalysisSuite (Stage 1 Prerequisite) -->
+        <ng-container *ngIf="selectedTask.type === 'analysis-transfer'">
+          <app-analysis-transfer (openWorkspace)="selectTaskById('analysis-workspace')"></app-analysis-transfer>
+        </ng-container>
+
+        <!-- 14. AnalysisSuite Workspace & Projects (Stage 2) -->
+        <ng-container *ngIf="selectedTask.type === 'analysis-workspace'">
+          <app-analysis-workspace (openTransfer)="selectTaskById('analysis-transfer')"></app-analysis-workspace>
+        </ng-container>
+
+        <!-- 15. AnalysisSuite Setup Pipeline & Firebase Databases -->
+        <ng-container *ngIf="selectedTask.type === 'analysis-setup'">
+          <app-analysis-setup></app-analysis-setup>
+        </ng-container>
+
         <!-- 3. Interactive Creator / Generator Tasks (Create & Generate) -->
         <ng-container *ngIf="selectedTask.type === 'interactive-creator'">
           <mat-card class="creator-placeholder-card mat-elevation-z2">

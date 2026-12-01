@@ -20,6 +20,10 @@ const { Storage } = require('@google-cloud/storage');
 const { Firestore } = require('@google-cloud/firestore');
 const { DEFAULT_SYSTEM_UID, createAnalysisDbStore } = require('./analysis-db-store');
 const { createAnalysisDbRouter } = require('./analysis-db-routes');
+const { createAnalysisStateStore } = require('./analysis-state-store');
+const { createAnalysisRunner } = require('./analysis-runner');
+const { createAnalysisLogWriter } = require('./analysis-log-writer');
+const { createAnalysisRouter } = require('./analysis-routes');
 
 const PORT = Number(process.env.PORT || 8086);
 process.env.ANALYSIS_ORCHESTRATOR_PORT = String(PORT);
@@ -184,6 +188,25 @@ const analysisDbStore = createAnalysisDbStore({
   engineBuildId: ENGINE_BUILD_ID
 });
 
+const analysisStateStore = createAnalysisStateStore({
+  firestore,
+  storage,
+  bucketName: BUCKET_NAME,
+  systemUid: SYSTEM_UID,
+  engineBuildId: ENGINE_BUILD_ID
+});
+
+const analysisRunner = createAnalysisRunner({
+  orchestratorPort: PORT,
+  ipcSecret: INTERNAL_IPC_SECRET
+});
+
+const analysisLogWriter = createAnalysisLogWriter({
+  firestore,
+  storage,
+  bucketName: BUCKET_NAME
+});
+
 app.get('/health', (_req, res) => {
   res.json({
     ok: true,
@@ -197,11 +220,35 @@ app.get('/health', (_req, res) => {
 });
 
 app.use('/api/analysis-db', authenticateRequest, createAnalysisDbRouter({ store: analysisDbStore }));
+app.use(
+  '/api/analysis',
+  authenticateRequest,
+  createAnalysisRouter({
+    stateStore: analysisStateStore,
+    runner: analysisRunner,
+    logWriter: analysisLogWriter,
+    storage,
+    bucketName: BUCKET_NAME
+  })
+);
 
 if (require.main === module) {
-  app.listen(PORT, () => {
+  const server = app.listen(PORT, () => {
     console.log(`[AnalysisCloud] Orchestrator listening on port ${PORT} (engineBuildId=${ENGINE_BUILD_ID})`);
   });
+  const shutdown = (sig) => {
+    console.log(`[AnalysisCloud] Received ${sig}, shutting down...`);
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 2000).unref();
+  };
+  process.on('SIGINT', () => shutdown('SIGINT'));
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
 }
 
-module.exports = { app, analysisDbStore };
+module.exports = {
+  app,
+  analysisDbStore,
+  analysisStateStore,
+  analysisRunner,
+  analysisLogWriter
+};

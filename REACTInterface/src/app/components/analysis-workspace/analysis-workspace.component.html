@@ -1,0 +1,243 @@
+<div class="workspace-container">
+  <mat-card class="header-card mat-elevation-z2">
+    <div class="header-row">
+      <div class="header-title-block">
+        <mat-icon color="primary" class="hero-icon">analytics</mat-icon>
+        <div>
+          <h2 class="page-title">AnalysisSuite Workspace &amp; Projects</h2>
+          <p class="page-subtitle">
+            Manage versioned AnalysisSuite project states (v0 &rarr; v1 &rarr; v2) and execute <code>.prg</code> workflows against <code>Reaction.exe</code>.
+          </p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button mat-stroked-button color="accent" type="button" (click)="openTransfer.emit()">
+          <mat-icon>swap_horiz</mat-icon>
+          Transfer from REACT
+        </button>
+        <button mat-raised-button color="primary" type="button" (click)="showCreateForm = !showCreateForm">
+          <mat-icon>create_new_folder</mat-icon>
+          New Project
+        </button>
+        <button mat-icon-button type="button" (click)="refreshAll()" matTooltip="Refresh Projects">
+          <mat-icon>refresh</mat-icon>
+        </button>
+      </div>
+    </div>
+    <mat-progress-bar *ngIf="isLoading || isRunning || isPruning" mode="indeterminate"></mat-progress-bar>
+  </mat-card>
+
+  <div class="alert-banner error-banner" *ngIf="errorMessage" role="alert">
+    <mat-icon>error_outline</mat-icon>
+    <span>{{ errorMessage }}</span>
+  </div>
+  <div class="alert-banner info-banner" *ngIf="statusMessage">
+    <mat-icon>info</mat-icon>
+    <span>{{ statusMessage }}</span>
+  </div>
+
+  <!-- New Project Creation Card -->
+  <mat-card class="section-card mat-elevation-z1" *ngIf="showCreateForm">
+    <h3 class="section-heading">Create New Analysis Project (Fork v0 Template)</h3>
+    <div class="form-grid">
+      <mat-form-field appearance="outline">
+        <mat-label>Project Name</mat-label>
+        <input matInput [(ngModel)]="newProjectName" placeholder="e.g. Butane Lumping Study" />
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>Base Template (v0)</mat-label>
+        <mat-select [(ngModel)]="newProjectTemplateId">
+          <mat-option [value]="''">(Empty project — start with Initial mode)</mat-option>
+          <mat-option *ngFor="let t of templates" [value]="t.templateId" [disabled]="!t.engineCompatible">
+            {{ t.name }} [{{ t.scope }}] {{ t.engineCompatible ? '' : '(Engine Mismatch — Rebuild)' }}
+          </mat-option>
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field appearance="outline" class="field-wide">
+        <mat-label>Description (optional)</mat-label>
+        <input matInput [(ngModel)]="newProjectDesc" placeholder="Goals, mechanism family, or ML experiment notes" />
+      </mat-form-field>
+    </div>
+    <div class="action-bar">
+      <button mat-button type="button" (click)="showCreateForm = false">Cancel</button>
+      <button mat-raised-button color="primary" type="button" (click)="createProject()" [disabled]="isCreating">
+        <mat-icon>check</mat-icon>
+        Create Project
+      </button>
+    </div>
+  </mat-card>
+
+  <!-- Project Selector -->
+  <mat-card class="section-card mat-elevation-z1">
+    <div class="selector-row">
+      <mat-form-field appearance="outline" class="project-select-field">
+        <mat-label>Active Analysis Project</mat-label>
+        <mat-select [ngModel]="selectedProjectId" (ngModelChange)="selectProject($event)">
+          <mat-option *ngFor="let p of projects" [value]="p.projectId">
+            {{ p.name }} &mdash; latest v{{ p.latestVersion }} (root: {{ p.saveRoot }})
+          </mat-option>
+        </mat-select>
+      </mat-form-field>
+
+      <div class="project-meta" *ngIf="selectedProject">
+        <span class="meta-pill">Root: <code>{{ selectedProject.saveRoot }}</code></span>
+        <span class="meta-pill">Latest: <strong>v{{ selectedProject.latestVersion }}</strong></span>
+        <span class="meta-pill" [class.compat-ok]="selectedProject.engineCompatible" [class.compat-bad]="!selectedProject.engineCompatible">
+          {{ selectedProject.engineCompatible ? 'Engine Compatible' : 'Engine Mismatch' }}
+        </span>
+      </div>
+    </div>
+
+    <p class="empty-hint" *ngIf="!isLoading && projects.length === 0">
+      No AnalysisSuite projects yet. Click <strong>New Project</strong> above (or publish a <code>v0</code> template in <strong>Setup Pipeline &amp; Analysis DBs</strong> first).
+    </p>
+  </mat-card>
+
+  <!-- Version Timeline & .prg Runner -->
+  <ng-container *ngIf="selectedProject">
+    <mat-card class="section-card mat-elevation-z1">
+      <div class="section-header-row">
+        <h3 class="section-heading">Version State Timeline</h3>
+        <button
+          mat-stroked-button
+          color="warn"
+          type="button"
+          (click)="pruneUnpinned()"
+          [disabled]="isPruning || (selectedProject.versions?.length || 0) <= 2"
+          matTooltip="Delete intermediate unpinned .save files from GCS while keeping v0, pinned checkpoints, and latest"
+        >
+          <mat-icon>cleaning_services</mat-icon>
+          Prune Unpinned
+        </button>
+      </div>
+
+      <div class="table-scroll">
+        <table class="versions-table">
+          <thead>
+            <tr>
+              <th>Version</th>
+              <th>Mode</th>
+              <th>Operation</th>
+              <th>Size</th>
+              <th>Duration</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let v of selectedProject.versions" [class.selected-base]="v.version === baseVersion">
+              <td><strong>v{{ v.version }}</strong></td>
+              <td><code>{{ v.mode }}</code></td>
+              <td>{{ v.operationLabel }}</td>
+              <td>{{ formatBytes(v.sizeBytes) }}</td>
+              <td>{{ v.durationMs }} ms</td>
+              <td>
+                <span class="status-tag" [class.ok]="v.exitCode === 0" [class.fail]="v.exitCode !== 0">
+                  exit {{ v.exitCode }}
+                </span>
+              </td>
+              <td class="row-actions">
+                <button mat-icon-button type="button" (click)="togglePin(v)" [matTooltip]="v.pinned ? 'Unpin checkpoint' : 'Pin checkpoint'">
+                  <mat-icon [color]="v.pinned ? 'accent' : undefined">{{ v.pinned ? 'star' : 'star_border' }}</mat-icon>
+                </button>
+                <button mat-stroked-button type="button" (click)="useAsBase(v)">
+                  Use Base
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </mat-card>
+
+    <!-- .prg Command Script Runner -->
+    <mat-card class="section-card mat-elevation-z1">
+      <h3 class="section-heading">Run <code>.prg</code> Program Script</h3>
+
+      <div class="form-grid">
+        <mat-form-field appearance="outline">
+          <mat-label>Run Mode</mat-label>
+          <mat-select [(ngModel)]="runMode">
+            <mat-option value="Experiment">Experiment (read-only, no save)</mat-option>
+            <mat-option value="Operate">Operate (increment to vN+1)</mat-option>
+            <mat-option value="Change">Change (update vN in place)</mat-option>
+            <mat-option value="Initial">Initial (create v0 from scratch)</mat-option>
+          </mat-select>
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" *ngIf="runMode !== 'Initial'">
+          <mat-label>Base Version</mat-label>
+          <mat-select [(ngModel)]="baseVersion">
+            <mat-option *ngFor="let v of selectedProject.versions" [value]="v.version">
+              v{{ v.version }} &mdash; {{ v.operationLabel }}
+            </mat-option>
+          </mat-select>
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" class="field-wide">
+          <mat-label>Operation Label</mat-label>
+          <input matInput [(ngModel)]="operationLabel" placeholder="e.g. Run Mechanism Graph Reduction" />
+        </mat-form-field>
+      </div>
+
+      <!-- Quick Command Snippets -->
+      <div class="snippets-row">
+        <span class="snippets-label">Insert command:</span>
+        <button type="button" class="snippet-chip" *ngFor="let s of prgSnippets" (click)="insertSnippet(s.line)">
+          + {{ s.label }}
+        </button>
+      </div>
+
+      <label class="editor-caption" for="workspace-prg">Program Commands (<code>run.prg</code>):</label>
+      <textarea id="workspace-prg" class="code-textarea" rows="7" [(ngModel)]="prgScript"></textarea>
+
+      <!-- Companion .inp Files -->
+      <div class="companion-section">
+        <div class="companion-header">
+          <strong>Companion Input Files (<code>*Class.inp</code>, <code>*.inp</code>, etc.)</strong>
+          <div class="companion-controls">
+            <input
+              type="text"
+              class="inline-input"
+              [(ngModel)]="newFileName"
+              placeholder="e.g. MyInput.inp"
+            />
+            <button mat-stroked-button type="button" (click)="addCompanionFile()">
+              <mat-icon>add</mat-icon> Add Blank
+            </button>
+            <label class="file-pick-btn">
+              <mat-icon>upload_file</mat-icon> Upload File
+              <input type="file" (change)="onUploadCompanionFile($event)" hidden />
+            </label>
+          </div>
+        </div>
+
+        <div class="companion-list" *ngFor="let f of companionFiles; let idx = index">
+          <div class="companion-item-header">
+            <code>{{ f.name }}</code>
+            <button mat-icon-button type="button" color="warn" (click)="removeCompanionFile(idx)" matTooltip="Remove file">
+              <mat-icon>delete</mat-icon>
+            </button>
+          </div>
+          <textarea class="code-textarea" rows="4" [(ngModel)]="f.content"></textarea>
+        </div>
+      </div>
+
+      <div class="action-bar">
+        <button mat-raised-button color="primary" type="button" (click)="runProgram()" [disabled]="isRunning">
+          <mat-icon>play_arrow</mat-icon>
+          Run Program
+        </button>
+      </div>
+    </mat-card>
+
+    <!-- Execution Output -->
+    <mat-card class="section-card mat-elevation-z1" *ngIf="lastRun">
+      <h3 class="section-heading">
+        Execution Output (exit={{ lastRun.exitCode }}, {{ lastRun.durationMs }} ms, job=<code>{{ lastRun.jobId }}</code>)
+      </h3>
+      <pre class="code-preview">{{ lastRun.stdout || '(no stdout)' }}</pre>
+      <pre class="code-preview stderr-preview" *ngIf="lastRun.stderr">{{ lastRun.stderr }}</pre>
+    </mat-card>
+  </ng-container>
+</div>
