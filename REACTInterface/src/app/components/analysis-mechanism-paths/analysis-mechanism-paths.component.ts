@@ -12,6 +12,7 @@ import { MatTabsModule } from '@angular/material/tabs';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
+import { MatExpansionModule } from '@angular/material/expansion';
 import {
   AnalysisProject,
   AnalysisProjectVersion,
@@ -39,7 +40,8 @@ import {
     MatTabsModule,
     MatCheckboxModule,
     MatTooltipModule,
-    MatSlideToggleModule
+    MatSlideToggleModule,
+    MatExpansionModule
   ],
   templateUrl: './analysis-mechanism-paths.component.html',
   styleUrls: ['./analysis-mechanism-paths.component.scss']
@@ -363,6 +365,21 @@ export class AnalysisMechanismPathsComponent implements OnInit {
     const q = (this.pathFilterQuery || '').trim().toLowerCase();
     if (!q) return list;
     return list.filter((steps) => steps.some((s) => s.name.toLowerCase().includes(q)));
+  }
+
+  public isPathEndingInExcluded(steps: MechanismPathStep[]): boolean {
+    const excluded = this.result?.excludedSpecies || [];
+    if (excluded.length === 0) return false;
+    const terminal = this.getTerminalMolecule(steps);
+    return Boolean(terminal && excluded.includes(terminal));
+  }
+
+  public get filteredNonExcludedStraightPaths(): MechanismPathStep[][] {
+    return this.filteredStraightPaths.filter((steps) => !this.isPathEndingInExcluded(steps));
+  }
+
+  public get filteredExcludedStraightPaths(): MechanismPathStep[][] {
+    return this.filteredStraightPaths.filter((steps) => this.isPathEndingInExcluded(steps));
   }
 
   public get filteredCycles(): MechanismPathStep[][] {
