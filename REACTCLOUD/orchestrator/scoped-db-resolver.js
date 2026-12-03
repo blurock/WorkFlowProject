@@ -422,34 +422,96 @@ function stripSystemSearchKeySets(incomingSet, sysSet) {
   };
 }
 
+const FIRESTORE_INLINE_MAX_BYTES = 700 * 1024; // 700 KB safe threshold below Firestore's 1 MiB limit
+
 /**
- * Factory creating the ScopedDatabaseResolver instance bound to Firestore and blob helpers.
+ * Factory creating the ScopedDatabaseResolver instance bound to Firestore, optional GCS storage (for >700KB overflow), and blob helpers.
  */
-function createScopedDatabaseResolver({ firestore, convertBytesObjectsToBlobs, convertBlobsToBytesObjects }) {
+function createScopedDatabaseResolver({ firestore, storage = null, bucketName = null, convertBytesObjectsToBlobs, convertBlobsToBytesObjects }) {
+  /**
+   * Internal helper to hydrate a record whose full payload was offloaded to GCS
+   */
+  async function hydrateGcsOverflowRecord(docId, data) {
+    if (!data || !data._gcsPayloadPath || !storage || !bucketName) {
+      return { docId, data };
+    }
+    const gcsPath = String(data._gcsPayloadPath);
+    const [contents] = await storage.bucket(bucketName).file(gcsPath).download();
+    const parsed = JSON.parse(contents.toString('utf8'));
+    return {
+      docId,
+      data: {
+        ...parsed,
+        key: data.key ?? parsed.key ?? docId,
+        keyId: data.keyId ?? parsed.keyId ?? parsed.ID ?? 0,
+        dbName: data.dbName ?? parsed.dbName,
+        scope: data.scope ?? parsed.scope,
+        updatedAt: data.updatedAt ?? parsed.updatedAt,
+        _gcsPayloadPath: gcsPath,
+        _payloadSizeBytes: data._payloadSizeBytes
+      }
+    };
+  }
+
   /**
    * Internal helper to search a single namespace collection for a record by key/ID/Name
    */
-  async function findRecordInNamespace(targetUid, dbName, key, type) {
+  async function findRecordInNamespace(targetUid, dbName, key, type, options = {}) {
+    const { skipGcsHydrate = false } = options;
     const isInt = type === 'int' || (typeof key === 'number') || (type !== 'string' && !isNaN(key) && Number.isInteger(Number(key)));
     const keyStr = String(key);
     const keyNum = Number(key);
 
     const colRef = firestore.collection(`users/${targetUid}/databases/${dbName}/records`);
+    let found = null;
     const directSnap = await colRef.doc(keyStr).get();
     if (directSnap.exists) {
-      return { docId: directSnap.id, data: directSnap.data() };
-    }
-
-    if (isInt) {
+      found = { docId: directSnap.id, data: directSnap.data() };
+    } else if (isInt) {
       let q = await colRef.where('ID', '==', keyNum).limit(1).get();
       if (q.empty) q = await colRef.where('keyId', '==', keyNum).limit(1).get();
-      if (!q.empty) return { docId: q.docs[0].id, data: q.docs[0].data() };
+      if (!q.empty) found = { docId: q.docs[0].id, data: q.docs[0].data() };
     } else {
       let q = await colRef.where('Name', '==', keyStr).limit(1).get();
       if (q.empty) q = await colRef.where('key', '==', keyStr).limit(1).get();
-      if (!q.empty) return { docId: q.docs[0].id, data: q.docs[0].data() };
+      if (!q.empty) found = { docId: q.docs[0].id, data: q.docs[0].data() };
     }
-    return null;
+
+    if (!found) return null;
+    if (!skipGcsHydrate && found.data && found.data._gcsPayloadPath) {
+      return hydrateGcsOverflowRecord(found.docId, found.data);
+    }
+    return found;
+  }
+
+  /**
+   * Lightweight existence check (Personal -> System) that does NOT download large GCS overflow payloads
+   */
+  async function recordExists(ctx, { dbName, key, type = 'string' }) {
+    const namespacesToSearch = [];
+    if (ctx.viewScope === 'personal') {
+      namespacesToSearch.push({ uid: ctx.personalUid, scope: 'personal' });
+    } else if (ctx.viewScope === 'system') {
+      namespacesToSearch.push({ uid: ctx.systemUid, scope: 'system' });
+    } else {
+      namespacesToSearch.push({ uid: ctx.personalUid, scope: 'personal' });
+      if (ctx.systemUid !== ctx.personalUid) {
+        namespacesToSearch.push({ uid: ctx.systemUid, scope: 'system' });
+      }
+    }
+
+    for (const ns of namespacesToSearch) {
+      const found = await findRecordInNamespace(ns.uid, dbName, key, type, { skipGcsHydrate: true });
+      if (found && found.data) {
+        return {
+          exists: true,
+          scope: ns.scope,
+          docId: found.docId,
+          isGcsOffloaded: Boolean(found.data._gcsPayloadPath)
+        };
+      }
+    }
+    return { exists: false, scope: null, docId: null, isGcsOffloaded: false };
   }
 
   /**
@@ -475,7 +537,7 @@ function createScopedDatabaseResolver({ firestore, convertBytesObjectsToBlobs, c
         const data = convertBlobsToBytesObjects ? convertBlobsToBytesObjects(found.data) : found.data;
         let overridesSystem = false;
         if (ns.scope === 'personal' && ctx.systemUid && ctx.systemUid !== ctx.personalUid) {
-          const sysFound = await findRecordInNamespace(ctx.systemUid, dbName, key, type);
+          const sysFound = await findRecordInNamespace(ctx.systemUid, dbName, key, type, { skipGcsHydrate: true });
           if (sysFound && sysFound.data) {
             overridesSystem = true;
           }
@@ -581,7 +643,9 @@ function createScopedDatabaseResolver({ firestore, convertBytesObjectsToBlobs, c
   }
 
   /**
-   * 3. Store record into targetWriteUid (Personal by default, or System if Admin & writeScope === 'system')
+   * 3. Store record into targetWriteUid (Personal by default, or System if Admin & writeScope === 'system').
+   * Automatically offloads large records (>700KB or rejected by Firestore's 1 MiB limit) to GCS
+   * while keeping a lightweight searchable pointer document in Firestore.
    */
   async function storeRecord(ctx, { dbName, key, keyId = 0, jsonStr }) {
     const targetUid = ctx.targetWriteUid;
@@ -589,35 +653,105 @@ function createScopedDatabaseResolver({ firestore, convertBytesObjectsToBlobs, c
     const docPath = `users/${targetUid}/databases/${dbName}/records/${key}`;
     const docRef = firestore.doc(docPath);
 
-    let parsedData = jsonStr;
+    let rawParsedData = jsonStr;
     if (typeof jsonStr === 'string') {
       try {
-        parsedData = JSON.parse(jsonStr);
+        rawParsedData = JSON.parse(jsonStr);
       } catch (e) {
-        parsedData = { rawString: jsonStr };
+        rawParsedData = { rawString: jsonStr };
       }
     }
 
+    const now = new Date().toISOString();
+    const rawRecordObj = {
+      key: String(key),
+      keyId: Number(keyId || (rawParsedData && typeof rawParsedData === 'object' ? rawParsedData.ID : 0) || 0),
+      dbName: String(dbName),
+      scope: scopeLabel,
+      updatedAt: now,
+      ...(typeof rawParsedData === 'object' && rawParsedData !== null ? rawParsedData : { data: rawParsedData })
+    };
+
+    const rawJsonString = JSON.stringify(rawRecordObj);
+    const payloadSizeBytes = Buffer.byteLength(rawJsonString, 'utf8');
+
+    const saveWithGcsOverflow = async () => {
+      if (!storage || !bucketName) {
+        throw new Error(`Record '${key}' (${payloadSizeBytes} bytes) exceeds Firestore 1 MiB limit and GCS overflow is not configured.`);
+      }
+      const safeKey = encodeURIComponent(String(key));
+      const gcsPayloadPath = `users/${targetUid}/databases/${dbName}/records/${safeKey}.json`;
+      const bucket = storage.bucket(bucketName);
+      await bucket.file(gcsPayloadPath).save(Buffer.from(rawJsonString, 'utf8'), {
+        gzip: true,
+        resumable: false,
+        metadata: {
+          contentType: 'application/json; charset=utf-8'
+        }
+      });
+
+      const pointerDoc = {
+        key: String(key),
+        keyId: rawRecordObj.keyId,
+        ID: Number((rawParsedData && typeof rawParsedData === 'object' && rawParsedData.ID !== undefined) ? rawParsedData.ID : rawRecordObj.keyId),
+        Name: String((rawParsedData && typeof rawParsedData === 'object' && rawParsedData.Name) ? rawParsedData.Name : key),
+        dbName: String(dbName),
+        scope: scopeLabel,
+        updatedAt: now,
+        _gcsPayloadPath: gcsPayloadPath,
+        _payloadSizeBytes: payloadSizeBytes
+      };
+
+      // Overwrite full doc (no merge) so any stale inline fields are removed cleanly
+      await docRef.set(pointerDoc);
+      console.log(`[Firestore DB Store] Offloaded large record (${payloadSizeBytes} bytes) for '${dbName}/${key}' to gs://${bucketName}/${gcsPayloadPath}`);
+      return {
+        status: 'OK',
+        path: docPath,
+        scope: scopeLabel,
+        targetUid,
+        offloadedToGcs: true,
+        gcsPayloadPath,
+        payloadSizeBytes
+      };
+    };
+
+    if (payloadSizeBytes > FIRESTORE_INLINE_MAX_BYTES && storage && bucketName) {
+      return saveWithGcsOverflow();
+    }
+
+    let parsedData = rawParsedData;
     if (convertBytesObjectsToBlobs) {
-      parsedData = convertBytesObjectsToBlobs(parsedData);
+      parsedData = convertBytesObjectsToBlobs(rawParsedData);
     }
 
     const recordDoc = {
       key: String(key),
-      keyId: Number(keyId || 0),
+      keyId: rawRecordObj.keyId,
       dbName: String(dbName),
       scope: scopeLabel,
-      updatedAt: new Date().toISOString(),
+      updatedAt: now,
+      _gcsPayloadPath: null,
       ...(typeof parsedData === 'object' && parsedData !== null ? parsedData : { data: parsedData })
     };
 
-    await docRef.set(recordDoc, { merge: true });
-    return {
-      status: 'OK',
-      path: docPath,
-      scope: scopeLabel,
-      targetUid
-    };
+    try {
+      await docRef.set(recordDoc, { merge: true });
+      return {
+        status: 'OK',
+        path: docPath,
+        scope: scopeLabel,
+        targetUid,
+        offloadedToGcs: false
+      };
+    } catch (err) {
+      const msg = String(err?.message || '');
+      if (storage && bucketName && (msg.includes('maximum size') || msg.includes('1048487') || msg.includes('1,048,576') || msg.includes('exceeds the maximum') || msg.includes('depth'))) {
+        console.warn(`[Firestore DB Store] Inline write hit Firestore limit for '${dbName}/${key}' (${payloadSizeBytes} bytes); retrying with GCS overflow.`);
+        return saveWithGcsOverflow();
+      }
+      throw err;
+    }
   }
 
   /**
@@ -1127,6 +1261,7 @@ function createScopedDatabaseResolver({ firestore, convertBytesObjectsToBlobs, c
     getActiveJobScope,
     resolveScopeContext,
     findRecordInNamespace,
+    recordExists,
     fetchRecord,
     listSummary,
     storeRecord,

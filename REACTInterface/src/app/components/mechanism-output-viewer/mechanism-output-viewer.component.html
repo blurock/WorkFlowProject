@@ -1,0 +1,126 @@
+<div class="mech-output-viewer">
+  <!-- Error Banner -->
+  <mat-card class="viewer-error-card" *ngIf="errorMessage">
+    <mat-card-content class="viewer-error-content">
+      <mat-icon color="warn">error</mat-icon>
+      <span>{{ errorMessage }}</span>
+    </mat-card-content>
+  </mat-card>
+
+  <!-- Empty State -->
+  <mat-card
+    class="viewer-empty-card"
+    *ngIf="files.length === 0 && !executionLog && !itemDetailOutput && !isDetailLoading && !errorMessage"
+  >
+    <mat-card-content class="viewer-empty-state">
+      <mat-icon class="empty-icon">alt_route</mat-icon>
+      <h3>{{ emptyTitle }}</h3>
+      <p>{{ emptyMessage }}</p>
+      <button *ngIf="showBackButton" mat-raised-button color="primary" type="button" (click)="back.emit()">
+        <mat-icon>tune</mat-icon> {{ backButtonLabel }}
+      </button>
+    </mat-card-content>
+  </mat-card>
+
+  <!-- Artifacts & Raw Execution Log Tabs -->
+  <mat-tab-group
+    *ngIf="files.length > 0 || executionLog || itemDetailOutput || isDetailLoading"
+    [(selectedIndex)]="innerTabIndex"
+    animationDuration="150ms"
+    class="output-inner-tabs"
+  >
+    <!-- Tab 0: Storage Artifacts & Optional 2D Catalog View -->
+    <mat-tab>
+      <ng-template mat-tab-label>
+        <mat-icon class="tab-icon">account_tree</mat-icon>
+        <span>{{ mechName ? mechName + ' Artifacts' : 'Mechanism Artifacts' }}</span>
+      </ng-template>
+
+      <div class="viewer-tab-body">
+        <div *ngIf="files.length > 0">
+          <app-mechanism-artifact-viewer
+            [mechName]="mechName"
+            [storageDirectory]="storageDirectory"
+            [files]="files"
+            [executionLog]="executionLog || ''"
+            [missingReactionPatterns]="missingReactionPatterns"
+          ></app-mechanism-artifact-viewer>
+        </div>
+
+        <!-- Fallback toolbar if files array is empty but mechName exists -->
+        <mat-card class="detail-fallback-card" *ngIf="mechName && files.length === 0">
+          <div class="detail-fallback-toolbar">
+            <div class="detail-title-group">
+              <mat-icon color="accent">account_tree</mat-icon>
+              <div>
+                <h3 class="detail-title">{{ mechName }}</h3>
+                <span class="detail-sub" *ngIf="subtitle">{{ subtitle }}</span>
+              </div>
+            </div>
+
+            <div class="detail-actions-group">
+              <button *ngIf="showBackButton" mat-stroked-button type="button" (click)="back.emit()">
+                <mat-icon>arrow_back</mat-icon> {{ backButtonLabel }}
+              </button>
+              <button
+                mat-flat-button
+                color="accent"
+                type="button"
+                (click)="fetchCatalogDetails()"
+                [disabled]="isDetailLoading"
+              >
+                <mat-icon>science</mat-icon> Load 2D Catalog Details
+              </button>
+            </div>
+          </div>
+          <mat-progress-bar *ngIf="isDetailLoading" mode="indeterminate" color="primary"></mat-progress-bar>
+        </mat-card>
+
+        <div *ngIf="itemDetailOutput && !isDetailLoading" class="mt-3">
+          <app-benson-group-detail
+            [item]="selectedItem!"
+            [sections]="moleculeSections"
+            [rawOutput]="itemDetailOutput"
+            (toggleAll)="toggleAllSections($event)"
+            (copyOutput)="copyFullOutput()"
+            (backToList)="back.emit()"
+          ></app-benson-group-detail>
+        </div>
+      </div>
+    </mat-tab>
+
+    <!-- Tab 1: Raw ASCII Execution Log -->
+    <mat-tab>
+      <ng-template mat-tab-label>
+        <mat-icon class="tab-icon">terminal</mat-icon>
+        <span>Raw Execution Log</span>
+      </ng-template>
+
+      <div class="viewer-tab-body">
+        <mat-card class="raw-log-card" *ngIf="itemDetailOutput || executionLog">
+          <mat-card-header class="raw-log-header">
+            <mat-icon mat-card-avatar color="primary">terminal</mat-icon>
+            <mat-card-title>Raw ASCII STDOUT Output: {{ mechName }}</mat-card-title>
+            <mat-card-subtitle>{{ subtitle || 'Execution log from REACTCLOUD process' }}</mat-card-subtitle>
+            <div class="raw-log-actions">
+              <button mat-flat-button color="primary" type="button" (click)="copyFullOutput()">
+                <mat-icon>content_copy</mat-icon> Copy Output
+              </button>
+            </div>
+          </mat-card-header>
+          <mat-card-content>
+            <pre class="raw-ascii-block">{{ itemDetailOutput || executionLog }}</pre>
+          </mat-card-content>
+        </mat-card>
+
+        <mat-card class="viewer-empty-card" *ngIf="!itemDetailOutput && !executionLog">
+          <mat-card-content class="viewer-empty-state">
+            <mat-icon class="empty-icon">terminal</mat-icon>
+            <h3>No Log Output Available</h3>
+            <p>Execute the task to view the raw execution log.</p>
+          </mat-card-content>
+        </mat-card>
+      </div>
+    </mat-tab>
+  </mat-tab-group>
+</div>

@@ -4,7 +4,10 @@ const {
   buildFindPathsInputs,
   parseProjectMechanismsOutput,
   parseMechanismInspectOutput,
-  parseMechanismPathsOutput
+  parseMechanismPathsOutput,
+  parseCarbonCountFromChemkinFormula,
+  parseCarbonCountsFromThmAndCorrs,
+  enrichInspectedMoleculesWithSpeciesMeta
 } = require('./mechanism-paths-helper');
 
 test('buildFindPathsInputs builds valid FindPathsClass.inp, FindPaths.inp, and .prg', () => {
@@ -47,9 +50,9 @@ test('parseProjectMechanismsOutput & parseMechanismInspectOutput parse C++ secti
     'TotalMolecules: 3',
     'TotalReactions: 1',
     '=== MECHANISM MOLECULES ===',
-    'butane\t4',
-    'oxygen\t18',
-    '1-butyl-radical\t3',
+    'butane\t4\t4\tC4H10',
+    'oxygen\t18\t0\tO2',
+    '1-butyl-radical\t3\t4\tpC4H9',
     '=== MECHANISM REACTIONS ===',
     'H-Abs-1\tbutane + oxygen = 1-butyl-radical + peroxyl-radical\treversible',
     '=== END MECHANISM INSPECT ==='
@@ -58,7 +61,11 @@ test('parseProjectMechanismsOutput & parseMechanismInspectOutput parse C++ secti
   const insp = parseMechanismInspectOutput(inspectOut);
   assert.equal(insp.mechanism, 'ButaneCyclic');
   assert.equal(insp.molecules.length, 3);
+  assert.equal(insp.molecules[0].carbonCount, 4);
+  assert.equal(insp.molecules[0].chemkinName, 'C4H10');
   assert.equal(insp.molecules[1].branchCount, 18);
+  assert.equal(insp.molecules[1].carbonCount, 0);
+  assert.equal(insp.molecules[1].chemkinName, 'O2');
   assert.equal(insp.reactions[0].reversible, true);
 });
 
@@ -114,4 +121,63 @@ test('parseMechanismPathsOutput parses paths, cycles, high-branch hubs, and filt
   assert.equal(parsed.straightPaths.length, 2);
   assert.deepEqual(parsed.straightPaths[0][1], { type: 'reaction', name: 'H-Abs-1' });
   assert.equal(parsed.cycles.length, 1);
+});
+
+test('parseCarbonCountFromChemkinFormula & parseCarbonCountsFromThmAndCorrs parse 4(2A1,I3) cols 25-44', () => {
+  assert.equal(parseCarbonCountFromChemkinFormula('C   4H  10    0    0'), 4);
+  assert.equal(parseCarbonCountFromChemkinFormula('c   4h   9o   2    0'), 4);
+  assert.equal(parseCarbonCountFromChemkinFormula('H   1O   2    0    0'), 0);
+  assert.equal(parseCarbonCountFromChemkinFormula('O   2    0    0    0'), 0);
+  assert.equal(parseCarbonCountFromChemkinFormula('CA  1O   1    0    0'), 0);
+
+  const thmText = [
+    'C4H10                   C   4H  10    0    0G   300.000  4000.0001500.000      1',
+    ' 1.0 2.0 3.0 4.0 5.0    2',
+    ' 1.0 2.0 3.0 4.0 5.0    3',
+    ' 1.0 2.0 3.0 4.0        4',
+    'pc4h9o2                 c   4h   9o   2    0G   300.000  5000.0001388.000      1',
+    ' 1.0 2.0 3.0 4.0 5.0    2',
+    ' 1.0 2.0 3.0 4.0 5.0    3',
+    ' 1.0 2.0 3.0 4.0        4',
+    'HO2                     H   1O   2    0    0G   300.000  5000.0001000.000      1',
+    ' 1.0 2.0 3.0 4.0 5.0    2',
+    ' 1.0 2.0 3.0 4.0 5.0    3',
+    ' 1.0 2.0 3.0 4.0        4',
+    'CH3O                    C   1H   3O   1    0G   300.000  3000.0001000.000      1',
+    ' 1.0 2.0 3.0 4.0 5.0    2',
+    ' 1.0 2.0 3.0 4.0 5.0    3',
+    ' 1.0 2.0 3.0 4.0        4'
+  ].join('\n');
+
+  const corrsText = [
+    '',
+    'butane   C4H10',
+    '1-butylperoxy-radical   pc4h9o2',
+    'peroxyl-radical   HO2',
+    'methoxy-radical   CH3O',
+    'END'
+  ].join('\n');
+
+  const meta = parseCarbonCountsFromThmAndCorrs(thmText, corrsText);
+  assert.equal(meta.byNormalName['butane'].carbonCount, 4);
+  assert.equal(meta.byNormalName['1-butylperoxy-radical'].carbonCount, 4);
+  assert.equal(meta.byNormalName['peroxyl-radical'].carbonCount, 0);
+  assert.equal(meta.byNormalName['methoxy-radical'].carbonCount, 1);
+
+  const enriched = enrichInspectedMoleculesWithSpeciesMeta(
+    [
+      { name: 'butane', branchCount: 2, carbonCount: -1, chemkinName: '' },
+      { name: '1-butylperoxy-radical', branchCount: 4, carbonCount: -1, chemkinName: '' },
+      { name: 'peroxyl-radical', branchCount: 2, carbonCount: -1, chemkinName: '' }
+    ],
+    meta
+  );
+  assert.deepEqual(
+    enriched.map((m) => [m.name, m.carbonCount, m.chemkinName]),
+    [
+      ['butane', 4, 'C4H10'],
+      ['1-butylperoxy-radical', 4, 'pc4h9o2'],
+      ['peroxyl-radical', 0, 'HO2']
+    ]
+  );
 });

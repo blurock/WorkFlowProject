@@ -177,7 +177,7 @@ export interface MechanismInspectResponse {
   mechanism: string;
   totalMolecules: number;
   totalReactions: number;
-  molecules: Array<{ name: string; branchCount: number }>;
+  molecules: Array<{ name: string; branchCount: number; carbonCount?: number; chemkinName?: string }>;
   reactions: Array<{ name: string; equation: string; reversible: boolean }>;
   error?: string;
 }

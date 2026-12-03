@@ -538,7 +538,7 @@
           <div class="file-content-container" *ngIf="selectedFile() as file">
             <div class="file-content-header">
               <span class="active-filename">{{ file.filename }}</span>
-              <a *ngIf="file.downloadUrl" [href]="file.downloadUrl" target="_blank" class="download-link">
+              <a *ngIf="file.downloadUrl" href="#" (click)="downloadFile(file, $event)" class="download-link">
                 Download File
                 <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none"
                   stroke="currentColor" stroke-width="2">
@@ -570,7 +570,7 @@
                 <span class="gcs-uri"><code>{{ file.gcsPath }}</code></span>
                 <span class="filesize">{{ formatBytes(file.sizeBytes) }}</span>
               </div>
-              <a *ngIf="file.downloadUrl" [href]="file.downloadUrl" target="_blank" class="download-link">
+              <a *ngIf="file.downloadUrl" href="#" (click)="downloadFile(file, $event)" class="download-link">
                 Download
                 <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none"
                   stroke="currentColor" stroke-width="2">

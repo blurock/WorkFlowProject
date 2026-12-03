@@ -192,14 +192,13 @@ export class MechanismArtifactViewerComponent implements OnChanges {
       this.snackBar.open(`No download URL for ${file.filename}`, 'Close', { duration: 2500 });
       return;
     }
-    const a = document.createElement('a');
-    a.href = file.downloadUrl;
-    a.download = file.filename;
-    a.target = '_blank';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
     this.snackBar.open(`Downloading ${file.filename}...`, 'OK', { duration: 2000 });
+    this.apiService.downloadFileFromUrl(file.downloadUrl, file.filename).subscribe({
+      error: (err) => {
+        const msg = err?.error?.error || err?.message || 'Download failed';
+        this.snackBar.open(`Failed to download ${file.filename}: ${msg}`, 'Close', { duration: 4000 });
+      }
+    });
   }
 
   public copyActiveContent(): void {

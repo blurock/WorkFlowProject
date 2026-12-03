@@ -227,6 +227,7 @@ app.use(
     stateStore: analysisStateStore,
     runner: analysisRunner,
     logWriter: analysisLogWriter,
+    firestore,
     storage,
     bucketName: BUCKET_NAME,
     systemUid: SYSTEM_UID

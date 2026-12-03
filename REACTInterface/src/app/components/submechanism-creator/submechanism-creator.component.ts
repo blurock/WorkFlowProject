@@ -15,14 +15,9 @@ import { MatChipsModule } from '@angular/material/chips';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 
 import { ReactCloudApiService, CatalogItem, MechanismStorageFile } from '../../services/react-cloud-api.service';
-import { MechanismsService } from '../../services/catalog/mechanisms.service';
 import { MoleculesService } from '../../services/catalog/molecules.service';
-import { TaskOutputParserService } from '../../services/task-output-parser.service';
-import { ChemStructureParserService } from '../../services/chem-structure-parser.service';
 import { GroupedPathway, groupPathwayItems, filterGroupedPathways } from '../../services/mechanism-pathways.service';
-import { MoleculeSection } from '../../models/task-list.models';
-import { BensonGroupDetailComponent } from '../task-list-view/details/benson-group-detail.component';
-import { MechanismArtifactViewerComponent } from '../mechanism-artifact-viewer/mechanism-artifact-viewer.component';
+import { MechanismOutputViewerComponent } from '../mechanism-output-viewer/mechanism-output-viewer.component';
 import { DatabaseStructureSelectorComponent } from '../database-structure-selector/database-structure-selector.component';
 import { MechanismPathwayTreeComponent } from '../mechanism-pathway-tree/mechanism-pathway-tree.component';
 
@@ -45,8 +40,7 @@ import { MechanismPathwayTreeComponent } from '../mechanism-pathway-tree/mechani
     MatChipsModule,
     MatDialogModule,
     MechanismPathwayTreeComponent,
-    BensonGroupDetailComponent,
-    MechanismArtifactViewerComponent,
+    MechanismOutputViewerComponent,
     DatabaseStructureSelectorComponent
   ],
   templateUrl: './submechanism-creator.component.html',
@@ -87,16 +81,11 @@ export class SubmechanismCreatorComponent implements OnInit {
   ];
 
   public isLoading: boolean = false;
-  public isDetailLoading: boolean = false;
   public hasExecuted: boolean = false;
   public errorMessage: string | null = null;
   public executionLog: string | null = null;
 
   public mechName: string = 'propane-BasicLowTemp';
-  public selectedItem: CatalogItem | null = null;
-  public itemDetailOutput: string | null = null;
-  public moleculeSections: MoleculeSection[] = [];
-  public currentSdfContent: string | null = null;
   public selectedTabIndex: number = 0;
 
   public storageDirectory: string = '';
@@ -105,10 +94,7 @@ export class SubmechanismCreatorComponent implements OnInit {
 
   constructor(
     private apiService: ReactCloudApiService,
-    private mechanismsService: MechanismsService,
     private moleculesService: MoleculesService,
-    private taskOutputParser: TaskOutputParserService,
-    private chemParser: ChemStructureParserService,
     private snackBar: MatSnackBar,
     private dialog: MatDialog
   ) {
@@ -279,10 +265,9 @@ export class SubmechanismCreatorComponent implements OnInit {
     this.errorMessage = null;
     this.executionLog = null;
     this.missingReactionPatterns = [];
+    this.storageFiles = [];
+    this.storageDirectory = '';
     this.hasExecuted = false;
-    this.selectedItem = null;
-    this.itemDetailOutput = null;
-    this.moleculeSections = [];
 
     this.snackBar.open(`Generating submechanism ${this.mechName}...`, 'Dismiss', { duration: 3000 });
 
@@ -291,7 +276,7 @@ export class SubmechanismCreatorComponent implements OnInit {
         this.isLoading = false;
         this.hasExecuted = true;
         this.mechName = res.mechName || `${this.molecule}-${this.rootName}`;
-        this.executionLog = res.output;
+        this.executionLog = res.executionLog || res.output;
         this.storageDirectory = res.storageDirectory || '';
         this.storageFiles = res.files || [];
         this.missingReactionPatterns = res.missingReactionPatterns ||
@@ -311,44 +296,6 @@ export class SubmechanismCreatorComponent implements OnInit {
         this.errorMessage = err?.error?.error || 'Failed to execute submechanism generation task. Is REACTCLOUD API running?';
         this.snackBar.open(`Error: ${this.errorMessage}`, 'Close', { duration: 5000 });
       }
-    });
-  }
-
-  public fetchGeneratedMechanismDetails(): void {
-    this.isDetailLoading = true;
-    this.selectedItem = {
-      id: '1',
-      name: this.mechName,
-      rawLine: `: --> 1: ${this.mechName}`
-    };
-
-    this.mechanismsService.getItemDetails(this.mechName).subscribe({
-      next: (detailOutput) => {
-        this.itemDetailOutput = detailOutput;
-        this.currentSdfContent = this.chemParser.extractSdfContent(detailOutput);
-        this.moleculeSections = this.taskOutputParser.parseSectionsFromOutput(detailOutput, 'mechanisms', this.currentSdfContent);
-        this.isDetailLoading = false;
-        this.selectedTabIndex = 1;
-      },
-      error: (err) => {
-        this.isDetailLoading = false;
-        const fallbackText = this.executionLog || `Details for ${this.mechName} could not be loaded: ${err?.error?.error || err.message}`;
-        this.itemDetailOutput = fallbackText;
-        this.moleculeSections = this.taskOutputParser.parseSectionsFromOutput(fallbackText, 'mechanisms', null);
-        this.selectedTabIndex = 1;
-      }
-    });
-  }
-
-  public toggleAllSections(expanded: boolean): void {
-    this.moleculeSections.forEach(sec => sec.isExpanded = expanded);
-  }
-
-  public copyFullOutput(): void {
-    if (!this.itemDetailOutput && !this.executionLog) return;
-    const textToCopy = this.itemDetailOutput || this.executionLog || '';
-    navigator.clipboard.writeText(textToCopy).then(() => {
-      this.snackBar.open('Copied mechanism output to clipboard!', 'OK', { duration: 3000 });
     });
   }
 }

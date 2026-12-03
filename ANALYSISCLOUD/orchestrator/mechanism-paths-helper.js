@@ -161,8 +161,17 @@ function parseMechanismInspectOutput(stdout) {
   const molLines = extractSectionLines(stdout, '=== MECHANISM MOLECULES ===');
   const molecules = molLines
     .map((line) => {
-      const [name, cnt] = line.split('\t');
-      return { name: (name || '').trim(), branchCount: Number(cnt) || 0 };
+      const [name, cnt, cCount, chemkin] = line.split('\t');
+      const parsedCarbon =
+        cCount !== undefined && cCount.trim() !== '' && Number.isFinite(Number(cCount))
+          ? Number(cCount)
+          : -1;
+      return {
+        name: (name || '').trim(),
+        branchCount: Number(cnt) || 0,
+        carbonCount: parsedCarbon,
+        chemkinName: (chemkin || '').trim()
+      };
     })
     .filter((m) => m.name);
 
@@ -185,6 +194,139 @@ function parseMechanismInspectOutput(stdout) {
     molecules,
     reactions
   };
+}
+
+/**
+ * Parse carbon atom count from the CHEMKIN NASA-7 line-1 atomic makeup field:
+ * characters 25-44 (1-based) = 0-based indices 24..43, Fortran format 4(2A1,I3)
+ * (four 5-char slots: 2-char element symbol + 3-char integer count).
+ * If C is not listed in any slot, returns 0.
+ */
+function parseCarbonCountFromChemkinFormula(formula20) {
+  const field = String(formula20 || '');
+  let carbons = 0;
+  for (let slot = 0; slot < 4; slot++) {
+    const start = slot * 5;
+    if (start >= field.length) break;
+    const sym = field.slice(start, start + 2).trim().toUpperCase();
+    const countStr = field.slice(start + 2, start + 5).trim();
+    const count = parseInt(countStr, 10);
+    if (sym === 'C' && Number.isFinite(count) && count > 0) {
+      carbons += count;
+    }
+  }
+  return carbons;
+}
+
+/**
+ * Map normal species names -> CHEMKIN names (from .corrs) and parse carbon counts
+ * from the CHEMKIN .thm file (line 1 characters 25-44, format 4(2A1,I3)).
+ */
+function parseCarbonCountsFromThmAndCorrs(thmText = '', corrsText = '') {
+  const byChemkinLower = new Map(); // chemkinLower -> { chemkinName, carbonCount }
+
+  const thmLines = String(thmText || '')
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n')
+    .split('\n');
+
+  let i = 0;
+  while (i < thmLines.length) {
+    const line = thmLines[i];
+    const trimmed = line.trim();
+    if (
+      !trimmed ||
+      trimmed.startsWith('!') ||
+      trimmed.startsWith('%') ||
+      /^THERM(O)?(\s+ALL)?$/i.test(trimmed) ||
+      /^END$/i.test(trimmed)
+    ) {
+      i++;
+      continue;
+    }
+    // Skip global temperature header line (e.g. "300.000  1000.000  5000.000")
+    if (/^\s*\d+(\.\d+)?\s+\d+(\.\d+)?\s+\d+(\.\d+)?\s*$/.test(line)) {
+      i++;
+      continue;
+    }
+    const speciesName = line.slice(0, 18).trim();
+    if (speciesName && line.length >= 26) {
+      // Characters 25-44 (1-based) == slice(24, 44) (0-based)
+      const formulaField = line.slice(24, 44);
+      const carbonCount = parseCarbonCountFromChemkinFormula(formulaField);
+      const key = speciesName.toLowerCase();
+      if (!byChemkinLower.has(key)) {
+        byChemkinLower.set(key, { chemkinName: speciesName, carbonCount });
+      }
+      i += 4;
+    } else {
+      i++;
+    }
+  }
+
+  // Parse .corrs (normalName  chemkinName), handling END, blank lines, comments, no trailing newline
+  const byNormalName = {}; // normalName -> { chemkinName, carbonCount }
+  const corrsLines = String(corrsText || '')
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n')
+    .split('\n');
+
+  for (const rawLine of corrsLines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed || trimmed.startsWith('%') || trimmed.startsWith('#') || trimmed.startsWith('!')) continue;
+    if (trimmed === 'END') break;
+    const parts = trimmed.split(/\s+/);
+    if (parts.length < 2) continue;
+    const normalName = parts[0];
+    const chemkinName = parts[1];
+    const thmEntry = byChemkinLower.get(chemkinName.toLowerCase());
+    byNormalName[normalName] = {
+      chemkinName,
+      carbonCount: thmEntry ? thmEntry.carbonCount : -1
+    };
+  }
+
+  // Also include direct CHEMKIN species names as fallback entries
+  const byChemkinName = {};
+  for (const [, entry] of byChemkinLower.entries()) {
+    byChemkinName[entry.chemkinName] = {
+      chemkinName: entry.chemkinName,
+      carbonCount: entry.carbonCount
+    };
+  }
+
+  return { byNormalName, byChemkinName };
+}
+
+function enrichInspectedMoleculesWithSpeciesMeta(molecules, speciesMeta) {
+  if (!Array.isArray(molecules) || !speciesMeta) return molecules;
+  const byNormal = speciesMeta.byNormalName || {};
+  const byChemkin = speciesMeta.byChemkinName || {};
+
+  const normalLowerMap = new Map();
+  for (const [k, v] of Object.entries(byNormal)) {
+    normalLowerMap.set(k.toLowerCase(), v);
+  }
+  const chemkinLowerMap = new Map();
+  for (const [k, v] of Object.entries(byChemkin)) {
+    chemkinLowerMap.set(k.toLowerCase(), v);
+  }
+
+  return molecules.map((m) => {
+    const match =
+      byNormal[m.name] ||
+      normalLowerMap.get(m.name.toLowerCase()) ||
+      (m.chemkinName ? chemkinLowerMap.get(m.chemkinName.toLowerCase()) : null) ||
+      chemkinLowerMap.get(m.name.toLowerCase()) ||
+      null;
+
+    if (!match) return m;
+    return {
+      ...m,
+      carbonCount: match.carbonCount >= 0 ? match.carbonCount : m.carbonCount,
+      chemkinName: match.chemkinName || m.chemkinName || ''
+    };
+  });
 }
 
 function parseMechanismPathsOutput(stdout) {
@@ -266,5 +408,8 @@ module.exports = {
   buildFindPathsInputs,
   parseProjectMechanismsOutput,
   parseMechanismInspectOutput,
-  parseMechanismPathsOutput
+  parseMechanismPathsOutput,
+  parseCarbonCountFromChemkinFormula,
+  parseCarbonCountsFromThmAndCorrs,
+  enrichInspectedMoleculesWithSpeciesMeta
 };

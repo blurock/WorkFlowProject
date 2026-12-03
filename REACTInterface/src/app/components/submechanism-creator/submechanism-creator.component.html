@@ -179,105 +179,28 @@
       </div>
     </mat-tab>
 
-    <!-- Tab 1: Mechanism Artifacts & Details -->
+    <!-- Tab 1: Mechanism Artifacts & Execution Log (Shared MechanismOutputViewerComponent) -->
     <mat-tab>
       <ng-template mat-tab-label>
         <mat-icon class="tab-icon">account_tree</mat-icon>
-        <span>{{ mechName ? mechName : 'Mechanism Artifacts' }}</span>
+        <span>{{ mechName ? mechName : 'Mechanism Output' }}</span>
       </ng-template>
 
       <div class="tab-content-area">
-        <!-- Storage Artifacts Viewer (Direct from Firebase Storage) -->
-        <div *ngIf="storageFiles.length > 0">
-          <app-mechanism-artifact-viewer
-            [mechName]="mechName"
-            [storageDirectory]="storageDirectory"
-            [files]="storageFiles"
-            [executionLog]="executionLog || ''"
-            [missingReactionPatterns]="missingReactionPatterns">
-          </app-mechanism-artifact-viewer>
-        </div>
-
-        <!-- Detail Top Toolbar (Database Catalog lookup if desired) -->
-        <mat-card class="detail-header-card" *ngIf="mechName && storageFiles.length === 0">
-          <div class="detail-header-toolbar">
-            <div class="detail-title-group">
-              <mat-icon class="header-mol-icon" color="accent">account_tree</mat-icon>
-              <div>
-                <h2 class="detail-mol-title">{{ mechName }}</h2>
-                <span class="detail-mol-id">Submechanism (MOLECULE: {{ molecule }}, ROOTNAME: {{ rootName }})</span>
-              </div>
-            </div>
-
-            <div class="detail-actions-group">
-              <button mat-stroked-button (click)="selectedTabIndex = 0">
-                <mat-icon>arrow_back</mat-icon> Back to Inputs
-              </button>
-              <button mat-flat-button color="accent" (click)="fetchGeneratedMechanismDetails()" [disabled]="isDetailLoading">
-                <mat-icon>science</mat-icon> Load 2D Catalog Details
-              </button>
-            </div>
-          </div>
-          <mat-progress-bar *ngIf="isDetailLoading" mode="indeterminate" color="primary"></mat-progress-bar>
-        </mat-card>
-
-        <!-- Unexecuted / Empty State -->
-        <mat-card class="empty-detail-card" *ngIf="storageFiles.length === 0 && !itemDetailOutput && !isDetailLoading">
-          <mat-card-content class="empty-state">
-            <mat-icon class="empty-icon">alt_route</mat-icon>
-            <h3>No Submechanism Generated Yet</h3>
-            <p>Define <strong>MOLECULE</strong> and <strong>ROOTNAME</strong> in the Task Inputs tab and click <strong>Generate Submechanism</strong>.</p>
-            <button mat-raised-button color="primary" (click)="selectedTabIndex = 0">
-              <mat-icon>tune</mat-icon> Go to Task Inputs
-            </button>
-          </mat-card-content>
-        </mat-card>
-
-        <!-- Database Detail View Section Cards (optional 2D structures) -->
-        <div *ngIf="itemDetailOutput && !isDetailLoading">
-          <app-benson-group-detail
-            [item]="selectedItem!"
-            [sections]="moleculeSections"
-            [rawOutput]="itemDetailOutput"
-            (toggleAll)="toggleAllSections($event)"
-            (copyOutput)="copyFullOutput()"
-            (backToList)="selectedTabIndex = 0">
-          </app-benson-group-detail>
-        </div>
-      </div>
-    </mat-tab>
-
-    <!-- Tab 2: Raw ASCII Output Log -->
-    <mat-tab>
-      <ng-template mat-tab-label>
-        <mat-icon class="tab-icon">terminal</mat-icon>
-        <span>Raw Execution Log</span>
-      </ng-template>
-
-      <div class="tab-content-area">
-        <mat-card class="raw-output-card" *ngIf="itemDetailOutput || executionLog">
-          <mat-card-header class="raw-output-card-header">
-            <mat-icon mat-card-avatar color="primary">terminal</mat-icon>
-            <mat-card-title>Raw ASCII STDOUT Output: {{ mechName }}</mat-card-title>
-            <mat-card-subtitle>Execution log and output from REACTCLOUD runchemprg process</mat-card-subtitle>
-            <div class="raw-header-actions">
-              <button mat-flat-button color="primary" (click)="copyFullOutput()">
-                <mat-icon>content_copy</mat-icon> Copy Output
-              </button>
-            </div>
-          </mat-card-header>
-          <mat-card-content class="raw-output-card-content">
-            <pre class="raw-ascii-code-block">{{ itemDetailOutput || executionLog }}</pre>
-          </mat-card-content>
-        </mat-card>
-
-        <mat-card class="empty-detail-card" *ngIf="!itemDetailOutput && !executionLog">
-          <mat-card-content class="empty-state">
-            <mat-icon class="empty-icon">terminal</mat-icon>
-            <h3>No Output Available</h3>
-            <p>Execute the task to view the execution log.</p>
-          </mat-card-content>
-        </mat-card>
+        <app-mechanism-output-viewer
+          [mechName]="mechName"
+          [subtitle]="'Submechanism (MOLECULE: ' + molecule + ', ROOTNAME: ' + rootName + ')'"
+          [storageDirectory]="storageDirectory"
+          [files]="storageFiles"
+          [executionLog]="executionLog || ''"
+          [missingReactionPatterns]="missingReactionPatterns"
+          [errorMessage]="errorMessage"
+          emptyTitle="No Submechanism Generated Yet"
+          emptyMessage="Define MOLECULE and ROOTNAME in the Task Inputs tab and click Generate Submechanism."
+          [showBackButton]="true"
+          backButtonLabel="Go to Task Inputs"
+          (back)="selectedTabIndex = 0">
+        </app-mechanism-output-viewer>
       </div>
     </mat-tab>
   </mat-tab-group>

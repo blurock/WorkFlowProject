@@ -1195,7 +1195,7 @@
 
       <div *ngIf="lastDumpResult() as dumpRes" class="backup-result-box">
         <strong>Dump Saved:</strong> <code>{{ dumpRes.backup?.topDirectory }}</code> ({{ dumpRes.fileCount }} files)
-        <a *ngIf="dumpRes.backup?.downloadUrl" [href]="dumpRes.backup.downloadUrl" target="_blank" class="backup-dl-link">
+        <a *ngIf="dumpRes.backup?.downloadUrl" href="#" (click)="downloadBackupArchive(dumpRes.backup.downloadUrl, (dumpRes.backup.topDirectory || 'database-backup') + '.zip', $event)" class="backup-dl-link">
           Download ZIP
         </a>
       </div>

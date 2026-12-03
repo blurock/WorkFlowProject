@@ -65,6 +65,7 @@ export interface StoredMechanismDocument {
   reactionCount: number;
   moleculeCount: number;
   jobId?: string;
+  hasDbRecord?: boolean;
   scope?: 'system' | 'personal';
   overridesSystem?: boolean;
   createdAt: string;
@@ -724,6 +725,62 @@ export class ReactCloudApiService {
       catchError(err => {
         console.warn(`[ReactCloudApi] Failed to fetch ASCII content from ${downloadUrl}:`, err);
         return of(`[Error loading artifact content: ${err?.message || 'Download failed'}]`);
+      })
+    );
+  }
+
+  /**
+   * Download any text or binary file (e.g. .zip, .mech, .sdf, execution.log) from Cloud Storage
+   * or an authenticated REACTCLOUD proxy URL (/api/logs/content?gcsPath=...).
+   * Uses HttpClient with responseType 'blob' so AuthInterceptor attaches the Firebase Bearer token.
+   */
+  public downloadFileFromUrl(downloadUrl: string, filename?: string): Observable<void> {
+    if (!downloadUrl) {
+      return of(undefined);
+    }
+
+    const triggerAnchor = (href: string, name: string, openInNewTab = false) => {
+      const a = document.createElement('a');
+      a.href = href;
+      a.download = name;
+      if (openInNewTab) {
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+      }
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    };
+
+    const inferredName = filename || (() => {
+      try {
+        const parsed = new URL(downloadUrl, window.location.origin);
+        const gcsPath = parsed.searchParams.get('gcsPath');
+        if (gcsPath) {
+          const parts = gcsPath.split('/');
+          return parts[parts.length - 1] || 'download';
+        }
+        const pathParts = parsed.pathname.split('/');
+        return pathParts[pathParts.length - 1] || 'download';
+      } catch {
+        return 'download';
+      }
+    })();
+
+    // Direct external GCS signed URLs already carry a signature query param and must not include Bearer headers
+    if (/^https:\/\/storage\.googleapis\.com\//i.test(downloadUrl)) {
+      triggerAnchor(downloadUrl, inferredName, true);
+      return of(undefined);
+    }
+
+    const sep = downloadUrl.includes('?') ? '&' : '?';
+    const requestUrl = downloadUrl.includes('download=') ? downloadUrl : `${downloadUrl}${sep}download=1`;
+
+    return this.http.get(requestUrl, { responseType: 'blob' }).pipe(
+      map((blob: Blob) => {
+        const objectUrl = URL.createObjectURL(blob);
+        triggerAnchor(objectUrl, inferredName, false);
+        setTimeout(() => URL.revokeObjectURL(objectUrl), 15000);
       })
     );
   }

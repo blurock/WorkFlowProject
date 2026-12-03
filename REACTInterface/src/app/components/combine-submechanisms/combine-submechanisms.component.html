@@ -1,88 +1,68 @@
 <div class="combine-submechanisms-container">
 
-  <!-- Header Card: Task Overview & Configuration -->
+  <!-- Header Card -->
   <mat-card class="header-card mat-elevation-z3">
     <mat-card-header>
       <mat-icon mat-card-avatar color="primary" class="header-icon">merge_type</mat-icon>
-      <mat-card-title class="header-title">Combine Submechanisms Task</mat-card-title>
+      <mat-card-title class="header-title">Combine Mechanisms</mat-card-title>
       <mat-card-subtitle class="header-subtitle">
-        Merge multiple submechanisms (50–100+) into a single unified reaction mechanism saved in REACT database
+        Select molecules &amp; mechanism paths, verify database existence, generate any missing submechanisms, and merge checked mechanisms into a combined mechanism
       </mat-card-subtitle>
     </mat-card-header>
-
-    <mat-card-content class="header-content mt-3">
-      <div class="row">
-        <!-- Root Job Identifier (ROOTNAME) -->
-        <div class="col-md-6">
-          <mat-form-field appearance="outline" class="w-100 large-form-field">
-            <mat-label>Job Identifier (ROOTNAME)</mat-label>
-            <input matInput [(ngModel)]="rootName" placeholder="e.g. combine-job-123456" />
-            <mat-icon matSuffix title="Session-scoped identifier used for intermediate files (ROOTNAME.lst)">badge</mat-icon>
-            <mat-hint>Identifier for execution list ({{ rootName || 'job' }}.lst)</mat-hint>
-          </mat-form-field>
-        </div>
-
-        <!-- Target Combined Mechanism Name (MECHNAME) -->
-        <div class="col-md-6">
-          <mat-form-field appearance="outline" class="w-100 large-form-field">
-            <mat-label>Target Mechanism Name (MECHNAME)</mat-label>
-            <input matInput [(ngModel)]="mechName" placeholder="e.g. PropaneCombinedMech" required />
-            <mat-icon matSuffix color="primary">account_tree</mat-icon>
-            <mat-hint>Name of created mechanism stored in database (.mech, .thm, .sdf)</mat-hint>
-          </mat-form-field>
-        </div>
-      </div>
-    </mat-card-content>
   </mat-card>
 
-  <!-- Input Methods Panel: Add Submechanisms to List -->
+  <!-- Step 1: Select Mechanisms (Molecules x Mechanism Paths + Secondary Pickers) -->
   <mat-card class="input-methods-card mat-elevation-z2 mt-3">
     <mat-card-header>
       <mat-icon mat-card-avatar color="accent">add_circle_outline</mat-icon>
-      <mat-card-title>Add Submechanisms to Combine List</mat-card-title>
+      <mat-card-title>1. Choose Molecules &amp; Mechanism Paths</mat-card-title>
       <mat-card-subtitle>
-        Use Molecule & Path grid combinations, select directly from database, or import JSON array
+        Build mechanism combinations from Molecules &times; Mechanism Paths (existence is checked automatically), or add directly from the database / JSON
       </mat-card-subtitle>
     </mat-card-header>
 
     <mat-card-content class="input-methods-content mt-3">
       <mat-tab-group animationDuration="200ms" class="input-methods-tabs">
-        
-        <!-- Tab Method 1: Molecules x Paths Cartesian Grid -->
+
+        <!-- Tab 1: Molecules x Mechanism Paths (Primary) -->
         <mat-tab>
           <ng-template matTabLabel>
             <mat-icon class="tab-icon">grid_on</mat-icon>
-            <span>Molecules & Paths Grid</span>
+            <span>Molecules &amp; Mechanism Paths</span>
           </ng-template>
 
           <div class="cartesian-grid-panel p-3">
-            <div class="row">
-              <!-- Molecule List Box -->
+            <div class="row g-3">
+              <!-- Molecules Selector (uses shared DatabaseStructureSelectorComponent) -->
               <div class="col-md-6">
                 <div class="grid-box">
                   <h4 class="grid-box-title">
                     <mat-icon color="primary">science</mat-icon>
-                    <span>Molecules List ({{ selectedMolecules.length }})</span>
+                    <span>Molecules ({{ selectedMolecules.length }})</span>
                   </h4>
 
-                  <mat-form-field appearance="outline" class="w-100">
-                    <mat-label>Add Molecule</mat-label>
-                    <input
-                      matInput
-                      [(ngModel)]="moleculeInput"
-                      (ngModelChange)="filterMoleculesToAdd($event)"
-                      [matAutocomplete]="autoMol"
-                      placeholder="Type or select molecule (e.g. propane)"
-                      (keyup.enter)="addMoleculeToGrid()" />
-                    <mat-autocomplete #autoMol="matAutocomplete" (optionSelected)="addMoleculeToGrid($event.option.value)">
-                      <mat-option *ngFor="let item of filteredMoleculesToAdd" [value]="item.name">
-                        <span>{{ item.name }}</span>
-                      </mat-option>
-                    </mat-autocomplete>
-                    <button mat-icon-button matSuffix (click)="addMoleculeToGrid()" title="Add Molecule">
-                      <mat-icon color="primary">add</mat-icon>
+                  <div class="mol-selector-row">
+                    <div class="mol-selector-grow">
+                      <app-database-structure-selector
+                        catalogType="molecules"
+                        [(value)]="moleculeInput"
+                        (itemSelected)="onCatalogMoleculeSelected($event)"
+                        label="Add Molecule from Database"
+                        placeholder="Type or search molecule (e.g. butane, propane)..."
+                        [required]="false">
+                      </app-database-structure-selector>
+                    </div>
+                    <button
+                      mat-stroked-button
+                      color="primary"
+                      type="button"
+                      class="add-inline-btn"
+                      (click)="addMoleculeToGrid()"
+                      [disabled]="!moleculeInput.trim()">
+                      <mat-icon>add</mat-icon>
+                      Add
                     </button>
-                  </mat-form-field>
+                  </div>
 
                   <mat-chip-set class="grid-chip-set">
                     <mat-chip
@@ -99,22 +79,39 @@
                 </div>
               </div>
 
-              <!-- Mechanism Paths Box -->
+              <!-- Mechanism Paths Selector -->
               <div class="col-md-6">
                 <div class="grid-box">
-                  <h4 class="grid-box-title">
-                    <mat-icon color="accent">alt_route</mat-icon>
-                    <span>Mechanism Paths List ({{ selectedPaths.length }})</span>
-                  </h4>
+                  <div class="grid-box-header-row">
+                    <h4 class="grid-box-title mb-0">
+                      <mat-icon color="accent">alt_route</mat-icon>
+                      <span>Mechanism Paths ({{ selectedPaths.length }})</span>
+                    </h4>
 
-                  <mat-form-field appearance="outline" class="w-100">
+                    <!-- Optional Saved Path Set quick-loader -->
+                    <mat-form-field
+                      appearance="outline"
+                      class="path-set-select"
+                      *ngIf="availablePathSets.length > 0">
+                      <mat-label>Load Path Set</mat-label>
+                      <mat-select
+                        [(ngModel)]="selectedPathSetName"
+                        (selectionChange)="loadSelectedPathSet($event.value)">
+                        <mat-option *ngFor="let ps of availablePathSets" [value]="ps.Name">
+                          {{ ps.Name }}<ng-container *ngIf="ps.Count !== undefined"> ({{ ps.Count }})</ng-container>
+                        </mat-option>
+                      </mat-select>
+                    </mat-form-field>
+                  </div>
+
+                  <mat-form-field appearance="outline" class="w-100 mt-2">
                     <mat-label>Add Mechanism Pathway (Firestore)</mat-label>
                     <input
                       matInput
                       [(ngModel)]="pathInput"
                       (ngModelChange)="filterPathsToAdd($event)"
                       [matAutocomplete]="autoPath"
-                      placeholder="Type or select path (e.g. BasicLowTemp)"
+                      placeholder="Type or select path (e.g. BasicLowTemperature)"
                       (keyup.enter)="addPathToGrid()" />
                     <mat-autocomplete #autoPath="matAutocomplete" (optionSelected)="addPathToGrid($event.option.value)">
                       <mat-optgroup *ngFor="let group of filteredGroupedPathsToAdd" [label]="group.baseName + ' (' + group.count + ')'">
@@ -128,11 +125,11 @@
                       mat-icon-button
                       matSuffix
                       (click)="openPathwayTreeDialog()"
-                      matTooltip="Browse Pathway Tree (Level 1: Base Name -> Level 2: Versions)"
+                      matTooltip="Browse Pathway Tree"
                       type="button">
                       <mat-icon color="accent">account_tree</mat-icon>
                     </button>
-                    <button mat-icon-button matSuffix (click)="addPathToGrid()" title="Add Path">
+                    <button mat-icon-button matSuffix (click)="addPathToGrid()" title="Add Path" type="button">
                       <mat-icon color="accent">add</mat-icon>
                     </button>
                   </mat-form-field>
@@ -153,24 +150,44 @@
               </div>
             </div>
 
-            <!-- Generate Cartesian Grid Action -->
-            <div class="grid-action-row mt-3 text-end">
-              <span class="grid-calc-info me-3">
-                Calculated combinations: <strong>{{ selectedMolecules.length }} &times; {{ selectedPaths.length }} = {{ selectedMolecules.length * selectedPaths.length }} items</strong>
-              </span>
-              <button
-                mat-raised-button
-                color="primary"
-                (click)="addCartesianCombinations()"
-                [disabled]="selectedMolecules.length === 0 || selectedPaths.length === 0">
-                <mat-icon>playlist_add</mat-icon>
-                <span>Add All Combinations to Combine List</span>
-              </button>
+            <!-- Supplementary Species (for generating missing mechanisms) + Add Combinations button -->
+            <div class="grid-action-row mt-3">
+              <div class="supplement-field-group">
+                <mat-form-field appearance="outline" class="supplement-input">
+                  <mat-label>Supplementary Species (for generating missing submechanisms)</mat-label>
+                  <input matInput [(ngModel)]="supplement" placeholder="e.g. oxygen" />
+                </mat-form-field>
+                <div class="supp-presets">
+                  <button
+                    *ngFor="let s of presetSupplements"
+                    type="button"
+                    class="supp-chip"
+                    [class.active]="supplement === s"
+                    (click)="supplement = s">
+                    {{ s }}
+                  </button>
+                </div>
+              </div>
+
+              <div class="grid-add-action">
+                <span class="grid-calc-info">
+                  <strong>{{ selectedMolecules.length }} &times; {{ selectedPaths.length }} = {{ selectedMolecules.length * selectedPaths.length }}</strong> mechanism(s)
+                </span>
+                <button
+                  mat-raised-button
+                  color="primary"
+                  type="button"
+                  (click)="addCartesianCombinations()"
+                  [disabled]="selectedMolecules.length === 0 || selectedPaths.length === 0">
+                  <mat-icon>playlist_add_check</mat-icon>
+                  <span>Check Existence &amp; Add to Lists</span>
+                </button>
+              </div>
             </div>
           </div>
         </mat-tab>
 
-        <!-- Tab Method 2: Direct Database Mechanism Selection -->
+        <!-- Tab 2: Direct Database Mechanism Picker -->
         <mat-tab>
           <ng-template matTabLabel>
             <mat-icon class="tab-icon">storage</mat-icon>
@@ -179,9 +196,8 @@
 
           <div class="database-picker-panel p-3">
             <p class="picker-description">
-              Search existing catalog mechanisms registered in the REACT database and select specific mechanisms to combine.
+              Add existing mechanisms directly from the REACT database catalog into the Existing Mechanisms list.
             </p>
-
             <div class="row align-items-center">
               <div class="col-md-9">
                 <mat-form-field appearance="outline" class="w-100">
@@ -205,18 +221,19 @@
                 <button
                   mat-raised-button
                   color="accent"
+                  type="button"
                   class="w-100 mb-3"
                   (click)="addDatabaseMechanism()"
                   [disabled]="!dbMechInput.trim()">
                   <mat-icon>add</mat-icon>
-                  <span>Add to List</span>
+                  <span>Add Mechanism</span>
                 </button>
               </div>
             </div>
           </div>
         </mat-tab>
 
-        <!-- Tab Method 3: JSON Import & Export -->
+        <!-- Tab 3: JSON Import / Export -->
         <mat-tab>
           <ng-template matTabLabel>
             <mat-icon class="tab-icon">code</mat-icon>
@@ -224,28 +241,24 @@
           </ng-template>
 
           <div class="json-panel p-3">
-            <div class="row">
-              <div class="col-md-12">
-                <mat-form-field appearance="outline" class="w-100">
-                  <mat-label>JSON Array of Submechanisms</mat-label>
-                  <textarea
-                    matInput
-                    [(ngModel)]="jsonInputText"
-                    rows="4"
-                    placeholder='["propane-BasicLowTemp", "propane-AlkeneFromRadical", "butane-BasicLowTemp"]'></textarea>
-                  <mat-hint>Paste a JSON string array containing 50 to 100+ submechanism names</mat-hint>
-                </mat-form-field>
-              </div>
-            </div>
+            <mat-form-field appearance="outline" class="w-100">
+              <mat-label>JSON Array of Mechanism Names</mat-label>
+              <textarea
+                matInput
+                [(ngModel)]="jsonInputText"
+                rows="3"
+                placeholder='["propane-BasicLowTemperature", "propane-AlkeneFromRadical", "butane-CyclicEtherFromQOOH"]'></textarea>
+              <mat-hint>Imported names are automatically sorted into Missing vs. Existing lists</mat-hint>
+            </mat-form-field>
 
             <div class="json-actions text-end mt-2">
-              <button mat-button color="accent" class="me-2" (click)="exportJsonList()" [disabled]="combineList.length === 0">
+              <button mat-button color="accent" type="button" class="me-2" (click)="exportJsonList()" [disabled]="combineList.length === 0">
                 <mat-icon>content_copy</mat-icon>
-                <span>Export Combine List JSON</span>
+                <span>Export List JSON</span>
               </button>
-              <button mat-raised-button color="primary" (click)="importJsonList()" [disabled]="!jsonInputText.trim()">
+              <button mat-raised-button color="primary" type="button" (click)="importJsonList()" [disabled]="!jsonInputText.trim()">
                 <mat-icon>file_upload</mat-icon>
-                <span>Import JSON List</span>
+                <span>Import &amp; Check Existence</span>
               </button>
             </div>
           </div>
@@ -255,186 +268,252 @@
     </mat-card-content>
   </mat-card>
 
-  <!-- Master Combine Submechanisms List Card -->
-  <mat-card class="master-list-card mat-elevation-z3 mt-3">
-    <mat-card-header class="list-header">
-      <mat-icon mat-card-avatar color="primary">format_list_bulleted</mat-icon>
-      <mat-card-title class="d-flex align-items-center">
-        <span>Combine Submechanisms List</span>
-        <span class="count-badge ms-2">{{ combineList.length }} items</span>
-      </mat-card-title>
-      <mat-card-subtitle>
-        Verified submechanisms in database:
-        <span class="text-success font-weight-bold">{{ getVerifiedDatabaseCount() }}</span> |
-        Missing from database:
-        <span class="text-warning font-weight-bold">{{ getMissingDatabaseCount() }}</span>
-      </mat-card-subtitle>
-    </mat-card-header>
+  <!-- Global Filter & Re-check Bar -->
+  <div class="split-toolbar mt-3">
+    <mat-form-field appearance="outline" class="filter-field">
+      <mat-label>Filter missing &amp; existing mechanisms...</mat-label>
+      <input matInput [(ngModel)]="listSearchFilter" placeholder="Filter by molecule or pathway..." />
+      <mat-icon matSuffix>search</mat-icon>
+    </mat-form-field>
 
-    <mat-card-content class="list-content mt-3">
-      
-      <!-- List Controls & Filter -->
-      <div class="list-controls-bar d-flex align-items-center mb-3">
-        <mat-form-field appearance="outline" class="filter-field flex-grow-1 mb-0 me-3">
-          <mat-label>Filter combine list...</mat-label>
-          <input matInput [(ngModel)]="listSearchFilter" placeholder="Search submechanisms in list..." />
-          <mat-icon matSuffix>search</mat-icon>
-        </mat-form-field>
-
-        <button mat-stroked-button color="primary" class="me-2" (click)="validateCombineListAgainstDatabase()" title="Re-check database catalog">
-          <mat-icon>refresh</mat-icon>
-          <span>Validate DB</span>
-        </button>
-
-        <button mat-stroked-button color="warn" (click)="clearCombineList()" [disabled]="combineList.length === 0">
-          <mat-icon>delete_sweep</mat-icon>
-          <span>Clear All</span>
-        </button>
-      </div>
-
-      <!-- Warning Alert if Missing Items in DB -->
-      <div *ngIf="getMissingDatabaseCount() > 0" class="missing-db-alert p-2 px-3 mb-3 rounded d-flex align-items-center">
-        <mat-icon color="warn" class="me-2">warning</mat-icon>
-        <span>
-          <strong>Notice:</strong> {{ getMissingDatabaseCount() }} submechanism(s) in your list were not found in the database. You can generate them first or run combination directly.
-        </span>
-      </div>
-
-      <!-- Empty State -->
-      <div *ngIf="combineList.length === 0" class="empty-list-box text-center p-5 border rounded">
-        <mat-icon class="empty-icon color-muted">low_priority</mat-icon>
-        <p class="empty-title mt-2">Combine list is currently empty</p>
-        <p class="empty-subtitle text-muted">Use the input methods above to add submechanisms (50–100+ items supported)</p>
-      </div>
-
-      <!-- Scrolling Chips Grid of Combine Items -->
-      <div *ngIf="combineList.length > 0" class="combine-chips-container border rounded p-3">
-        <mat-chip-set>
-          <mat-chip
-            *ngFor="let item of getFilteredCombineList()"
-            (removed)="removeCombineItem(item.name)"
-            [class.chip-db-verified]="item.inDatabase === true"
-            [class.chip-db-missing]="item.inDatabase === false">
-
-            <mat-icon matChipAvatar *ngIf="item.inDatabase === true" class="text-success">check_circle</mat-icon>
-            <mat-icon matChipAvatar *ngIf="item.inDatabase === false" class="text-warning">help_outline</mat-icon>
-            
-            <span>{{ item.name }}</span>
-
-            <button matChipRemove [attr.aria-label]="'Remove ' + item.name">
-              <mat-icon>cancel</mat-icon>
-            </button>
-          </mat-chip>
-        </mat-chip-set>
-      </div>
-
-    </mat-card-content>
-
-    <mat-card-actions class="list-actions p-3 d-flex align-items-center justify-content-between">
-      <div class="action-summary">
-        Total submechanisms ready to combine: <strong>{{ combineList.length }}</strong>
-      </div>
+    <div class="toolbar-buttons">
+      <button
+        mat-stroked-button
+        color="primary"
+        type="button"
+        (click)="loadDatabaseMechanisms(true)"
+        [disabled]="isDbMechanismsLoading"
+        matTooltip="Re-check existence of all listed mechanisms against the database">
+        <mat-icon [class.spinning]="isDbMechanismsLoading">refresh</mat-icon>
+        <span>Re-check Existence</span>
+      </button>
 
       <button
-        mat-raised-button
-        color="accent"
-        size="large"
-        class="run-combine-btn"
-        (click)="executeCombineTask()"
-        [disabled]="combineList.length === 0 || !mechName.trim() || isLoading">
-        <mat-icon>play_circle_filled</mat-icon>
-        <span>Execute Combine Submechanisms</span>
+        mat-stroked-button
+        color="warn"
+        type="button"
+        (click)="clearAllLists()"
+        [disabled]="combineList.length === 0 || isGeneratingMissing || isCombining">
+        <mat-icon>delete_sweep</mat-icon>
+        <span>Clear All</span>
       </button>
-    </mat-card-actions>
-  </mat-card>
-
-  <!-- Execution Progress Indicator -->
-  <div *ngIf="isLoading" class="progress-bar-container mt-3 p-3 mat-elevation-z2 rounded bg-white">
-    <div class="d-flex align-items-center mb-2">
-      <mat-icon color="primary" class="spinning me-2">autorenew</mat-icon>
-      <span>Combining {{ combineList.length }} submechanisms into mechanism <strong>{{ mechName }}</strong>...</span>
-    </div>
-    <mat-progress-bar mode="indeterminate" color="accent"></mat-progress-bar>
-  </div>
-
-  <!-- Execution Error Banner -->
-  <div *ngIf="errorMessage && !isLoading" class="error-banner alert alert-danger mt-3 d-flex align-items-center">
-    <mat-icon class="me-2">error_outline</mat-icon>
-    <div>
-      <strong>Task Error:</strong> {{ errorMessage }}
     </div>
   </div>
 
-  <!-- Results View Tabs (Displayed Post-Execution) -->
-  <mat-card *ngIf="hasExecuted && !isLoading" class="results-card mat-elevation-z3 mt-4">
+  <!-- Step 2: Two Split Lists — Missing Mechanisms vs Existing Mechanisms -->
+  <div class="split-lists-grid mt-2">
+
+    <!-- LEFT PANEL: Mechanisms That Do Not Exist -->
+    <mat-card class="list-panel-card missing-panel mat-elevation-z2">
+      <div class="panel-header missing-header">
+        <div class="panel-title-block">
+          <mat-icon class="panel-icon warn-icon">help_outline</mat-icon>
+          <div>
+            <h3 class="panel-title">
+              Missing Mechanisms
+              <span class="pill-count warn-pill">{{ totalMissingCount }}</span>
+            </h3>
+            <p class="panel-sub">Not found in database &bull; {{ checkedMissingMechanisms.length }} checked for generation</p>
+          </div>
+        </div>
+        <div class="select-links" *ngIf="totalMissingCount > 0">
+          <button mat-button type="button" (click)="setAllChecked(false, true)">All</button>
+          <button mat-button type="button" (click)="setAllChecked(false, false)">None</button>
+        </div>
+      </div>
+
+      <div class="panel-body">
+        <div *ngIf="missingMechanisms.length === 0" class="panel-empty">
+          <mat-icon>check_circle_outline</mat-icon>
+          <span>{{ totalMissingCount === 0 ? 'No missing mechanisms — all chosen mechanisms exist in the database.' : 'No missing mechanisms match your filter.' }}</span>
+        </div>
+
+        <div class="mech-checklist" *ngIf="missingMechanisms.length > 0">
+          <div
+            class="mech-row"
+            *ngFor="let item of missingMechanisms"
+            [class.unchecked]="!item.checked"
+            [class.row-generating]="item.generationStatus === 'generating'"
+            [class.row-error]="item.generationStatus === 'error'">
+            <mat-checkbox
+              [(ngModel)]="item.checked"
+              [disabled]="isGeneratingMissing"
+              color="warn">
+            </mat-checkbox>
+            <div class="mech-row-info" (click)="!isGeneratingMissing && (item.checked = !item.checked)">
+              <span class="mech-name">{{ item.name }}</span>
+              <span class="mech-sub-meta" *ngIf="item.molecule && item.pathName">
+                {{ item.molecule }} &bull; {{ item.pathName }}
+              </span>
+              <span class="mech-err-text" *ngIf="item.generationError">{{ item.generationError }}</span>
+            </div>
+            <mat-icon *ngIf="item.generationStatus === 'generating'" class="spinning status-icon" color="primary">sync</mat-icon>
+            <mat-icon *ngIf="item.generationStatus === 'error'" class="status-icon" color="warn" [matTooltip]="item.generationError || 'Generation failed'">error_outline</mat-icon>
+            <button
+              mat-icon-button
+              type="button"
+              class="remove-row-btn"
+              (click)="removeCombineItem(item.name)"
+              [disabled]="isGeneratingMissing"
+              matTooltip="Remove from list">
+              <mat-icon>close</mat-icon>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel-footer missing-footer">
+        <div class="gen-progress" *ngIf="isGeneratingMissing">
+          <div class="gen-progress-text">
+            <mat-icon class="spinning" color="primary">autorenew</mat-icon>
+            <span>Generating {{ generatingDoneCount + 1 }} of {{ generatingTotalCount }}: <strong>{{ generatingCurrentName }}</strong></span>
+          </div>
+          <mat-progress-bar
+            mode="determinate"
+            [value]="generatingTotalCount > 0 ? (generatingDoneCount / generatingTotalCount) * 100 : 0">
+          </mat-progress-bar>
+        </div>
+
+        <button
+          mat-raised-button
+          color="warn"
+          type="button"
+          class="panel-action-btn"
+          (click)="generateMissingMechanisms()"
+          [disabled]="checkedMissingMechanisms.length === 0 || isGeneratingMissing || isCombining">
+          <mat-icon>{{ isGeneratingMissing ? 'sync' : 'bolt' }}</mat-icon>
+          <span>Generate Missing Mechanisms ({{ checkedMissingMechanisms.length }})</span>
+        </button>
+      </div>
+    </mat-card>
+
+    <!-- RIGHT PANEL: Existing Mechanisms Found in Database -->
+    <mat-card class="list-panel-card existing-panel mat-elevation-z2">
+      <div class="panel-header existing-header">
+        <div class="panel-title-block">
+          <mat-icon class="panel-icon ok-icon">check_circle</mat-icon>
+          <div>
+            <h3 class="panel-title">
+              Existing Mechanisms
+              <span class="pill-count ok-pill">{{ totalExistingCount }}</span>
+            </h3>
+            <p class="panel-sub">Found in database &bull; {{ checkedExistingMechanisms.length }} checked to combine</p>
+          </div>
+        </div>
+        <div class="select-links" *ngIf="totalExistingCount > 0">
+          <button mat-button type="button" (click)="setAllChecked(true, true)">All</button>
+          <button mat-button type="button" (click)="setAllChecked(true, false)">None</button>
+        </div>
+      </div>
+
+      <div class="panel-body">
+        <div *ngIf="existingMechanisms.length === 0" class="panel-empty">
+          <mat-icon>inventory_2</mat-icon>
+          <span>{{ totalExistingCount === 0 ? 'No existing mechanisms selected yet. Choose molecules & paths above or generate missing ones.' : 'No existing mechanisms match your filter.' }}</span>
+        </div>
+
+        <div class="mech-checklist" *ngIf="existingMechanisms.length > 0">
+          <div
+            class="mech-row"
+            *ngFor="let item of existingMechanisms"
+            [class.unchecked]="!item.checked"
+            [class.row-newly-generated]="item.newlyGenerated">
+            <mat-checkbox
+              [(ngModel)]="item.checked"
+              [disabled]="isCombining"
+              color="primary">
+            </mat-checkbox>
+            <div class="mech-row-info" (click)="!isCombining && (item.checked = !item.checked)">
+              <span class="mech-name">
+                {{ item.name }}
+                <span class="new-badge" *ngIf="item.newlyGenerated">generated</span>
+              </span>
+              <span class="mech-sub-meta" *ngIf="item.molecule && item.pathName">
+                {{ item.molecule }} &bull; {{ item.pathName }}
+              </span>
+            </div>
+            <button
+              mat-icon-button
+              type="button"
+              class="remove-row-btn"
+              (click)="removeCombineItem(item.name)"
+              [disabled]="isCombining"
+              matTooltip="Remove from list">
+              <mat-icon>close</mat-icon>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Combined Mechanism Name (always starts with 'combined-') + Generate Combined Mechanism button -->
+      <div class="panel-footer existing-footer">
+        <mat-form-field appearance="outline" class="combined-name-field">
+          <mat-label>Combined Mechanism Name</mat-label>
+          <span matTextPrefix class="combined-prefix">combined-</span>
+          <input
+            matInput
+            [ngModel]="combinedNameSuffix"
+            (ngModelChange)="onCombinedSuffixChange($event)"
+            placeholder="e.g. butane-LowTemp"
+            required />
+          <mat-hint>Saved in database as <strong>{{ fullCombinedMechName }}</strong></mat-hint>
+        </mat-form-field>
+
+        <mat-progress-bar *ngIf="isCombining" mode="indeterminate" color="accent" class="mb-2"></mat-progress-bar>
+
+        <button
+          mat-raised-button
+          color="primary"
+          type="button"
+          class="panel-action-btn"
+          (click)="generateCombinedMechanism()"
+          [disabled]="checkedExistingMechanisms.length === 0 || !combinedNameSuffix.trim() || isCombining || isGeneratingMissing">
+          <mat-icon>merge_type</mat-icon>
+          <span>Generate Combined Mechanism ({{ checkedExistingMechanisms.length }})</span>
+        </button>
+      </div>
+    </mat-card>
+  </div>
+
+  <!-- Step 3: Shared Mechanism Output & Artifacts Viewer (reuses MechanismOutputViewerComponent) -->
+  <mat-card class="results-card mat-elevation-z3 mt-4" *ngIf="outputRecords.length > 0">
     <mat-card-header>
       <mat-icon mat-card-avatar color="primary">task_alt</mat-icon>
-      <mat-card-title>Combine Execution Results</mat-card-title>
+      <mat-card-title>Generated Mechanism Output &amp; Artifacts</mat-card-title>
       <mat-card-subtitle>
-        Combined Mechanism: <strong>{{ mechName }}</strong> &bull; Submechanisms merged: <strong>{{ executionOutput?.count || combineList.length }}</strong>
+        Inspect artifacts (.mech, .sdf, .thm, .corrs) and execution logs for each generated submechanism and combined mechanism
       </mat-card-subtitle>
     </mat-card-header>
 
-    <mat-card-content class="results-content mt-3">
-      <mat-tab-group [(selectedIndex)]="selectedTabIndex" animationDuration="200ms">
+    <mat-card-content class="mt-3">
+      <!-- Mechanism output switcher pills when multiple runs occurred -->
+      <div class="output-record-switcher" *ngIf="outputRecords.length > 1">
+        <button
+          type="button"
+          class="output-pill-btn"
+          *ngFor="let rec of outputRecords"
+          [class.active]="rec.mechName === activeOutputRecord?.mechName"
+          [class.failed]="rec.exitCode !== 0"
+          (click)="selectOutputRecord(rec.mechName)">
+          <span class="kind-tag" [class.combined-tag]="rec.kind === 'combined'">
+            {{ rec.kind === 'combined' ? 'COMBINED' : 'SUB' }}
+          </span>
+          <span>{{ rec.mechName }}</span>
+          <mat-icon *ngIf="rec.exitCode === 0" class="pill-ok">check_circle</mat-icon>
+          <mat-icon *ngIf="rec.exitCode !== 0" class="pill-err">error</mat-icon>
+        </button>
+      </div>
 
-        <!-- Tab 1: Output Files & Execution Log -->
-        <mat-tab>
-          <ng-template matTabLabel>
-            <mat-icon class="tab-icon">description</mat-icon>
-            <span>Combined Files & Log</span>
-          </ng-template>
-
-          <div class="log-panel p-3">
-            <div class="log-actions text-end mb-2">
-              <button mat-stroked-button color="primary" (click)="copyOutputLog()">
-                <mat-icon>content_copy</mat-icon>
-                <span>Copy Output Log</span>
-              </button>
-            </div>
-
-            <pre class="log-output-box border rounded p-3">{{ itemDetailOutput || executionLog || 'No log output available.' }}</pre>
-          </div>
-        </mat-tab>
-
-        <!-- Tab 2: Combined Database Details & Structure View -->
-        <mat-tab>
-          <ng-template matTabLabel>
-            <mat-icon class="tab-icon">visibility</mat-icon>
-            <span>Database Catalog View</span>
-          </ng-template>
-
-          <div class="catalog-details-panel p-3">
-            <div *ngIf="isDetailLoading" class="p-4 text-center">
-              <mat-progress-bar mode="indeterminate" color="primary"></mat-progress-bar>
-              <p class="mt-2">Fetching combined mechanism details from database...</p>
-            </div>
-
-            <div *ngIf="!isDetailLoading && moleculeSections.length > 0">
-              <div class="expand-collapse-bar text-end mb-2">
-                <button mat-button color="primary" (click)="toggleAllSections(true)">
-                  <mat-icon>unfold_more</mat-icon> Expand All
-                </button>
-                <button mat-button (click)="toggleAllSections(false)">
-                  <mat-icon>unfold_less</mat-icon> Collapse All
-                </button>
-              </div>
-
-              <!-- Render Parsed Sections via BensonGroupDetailComponent -->
-              <app-benson-group-detail
-                *ngIf="selectedItem"
-                [item]="selectedItem"
-                [sections]="moleculeSections"
-                [rawOutput]="itemDetailOutput"
-                (toggleAll)="toggleAllSections($event)"
-                (copyOutput)="copyOutputLog()"
-                (backToList)="selectedTabIndex = 0">
-              </app-benson-group-detail>
-            </div>
-          </div>
-        </mat-tab>
-
-      </mat-tab-group>
+      <app-mechanism-output-viewer
+        *ngIf="activeOutputRecord as rec"
+        [mechName]="rec.mechName"
+        [subtitle]="rec.subtitle"
+        [storageDirectory]="rec.storageDirectory"
+        [files]="rec.files"
+        [executionLog]="rec.executionLog"
+        [missingReactionPatterns]="rec.missingReactionPatterns"
+        [errorMessage]="rec.errorMessage">
+      </app-mechanism-output-viewer>
     </mat-card-content>
   </mat-card>
 

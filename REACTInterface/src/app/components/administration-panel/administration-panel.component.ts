@@ -1171,12 +1171,25 @@ export class AdministrationPanelComponent implements OnInit {
           text: `Database dumped to Cloud Storage (${res.fileCount || 0} files under ${topDirectory}).`
         });
         if (destination === 'both' && res.backup?.downloadUrl) {
-          window.open(res.backup.downloadUrl, '_blank');
+          this.downloadBackupArchive(res.backup.downloadUrl, `${topDirectory}.zip`);
         }
       },
       error: (err) => {
         this.isDumping.set(false);
         this.statusMessage.set({ type: 'error', text: err?.error?.error || err?.message || 'Cloud Storage dump failed.' });
+      }
+    });
+  }
+
+  public downloadBackupArchive(downloadUrl: string, filename?: string, event?: Event): void {
+    if (event) event.preventDefault();
+    if (!downloadUrl) return;
+    this.apiService.downloadFileFromUrl(downloadUrl, filename).subscribe({
+      error: (err) => {
+        this.statusMessage.set({
+          type: 'error',
+          text: `Failed to download backup archive: ${err?.error?.error || err?.message || 'Download error'}`
+        });
       }
     });
   }

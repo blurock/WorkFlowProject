@@ -2197,7 +2197,7 @@ app.get('/api/logs/list', authenticateUser, async (req, res) => {
 
 /**
  * GET /api/logs/content
- * Log Content Proxy: Fetch raw text from GCS object if signed URLs unavailable.
+ * Artifact & Log Content Proxy: Streams text or binary (e.g. .zip) objects from GCS with auth.
  */
 app.get('/api/logs/content', authenticateUser, async (req, res) => {
   try {
@@ -2207,10 +2207,13 @@ app.get('/api/logs/content', authenticateUser, async (req, res) => {
     let rawPath = String(gcsPath).replace(`gs://${BUCKET_NAME}/`, '');
     if (rawPath.startsWith('/')) rawPath = rawPath.slice(1);
 
-    // Enforce tenant isolation on GCS path unless Admin
+    // Enforce tenant isolation on GCS path unless Admin or shared read-only System mechanism artifacts
     const isAdmin = Boolean(req.user.isAdmin);
-    const isOwnPath = rawPath.startsWith(`users/${req.user.uid}/`);
-    if (!isAdmin && !isOwnPath) {
+    const isOwnPath =
+      rawPath.startsWith(`users/${req.user.uid}/`) ||
+      rawPath.startsWith(`users/${req.user.uid}_personal/`);
+    const isSharedSystemMechanism = rawPath.startsWith(`users/${SYSTEM_UID}/mechanisms/`);
+    if (!isAdmin && !isOwnPath && !isSharedSystemMechanism) {
       return res.status(403).send('Forbidden: Cannot access log artifacts belonging to another user.');
     }
 
@@ -2220,11 +2223,32 @@ app.get('/api/logs/content', authenticateUser, async (req, res) => {
     const [exists] = await file.exists();
     if (exists) {
       const [contents] = await file.download();
-      res.setHeader('Content-Type', 'text/plain');
+      const baseName = path.basename(rawPath).replace(/["\r\n]/g, '_');
+      const ext = path.extname(baseName).toLowerCase();
+      const binaryContentTypes = {
+        '.zip': 'application/zip',
+        '.gz': 'application/gzip',
+        '.tgz': 'application/gzip',
+        '.tar': 'application/x-tar',
+        '.pdf': 'application/pdf',
+        '.png': 'image/png',
+        '.jpg': 'image/jpeg',
+        '.jpeg': 'image/jpeg',
+        '.bin': 'application/octet-stream'
+      };
+      const isBinary = Object.prototype.hasOwnProperty.call(binaryContentTypes, ext);
+      const contentType = isBinary
+        ? binaryContentTypes[ext]
+        : (ext === '.json' ? 'application/json; charset=utf-8' : 'text/plain; charset=utf-8');
+
+      res.setHeader('Content-Type', contentType);
+      if (isBinary || String(req.query.download || '') === '1') {
+        res.setHeader('Content-Disposition', `attachment; filename="${baseName}"`);
+      }
       res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
       res.setHeader('Pragma', 'no-cache');
       res.setHeader('Expires', '0');
-      return res.send(contents.toString('utf-8'));
+      return res.send(contents);
     } else {
       return res.status(404).send(`[Log file object not found in GCS storage: ${rawPath}]`);
     }
@@ -3352,7 +3376,7 @@ async function uploadMechanismArtifacts(uid, mechName, workspaceDir, actualRunRo
     try {
       await bucket.upload(art.filePath, {
         destination: gcsPath,
-        gzip: true,
+        gzip: art.fileType !== 'zip',
         metadata: {
           contentType: art.fileType === 'zip' ? 'application/zip' : 'text/plain; charset=utf-8'
         }
@@ -3487,22 +3511,43 @@ app.get('/api/mechanisms/list', authenticateUser, async (req, res) => {
     const needSystem = ctx.viewScope === 'all' || ctx.viewScope === 'system';
     const needPersonal = ctx.viewScope === 'all' || ctx.viewScope === 'personal';
 
-    const [sysMap, perMap] = await Promise.all([
+    const loadDbRecordNames = async (targetUid) => {
+      const names = new Set();
+      try {
+        const snap = await firestore
+          .collection(`users/${targetUid}/databases/RxnMechanism/records`)
+          .select('Name')
+          .get();
+        snap.forEach(doc => {
+          names.add(doc.id);
+          const n = doc.data()?.Name;
+          if (n) names.add(String(n));
+        });
+      } catch (e) {
+        console.warn(`[GET /api/mechanisms/list] Could not inspect RxnMechanism records for ${targetUid}: ${e.message}`);
+      }
+      return names;
+    };
+
+    const [sysMap, perMap, sysDbNames, perDbNames] = await Promise.all([
       needSystem ? fetchForNamespace(ctx.systemUid, 'system') : Promise.resolve(new Map()),
-      needPersonal ? fetchForNamespace(ctx.personalUid, 'personal') : Promise.resolve(new Map())
+      needPersonal ? fetchForNamespace(ctx.personalUid, 'personal') : Promise.resolve(new Map()),
+      needSystem ? loadDbRecordNames(ctx.systemUid) : Promise.resolve(new Set()),
+      needPersonal ? loadDbRecordNames(ctx.personalUid) : Promise.resolve(new Set())
     ]);
 
     const merged = new Map();
     if (ctx.viewScope === 'system') {
-      sysMap.forEach((v, k) => merged.set(k, v));
+      sysMap.forEach((v, k) => merged.set(k, { ...v, hasDbRecord: sysDbNames.has(k) }));
     } else if (ctx.viewScope === 'personal') {
-      perMap.forEach((v, k) => merged.set(k, v));
+      perMap.forEach((v, k) => merged.set(k, { ...v, hasDbRecord: perDbNames.has(k) || sysDbNames.has(k) }));
     } else {
-      sysMap.forEach((v, k) => merged.set(k, v));
+      sysMap.forEach((v, k) => merged.set(k, { ...v, hasDbRecord: sysDbNames.has(k) || perDbNames.has(k) }));
       perMap.forEach((v, k) => {
         merged.set(k, {
           ...v,
-          overridesSystem: sysMap.has(k)
+          overridesSystem: sysMap.has(k),
+          hasDbRecord: perDbNames.has(k) || sysDbNames.has(k)
         });
       });
     }
@@ -3879,7 +3924,7 @@ app.post('/api/run-submechanism', authenticateUser, async (req, res) => {
     });
 
     child.on('close', async (exitCode, signal) => {
-      logStream.end();
+      await new Promise(resolve => logStream.end(resolve));
       const elapsed = Date.now() - startTime;
       const effectiveExitCode = (exitCode !== null) ? exitCode : (signal ? 139 : 1);
       console.log(`[RunSubmechanism 5/5] chemdb process (PID ${child.pid}) finished in ${elapsed}ms with exitCode: ${exitCode}, signal: ${signal} (effectiveExitCode: ${effectiveExitCode})`);
@@ -4010,15 +4055,45 @@ app.post('/api/run-combine-submechanisms', authenticateUser, async (req, res) =>
   try {
     await hydrateUserWorkspace(uid, workspaceDir);
 
+    const cleanSubmechs = submechanisms.map(s => String(s || '').trim()).filter(Boolean);
+    if (cleanSubmechs.length === 0) {
+      cleanupWorkspace(workspaceDir);
+      return res.status(400).json({ error: "No valid non-empty mechanism names in 'submechanisms'." });
+    }
+    const cleanRootName = String(rootName || 'combine').trim().replace(/[^A-Za-z0-9._-]/g, '_') || 'combine';
+    const cleanMechName = String(mechName || '').trim();
+
+    // Pre-flight check: verify every requested submechanism exists in databases/RxnMechanism/records
+    const scopeCtx = resolveScopeContext(req);
+    const existenceChecks = await Promise.all(
+      cleanSubmechs.map(async (name) => {
+        const chk = await scopedResolver.recordExists(scopeCtx, { dbName: 'RxnMechanism', key: name });
+        return { name, exists: chk.exists };
+      })
+    );
+    const missingFromDb = existenceChecks.filter(c => !c.exists).map(c => c.name);
+    if (missingFromDb.length > 0) {
+      cleanupWorkspace(workspaceDir);
+      return res.status(400).json({
+        error: `Cannot combine: ${missingFromDb.length} mechanism(s) are missing their RxnMechanism database record (${missingFromDb.join(', ')}). Regenerate them via 'Generate Missing Mechanisms' or 'Submechanism from Path' first so their full database records are stored.`,
+        missingDbMechanisms: missingFromDb
+      });
+    }
+
+    const initialWorkspaceFiles = new Set(fs.readdirSync(workspaceDir));
+
+    // Write <cleanRootName>.lst (one submechanism name per line, read by RetrieveMechanismsFromDatabase)
+    const listFilePath = path.join(workspaceDir, `${cleanRootName}.lst`);
+    fs.writeFileSync(listFilePath, cleanSubmechs.join('\n') + '\n', 'utf8');
+
     const templatePath = path.join(REACTROOT, 'programs', 'inputs', 'CombineMechanisms.inp');
     let templateContent = fs.readFileSync(templatePath, 'utf8');
-
-    const submechLines = submechanisms.join('\n') + '\nQuit';
-    templateContent = templateContent.split('XXXXXXXXXX').join(submechLines);
-    templateContent = templateContent.split('YYYYYYYYYY').join(mechName);
+    // XXXXXXXXXX = RootMechName (prefix of <RootMechName>.lst), YYYYYYYYYY = target MechanismName
+    templateContent = templateContent.split('XXXXXXXXXX').join(cleanRootName);
+    templateContent = templateContent.split('YYYYYYYYYY').join(cleanMechName);
 
     const jobInpFile = path.join(workspaceDir, 'combine.inp');
-    fs.writeFileSync(jobInpFile, templateContent);
+    fs.writeFileSync(jobInpFile, templateContent, 'utf8');
 
     let stdout = '';
     let stderr = '';
@@ -4028,109 +4103,200 @@ app.post('/api/run-combine-submechanisms', authenticateUser, async (req, res) =>
     const commandDir = path.join(REACTROOT, 'command');
     const staticFile = path.join(REACTROOT, 'data', 'stat-inf.dat');
     const startTime = Date.now();
-
-    const initialWorkspaceFiles = new Set(fs.readdirSync(workspaceDir));
-
-    const child = spawn(CHEMDB_BIN, ['read', '0', commandDir, staticFile], {
-      cwd: workspaceDir,
-      env: {
-        ...process.env,
-        REACTROOT,
-        CCROOT: REACTROOT,
-        REACT_USER_ID: uid,
-        REACT_USER_UID: uid,
-        REACT_SESSION_ID: sessionId,
-        REACT_IPC_SECRET: INTERNAL_IPC_SECRET,
-        GCS_BUCKET: BUCKET_NAME
-      }
-    });
-
-    child.stdin.write(templateContent);
-    child.stdin.end();
-
     const MAX_MEM_LOG_BYTES = 5 * 1024 * 1024;
-    child.stdout.on('data', data => {
-      const str = data.toString();
-      if (stdout.length < MAX_MEM_LOG_BYTES) {
-        stdout += str.slice(0, MAX_MEM_LOG_BYTES - stdout.length);
-      }
-      logStream.write(str);
-    });
-    child.stderr.on('data', data => {
-      const str = data.toString();
-      if (stderr.length < MAX_MEM_LOG_BYTES) {
-        stderr += str.slice(0, MAX_MEM_LOG_BYTES - stderr.length);
-      }
-      logStream.write(str);
+
+    const chemdbEnv = {
+      ...process.env,
+      REACTROOT,
+      CCROOT: REACTROOT,
+      REACT_USER_ID: uid,
+      REACT_USER_UID: uid,
+      REACT_SESSION_ID: sessionId,
+      REACT_IPC_SECRET: INTERNAL_IPC_SECRET,
+      GCS_BUCKET: BUCKET_NAME
+    };
+
+    const runChemdbStep = (stepName, stdinText) => new Promise((resolve) => {
+      const banner = `\n=== [CombineMechanisms Step: ${stepName}] ===\n`;
+      if (stdout.length < MAX_MEM_LOG_BYTES) stdout += banner;
+      logStream.write(banner);
+
+      const child = spawn(CHEMDB_BIN, ['read', '0', commandDir, staticFile], {
+        cwd: workspaceDir,
+        env: chemdbEnv
+      });
+      child.stdin.write(stdinText);
+      child.stdin.end();
+
+      child.stdout.on('data', data => {
+        const str = data.toString();
+        if (stdout.length < MAX_MEM_LOG_BYTES) {
+          stdout += str.slice(0, MAX_MEM_LOG_BYTES - stdout.length);
+        }
+        logStream.write(str);
+      });
+      child.stderr.on('data', data => {
+        const str = data.toString();
+        if (stderr.length < MAX_MEM_LOG_BYTES) {
+          stderr += str.slice(0, MAX_MEM_LOG_BYTES - stderr.length);
+        }
+        logStream.write(str);
+      });
+      child.on('error', err => {
+        const msg = `\n[Process Spawn Error (${stepName})]: ${err.message}\n`;
+        stderr += msg;
+        logStream.write(msg);
+        resolve({ exitCode: 1, signal: null });
+      });
+      child.on('close', (exitCode, signal) => {
+        resolve({ exitCode, signal });
+      });
     });
 
-    child.on('close', async (exitCode, signal) => {
-      logStream.end();
-      const elapsed = Date.now() - startTime;
-      const effectiveExitCode = (exitCode !== null) ? exitCode : (signal ? 139 : 1);
-      console.log(`[Combine Run Complete] ${jobId} finished in ${elapsed}ms (exitCode: ${exitCode}, signal: ${signal}, effectiveExitCode: ${effectiveExitCode})`);
-      if (signal) {
-        const sigMsg = `\n[Process Error] chemdb terminated by signal: ${signal}\n`;
+    // Step 1: Retrieve mechanisms listed in <cleanRootName>.lst and Combine into <cleanMechName> in DB
+    const step1 = await runChemdbStep('Combine', templateContent);
+    let effectiveExitCode = (step1.exitCode !== null) ? step1.exitCode : (step1.signal ? 139 : 1);
+    let signal = step1.signal || null;
+
+    if (signal) {
+      const sigMsg = `\n[Process Error] chemdb (Combine) terminated by signal: ${signal}\n`;
+      stderr += sigMsg;
+      stdout += sigMsg;
+      logStream.write(sigMsg);
+    }
+
+    // Step 2: Print out <cleanMechName>.{mech,thm,sdf,corrs} from DB (mirrors printoutmech.sh + StandardMeta)
+    const combineActuallyRan = stdout.includes('Maximum Number of Molecules,Reactions:') || stdout.includes('StoreElement completed');
+    let combineFailureReason = null;
+
+    if (effectiveExitCode === 0 && !combineActuallyRan) {
+      effectiveExitCode = 1;
+      combineFailureReason = `Combine did not execute (chemdb exited during Retrieve). Check execution.log to verify all submechanisms exist in RxnMechanism.`;
+      stderr += `\n[Combine Error] ${combineFailureReason}\n`;
+      logStream.write(`\n[Combine Error] ${combineFailureReason}\n`);
+    }
+
+    if (effectiveExitCode === 0) {
+      const printListPath = path.join(workspaceDir, `${cleanMechName}.lst`);
+      fs.writeFileSync(printListPath, `${cleanMechName}\n`, 'utf8');
+      const printInp = [
+        'Mol',
+        'Parameters',
+        'RootMolName',
+        'Input',
+        'StandardMeta',
+        'Quit',
+        'Quit',
+        'MetaAtoms',
+        'Read',
+        'Quit',
+        'Quit',
+        'CreateOpenClose',
+        'Start',
+        'Quit',
+        'DbaseOps',
+        'Mechanisms',
+        'Parameters',
+        'MechDirectory',
+        'Input',
+        '.',
+        'Quit',
+        'RootMechName',
+        'Input',
+        cleanMechName,
+        'Quit',
+        'Quit',
+        'Retrieve',
+        'Print',
+        'Quit',
+        'Quit',
+        'Quit',
+        ''
+      ].join('\n');
+      fs.writeFileSync(path.join(workspaceDir, 'print_combined.inp'), printInp, 'utf8');
+
+      const step2 = await runChemdbStep('Print Combined Artifacts', printInp);
+      const step2Code = (step2.exitCode !== null) ? step2.exitCode : (step2.signal ? 139 : 1);
+      if (step2.signal) {
+        signal = step2.signal;
+        const sigMsg = `\n[Process Error] chemdb (Print) terminated by signal: ${step2.signal}\n`;
         stderr += sigMsg;
         stdout += sigMsg;
+        logStream.write(sigMsg);
       }
-
-      // Upload generated artifacts to GCS under users/{uid}/mechanisms/combined/{mechName}/
-      const artifactResult = await uploadMechanismArtifacts(uid, mechName, workspaceDir, 'combine', 'combined', null).catch(err => {
-        console.warn(`[Combine Upload Warning]: ${err.message}`);
-        return { storageDirectory: `users/${uid}/mechanisms/combined/${mechName}`, gcsPrefix: '', files: [] };
-      });
-
-      if (effectiveExitCode === 0) {
-        await registerStoredMechanism(uid, {
-          mechName,
-          mechanismType: 'combined',
-          source: 'combine_submechanisms',
-          targetMolecule: 'combined',
-          pathwayName: rootName,
-          submechanisms,
-          storageDirectory: artifactResult.storageDirectory,
-          filesManifest: artifactResult.files,
-          jobId,
-          workspaceDir
-        }).catch(err => console.warn(`[Register Combined Mechanism Warning]: ${err.message}`));
+      if (step2Code !== 0) {
+        effectiveExitCode = step2Code;
       }
+    }
 
-      const resError = (effectiveExitCode !== 0)
-        ? (stderr.trim() || `Combine submechanisms exited with code ${effectiveExitCode}${signal ? ` (Signal: ${signal})` : ''}`)
-        : (stderr.trim() || undefined);
+    await new Promise(resolve => logStream.end(resolve));
+    const elapsed = Date.now() - startTime;
 
-      const missingRxnPats = extractMissingReactionPatterns(stdout + '\n' + stderr);
-      if (missingRxnPats.length > 0) {
-        console.warn(`[CombineSubmechanisms] Missing reaction patterns found in log (${missingRxnPats.length}):`, missingRxnPats);
-      }
-
-      res.json({
-        rootName,
-        mechName,
-        count: submechanisms.length,
-        exitCode: effectiveExitCode,
-        signal: signal || null,
-        storageDirectory: artifactResult.storageDirectory,
-        gcsPrefix: artifactResult.gcsPrefix,
-        files: artifactResult.files,
-        output: `[Combined Mechanism Generated: ${mechName}] Artifacts stored in Cloud Storage: ${artifactResult.storageDirectory} (${artifactResult.files.length} files).`,
-        executionLog: stdout,
-        missingReactionPatterns: missingRxnPats,
-        error: resError
-      });
-
-      const classification = classifyJob(req.body, templateContent, '');
-      persistUserWorkspace(uid, sessionId, workspaceDir, jobId, classification, [], {
-        mechName,
-        rootName,
-        submechanisms,
-        storageDirectory: artifactResult.storageDirectory,
-        files: artifactResult.files
-      }, initialWorkspaceFiles)
-        .catch(e => console.warn(`[GCS Persist Warning] ${e.message}`))
-        .finally(() => cleanupWorkspace(workspaceDir));
+    // Upload generated artifacts to GCS under users/{uid}/mechanisms/combined/{cleanMechName}/
+    const artifactResult = await uploadMechanismArtifacts(uid, cleanMechName, workspaceDir, 'combine', 'combined', null).catch(err => {
+      console.warn(`[Combine Upload Warning]: ${err.message}`);
+      return { storageDirectory: `users/${uid}/mechanisms/combined/${cleanMechName}`, gcsPrefix: '', files: [] };
     });
+
+    // Verify mechanism files (.mech/.sdf/.thm/.corrs) were actually produced before marking success
+    const producedMechFiles = (artifactResult.files || []).filter(f => ['mech', 'sdf', 'thm', 'corrs'].includes(f.fileType));
+    if (effectiveExitCode === 0 && producedMechFiles.length === 0) {
+      effectiveExitCode = 1;
+      combineFailureReason = `Combined mechanism '${cleanMechName}' did not produce any mechanism files (.mech/.sdf/.thm/.corrs). Check execution.log for details.`;
+      stderr += `\n[Combine Error] ${combineFailureReason}\n`;
+    }
+
+    console.log(`[Combine Run Complete] ${jobId} finished in ${elapsed}ms (effectiveExitCode: ${effectiveExitCode}, signal: ${signal}, mechFiles: ${producedMechFiles.length}, totalFiles: ${(artifactResult.files || []).length})`);
+
+    if (effectiveExitCode === 0) {
+      await registerStoredMechanism(uid, {
+        mechName: cleanMechName,
+        mechanismType: 'combined',
+        source: 'combine_submechanisms',
+        targetMolecule: 'combined',
+        pathwayName: cleanRootName,
+        submechanisms: cleanSubmechs,
+        storageDirectory: artifactResult.storageDirectory,
+        filesManifest: artifactResult.files,
+        jobId,
+        workspaceDir
+      }).catch(err => console.warn(`[Register Combined Mechanism Warning]: ${err.message}`));
+    }
+
+    const resError = (effectiveExitCode !== 0)
+      ? (combineFailureReason || stderr.trim() || `Combine submechanisms exited with code ${effectiveExitCode}${signal ? ` (Signal: ${signal})` : ''}`)
+      : (stderr.trim() || undefined);
+
+    const missingRxnPats = extractMissingReactionPatterns(stdout + '\n' + stderr);
+    if (missingRxnPats.length > 0) {
+      console.warn(`[CombineSubmechanisms] Missing reaction patterns found in log (${missingRxnPats.length}):`, missingRxnPats);
+    }
+
+    res.json({
+      rootName: cleanRootName,
+      mechName: cleanMechName,
+      count: cleanSubmechs.length,
+      exitCode: effectiveExitCode,
+      signal: signal || null,
+      storageDirectory: artifactResult.storageDirectory,
+      gcsPrefix: artifactResult.gcsPrefix,
+      files: artifactResult.files,
+      output: `[Combined Mechanism Generated: ${cleanMechName}] Artifacts stored in Cloud Storage: ${artifactResult.storageDirectory} (${artifactResult.files.length} files).`,
+      executionLog: stdout,
+      missingReactionPatterns: missingRxnPats,
+      error: resError
+    });
+
+    const classification = classifyJob(req.body, templateContent, '');
+    persistUserWorkspace(uid, sessionId, workspaceDir, jobId, classification, [], {
+      mechName: cleanMechName,
+      rootName: cleanRootName,
+      submechanisms: cleanSubmechs,
+      storageDirectory: artifactResult.storageDirectory,
+      files: artifactResult.files
+    }, initialWorkspaceFiles)
+      .catch(e => console.warn(`[GCS Persist Warning] ${e.message}`))
+      .finally(() => cleanupWorkspace(workspaceDir));
   } catch (err) {
     cleanupWorkspace(workspaceDir);
     return res.status(500).json({ error: err.message });
@@ -4202,9 +4368,11 @@ function convertBlobsToBytesObjects(val) {
   return val;
 }
 
-// Instantiate Centralized ScopedDatabaseResolver (System + Personal Data Layer)
+// Instantiate Centralized ScopedDatabaseResolver (System + Personal Data Layer + GCS Overflow)
 const scopedResolver = createScopedDatabaseResolver({
   firestore,
+  storage,
+  bucketName: BUCKET_NAME,
   convertBytesObjectsToBlobs,
   convertBlobsToBytesObjects
 });

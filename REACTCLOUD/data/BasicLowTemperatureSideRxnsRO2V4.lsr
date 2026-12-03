@@ -1,0 +1,64 @@
+BasicLowTemperatureSideRxnsRO2V3:
+oxygen,peroxyl-radical,hydrogen-peroxide
+%%% ----------------------------------------------------
+%%% Step 1: Step 1
+%%% ----------------------------------------------------
+H-Abstraction-Oxygen-Tertiary,\
+H-Abstraction-Oxygen-Secondary,\
+H-Abstraction-Oxygen-Primary\
+:oxygen
+%%% ----------------------------------------------------
+%%% Step 2: Step 2
+%%% ----------------------------------------------------
+Activated-Primary-Carbon-Radical-(R.+O2-->RO2.),\
+Activated-Secondary-Carbon-Radical-(R.+O2-->RO2.),\
+Activated-Tertiary-Carbon-Radical-(R.+O2-->RO2.)\
+:oxygen
+%%% ----------------------------------------------------
+%%% Step 3: Step 3
+%%% ----------------------------------------------------
+ROOHFromPeroxy-HHH,\
+ROOHFromPeroxy-RHH,\
+ROOHFromPeroxy-RRH,\
+ROOHFromPeroxy-RRR,\
+PeroxyFromHydrogenPeroxide-HHH,\
+PeroxyFromHydrogenPeroxide-RHH,\
+PeroxyFromHydrogenPeroxide-RRH,\
+PeroxyFromHydrogenPeroxide-RRR,\
+AlkoxyFromPeroxy-HHH,\
+AlkoxyFromPeroxy-RHH,\
+AlkoxyFromPeroxy-RRH,\
+AlkoxyFromPeroxy-RRR\
+:peroxyl-radical,hydrogen-peroxide
+%%% ----------------------------------------------------
+%%% Step 4: Step 4
+%%% ----------------------------------------------------
+AlkoxyFromPeroxy-HHH,\
+AlkoxyFromPeroxy-RHH,\
+AlkoxyFromPeroxy-RRH,\
+AlkoxyFromPeroxy-RRR,\
+AlkoxyDecomp-(hh)(hhh),\
+AlkoxyDecomp-(hh)(rhh),\
+AlkoxyDecomp-(hh)(rrh),\
+AlkoxyDecomp-(hh)(rrr),\
+AlkoxyDecomp-(rh)(hhh),\
+AlkoxyDecomp-(rh)(rhh),\
+AlkoxyDecomp-(rh)(rrh),\
+AlkoxyDecomp-(rh)(rrr),\
+AlkoxyDecomp-(rr)(hhh),\
+AlkoxyDecomp-(rr)(rhh),\
+AlkoxyDecomp-(rr)(rrr)
+%%% ----------------------------------------------------
+%%% Step 5: Step 5
+%%% ----------------------------------------------------
+AlkoxyDecomp-(hh)(hhh),\
+AlkoxyDecomp-(hh)(rhh),\
+AlkoxyDecomp-(hh)(rrh),\
+AlkoxyDecomp-(hh)(rrr),\
+AlkoxyDecomp-(rh)(hhh),\
+AlkoxyDecomp-(rh)(rhh),\
+AlkoxyDecomp-(rh)(rrh),\
+AlkoxyDecomp-(rh)(rrr),\
+AlkoxyDecomp-(rr)(hhh),\
+AlkoxyDecomp-(rr)(rhh),\
+AlkoxyDecomp-(rr)(rrr)

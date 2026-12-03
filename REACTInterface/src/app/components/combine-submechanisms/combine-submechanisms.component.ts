@@ -1,35 +1,63 @@
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { firstValueFrom } from 'rxjs';
 import { MatCardModule } from '@angular/material/card';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
-import { MatAutocompleteModule, MatAutocompleteSelectedEvent } from '@angular/material/autocomplete';
+import { MatAutocompleteModule } from '@angular/material/autocomplete';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatTabsModule } from '@angular/material/tabs';
 import { MatChipsModule } from '@angular/material/chips';
-import { MatBadgeModule } from '@angular/material/badge';
+import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 
-import { ReactCloudApiService, CatalogItem, ApiRunCombineSubmechanismResponse } from '../../services/react-cloud-api.service';
-import { GroupedPathway, groupPathwayItems, filterGroupedPathways } from '../../services/mechanism-pathways.service';
+import {
+  ReactCloudApiService,
+  CatalogItem,
+  MechanismStorageFile
+} from '../../services/react-cloud-api.service';
+import {
+  GroupedPathway,
+  groupPathwayItems,
+  filterGroupedPathways
+} from '../../services/mechanism-pathways.service';
+import {
+  MechanismPathSetsService,
+  PathSetSummaryItem
+} from '../../services/mechanism-path-sets.service';
 import { MechanismsService } from '../../services/catalog/mechanisms.service';
-import { MoleculesService } from '../../services/catalog/molecules.service';
-import { TaskOutputParserService } from '../../services/task-output-parser.service';
-import { ChemStructureParserService } from '../../services/chem-structure-parser.service';
-import { MoleculeSection } from '../../models/task-list.models';
-import { BensonGroupDetailComponent } from '../task-list-view/details/benson-group-detail.component';
 import { MechanismPathwayTreeComponent } from '../mechanism-pathway-tree/mechanism-pathway-tree.component';
+import { DatabaseStructureSelectorComponent } from '../database-structure-selector/database-structure-selector.component';
+import { MechanismOutputViewerComponent } from '../mechanism-output-viewer/mechanism-output-viewer.component';
 
 export interface CombineListItem {
   name: string;
+  molecule?: string;
+  pathName?: string;
   source: 'cartesian' | 'database' | 'manual' | 'json';
-  inDatabase: boolean | null;
+  inDatabase: boolean;
+  checked: boolean;
+  newlyGenerated?: boolean;
+  generationStatus?: 'idle' | 'generating' | 'error';
+  generationError?: string;
+}
+
+export interface MechanismRunOutputRecord {
+  mechName: string;
+  kind: 'submechanism' | 'combined';
+  subtitle: string;
+  storageDirectory: string;
+  files: MechanismStorageFile[];
+  executionLog: string;
+  missingReactionPatterns: string[];
+  errorMessage: string | null;
+  exitCode: number;
 }
 
 @Component({
@@ -49,131 +77,165 @@ export interface CombineListItem {
     MatSnackBarModule,
     MatTabsModule,
     MatChipsModule,
-    MatBadgeModule,
+    MatCheckboxModule,
     MatTooltipModule,
     MatDialogModule,
     MechanismPathwayTreeComponent,
-    BensonGroupDetailComponent
+    DatabaseStructureSelectorComponent,
+    MechanismOutputViewerComponent
   ],
   templateUrl: './combine-submechanisms.component.html',
   styleUrls: ['./combine-submechanisms.component.scss']
 })
 export class CombineSubmechanismsComponent implements OnInit {
-  // Job identification
+  // Job identifier & combined target name (always prefixed with 'combined-')
   public rootName: string = `combine-job-${Date.now().toString().slice(-6)}`;
-  public mechName: string = 'PropaneCombinedMech';
+  public combinedNameSuffix: string = 'propane';
+  private combinedNameAutoSet: boolean = true;
 
-  // Master Combine List
+  // Master tracked mechanisms list (split in UI into Missing vs Existing lists)
   public combineList: CombineListItem[] = [];
   public listSearchFilter: string = '';
 
-  // Method 1: Molecules x Paths Cartesian Grid
-  public moleculeInput: string = 'propane';
+  // Method 1: Molecules x Mechanism Paths selection
+  public moleculeInput: string = '';
   public selectedMolecules: string[] = ['propane'];
-
-  public availableMolecules: CatalogItem[] = [];
-  public filteredMoleculesToAdd: CatalogItem[] = [];
-  public isMoleculesLoading: boolean = false;
 
   public pathInput: string = '';
   public selectedPaths: string[] = [
-    'BasicLowTemp',
+    'BasicLowTemperature',
     'AlkeneFromRadical',
     'CyclicEtherFromQOOH',
     'ROOHFromPeroxylRadical'
   ];
+  public supplement: string = 'oxygen';
+  public readonly presetSupplements: string[] = [
+    'oxygen',
+    'oxygen,hydrogen-peroxide',
+    'oxygen,peroxyl-radical'
+  ];
+
+  // Saved Path Sets quick-loader
+  public availablePathSets: PathSetSummaryItem[] = [];
+  public selectedPathSetName: string = '';
+  public isPathSetsLoading: boolean = false;
 
   public availablePaths: string[] = [];
-  public filteredPathsToAdd: string[] = [];
   public groupedPathsToAdd: GroupedPathway[] = [];
   public filteredGroupedPathsToAdd: GroupedPathway[] = [];
   public isPathsLoading: boolean = false;
 
-  // Method 2: Direct Database Mechanism Selection
+  // Method 2: Direct Database Mechanism Picker
   public dbMechInput: string = '';
   public availableDbMechanisms: CatalogItem[] = [];
   public filteredDbMechanisms: CatalogItem[] = [];
   public isDbMechanismsLoading: boolean = false;
+  public isDbCatalogLoaded: boolean = false;
 
   // Method 3: JSON Import / Export
   public jsonInputText: string = '';
-  public isJsonInputExpanded: boolean = false;
 
-  // Execution & Status
-  public isLoading: boolean = false;
-  public isDetailLoading: boolean = false;
-  public hasExecuted: boolean = false;
+  // Missing submechanism batch generation state
+  public isGeneratingMissing: boolean = false;
+  public generatingCurrentName: string = '';
+  public generatingDoneCount: number = 0;
+  public generatingTotalCount: number = 0;
+
+  // Combine execution state
+  public isCombining: boolean = false;
   public errorMessage: string | null = null;
-  public executionOutput: ApiRunCombineSubmechanismResponse | null = null;
-  public executionLog: string | null = null;
 
-  // Database Mechanism Detail Output (Post-Execution)
-  public selectedItem: CatalogItem | null = null;
-  public itemDetailOutput: string | null = null;
-  public moleculeSections: MoleculeSection[] = [];
-  public currentSdfContent: string | null = null;
-  public selectedTabIndex: number = 0;
+  // Shared output records (for both generated submechanisms and combined mechanism)
+  public outputRecords: MechanismRunOutputRecord[] = [];
+  public activeOutputMechName: string = '';
 
   constructor(
     private apiService: ReactCloudApiService,
     private mechanismsService: MechanismsService,
-    private moleculesService: MoleculesService,
-    private taskOutputParser: TaskOutputParserService,
-    private chemParser: ChemStructureParserService,
+    private pathSetsService: MechanismPathSetsService,
     private snackBar: MatSnackBar,
     private dialog: MatDialog
   ) {}
 
-  public openPathwayTreeDialog(): void {
-    const dialogRef = this.dialog.open(MechanismPathwayTreeComponent, {
-      width: '680px',
-      data: {
-        title: 'Select Mechanism Pathways to Combine (Tree)',
-        pathways: this.availablePaths,
-        multiSelect: true,
-        selected: this.selectedPaths
-      }
-    });
-
-    dialogRef.afterClosed().subscribe((selected: string[] | string | null) => {
-      if (selected) {
-        const arr = Array.isArray(selected) ? selected : [selected];
-        let addedCount = 0;
-        arr.forEach(p => {
-          if (!this.selectedPaths.includes(p)) {
-            this.selectedPaths.push(p);
-            addedCount++;
-          }
-        });
-        if (addedCount > 0) {
-          this.filterPathsToAdd(this.pathInput);
-          this.snackBar.open(`Added ${addedCount} pathway${addedCount === 1 ? '' : 's'} to Cartesian matrix.`, 'OK', { duration: 2500 });
-        }
-      }
-    });
-  }
-
-  ngOnInit(): void {
-    this.loadDatabaseMolecules();
+  public ngOnInit(): void {
     this.loadSubmechanismPaths();
+    this.loadSavedPathSets();
     this.loadDatabaseMechanisms();
   }
 
-  // --- Catalog Loaders ---
+  // --- Computed Combined Name (Always begins with 'combined-') ---
 
-  public loadDatabaseMolecules(): void {
-    this.isMoleculesLoading = true;
-    this.moleculesService.getCatalogList().subscribe({
-      next: (items) => {
-        this.availableMolecules = items || [];
-        this.filterMoleculesToAdd(this.moleculeInput);
-        this.isMoleculesLoading = false;
-      },
-      error: () => {
-        this.isMoleculesLoading = false;
+  public get fullCombinedMechName(): string {
+    const cleanSuffix = (this.combinedNameSuffix || '')
+      .trim()
+      .replace(/^combined-/i, '')
+      .trim();
+    return cleanSuffix ? `combined-${cleanSuffix}` : 'combined-';
+  }
+
+  public onCombinedSuffixChange(val: string): void {
+    this.combinedNameAutoSet = false;
+    this.combinedNameSuffix = (val || '').replace(/^combined-/i, '');
+  }
+
+  private maybeUpdateAutoCombinedName(): void {
+    if (!this.combinedNameAutoSet) return;
+    if (this.selectedMolecules.length === 1) {
+      this.combinedNameSuffix = this.selectedMolecules[0];
+    } else if (this.selectedMolecules.length > 1) {
+      this.combinedNameSuffix = `${this.selectedMolecules[0]}-${this.selectedMolecules.length}mols`;
+    }
+  }
+
+  // --- Split Lists (Missing vs Existing) ---
+
+  public get missingMechanisms(): CombineListItem[] {
+    const q = (this.listSearchFilter || '').trim().toLowerCase();
+    return this.combineList.filter(
+      (item) => !item.inDatabase && (!q || item.name.toLowerCase().includes(q))
+    );
+  }
+
+  public get existingMechanisms(): CombineListItem[] {
+    const q = (this.listSearchFilter || '').trim().toLowerCase();
+    return this.combineList.filter(
+      (item) => item.inDatabase && (!q || item.name.toLowerCase().includes(q))
+    );
+  }
+
+  public get totalMissingCount(): number {
+    return this.combineList.filter((item) => !item.inDatabase).length;
+  }
+
+  public get totalExistingCount(): number {
+    return this.combineList.filter((item) => item.inDatabase).length;
+  }
+
+  public get checkedMissingMechanisms(): CombineListItem[] {
+    return this.combineList.filter((item) => !item.inDatabase && item.checked);
+  }
+
+  public get checkedExistingMechanisms(): CombineListItem[] {
+    return this.combineList.filter((item) => item.inDatabase && item.checked);
+  }
+
+  public setAllChecked(inDatabase: boolean, checked: boolean): void {
+    this.combineList.forEach((item) => {
+      if (item.inDatabase === inDatabase) {
+        item.checked = checked;
       }
     });
   }
+
+  public get activeOutputRecord(): MechanismRunOutputRecord | null {
+    if (this.outputRecords.length === 0) return null;
+    return (
+      this.outputRecords.find((r) => r.mechName === this.activeOutputMechName) ||
+      this.outputRecords[0]
+    );
+  }
+
+  // --- Catalog Loaders ---
 
   public loadSubmechanismPaths(): void {
     this.isPathsLoading = true;
@@ -189,83 +251,143 @@ export class CombineSubmechanismsComponent implements OnInit {
     });
   }
 
-  public loadDatabaseMechanisms(): void {
-    this.isDbMechanismsLoading = true;
-    this.mechanismsService.getStoredMechanisms('submechanism').subscribe({
-      next: (mechs) => {
-        this.availableDbMechanisms = (mechs || []).map((m, idx) => ({
-          id: String(idx + 1),
-          name: m.mechName,
-          rawLine: `${idx + 1} : --> ${m.mechName}`
-        }));
-        this.filterDbMechanisms(this.dbMechInput);
-        this.isDbMechanismsLoading = false;
-        // Re-validate combine list items against DB if list already populated
-        this.validateCombineListAgainstDatabase();
+  public loadSavedPathSets(): void {
+    this.isPathSetsLoading = true;
+    this.pathSetsService.listPathSets().subscribe({
+      next: (sets) => {
+        this.availablePathSets = sets || [];
+        this.isPathSetsLoading = false;
       },
       error: () => {
-        this.isDbMechanismsLoading = false;
+        this.isPathSetsLoading = false;
       }
     });
   }
 
-  // --- Filtering ---
+  public loadSelectedPathSet(setName: string): void {
+    if (!setName) return;
+    this.pathSetsService.fetchPathSet(setName).subscribe({
+      next: (ps) => {
+        const paths = ps?.Paths || [];
+        if (paths.length === 0) return;
+        this.selectedPaths = [...paths];
+        this.filterPathsToAdd(this.pathInput);
+        this.snackBar.open(`Loaded ${paths.length} pathway(s) from set "${setName}".`, 'OK', {
+          duration: 2500
+        });
+      },
+      error: (err: any) => {
+        this.snackBar.open(
+          `Could not load path set "${setName}": ${err?.error?.error || err.message}`,
+          'Close',
+          { duration: 3500 }
+        );
+      }
+    });
+  }
 
-  public filterMoleculesToAdd(query: string): void {
-    const q = (query || '').trim().toLowerCase();
-    const remaining = this.availableMolecules.filter(m => !this.selectedMolecules.includes(m.name));
-    if (!q) {
-      this.filteredMoleculesToAdd = remaining.slice(0, 15);
-      return;
-    }
-    this.filteredMoleculesToAdd = remaining
-      .filter(m => m.name.toLowerCase().includes(q))
-      .slice(0, 15);
+  public loadDatabaseMechanisms(recheckAfter = true): void {
+    this.isDbMechanismsLoading = true;
+    this.mechanismsService.getStoredMechanisms().subscribe({
+      next: (mechs) => {
+        // Only treat mechanisms with an actual RxnMechanism DB record as existing & ready to combine
+        const combinableMechs = (mechs || []).filter((m) => m.hasDbRecord !== false);
+        this.availableDbMechanisms = combinableMechs.map((m, idx) => ({
+          id: String(idx + 1),
+          name: m.mechName,
+          rawLine: `${idx + 1} : --> ${m.mechName}`
+        }));
+        this.isDbCatalogLoaded = true;
+        this.filterDbMechanisms(this.dbMechInput);
+        this.isDbMechanismsLoading = false;
+        if (recheckAfter) {
+          this.validateCombineListAgainstDatabase();
+        }
+      },
+      error: () => {
+        this.isDbMechanismsLoading = false;
+        this.isDbCatalogLoaded = true;
+      }
+    });
+  }
+
+  // --- Dialog & Filters ---
+
+  public openPathwayTreeDialog(): void {
+    const dialogRef = this.dialog.open(MechanismPathwayTreeComponent, {
+      width: '680px',
+      data: {
+        title: 'Select Mechanism Pathways (Tree)',
+        pathways: this.availablePaths,
+        multiSelect: true,
+        selected: this.selectedPaths
+      }
+    });
+
+    dialogRef.afterClosed().subscribe((selected: string[] | string | null) => {
+      if (selected) {
+        const arr = Array.isArray(selected) ? selected : [selected];
+        let addedCount = 0;
+        arr.forEach((p) => {
+          if (!this.selectedPaths.includes(p)) {
+            this.selectedPaths.push(p);
+            addedCount++;
+          }
+        });
+        if (addedCount > 0) {
+          this.filterPathsToAdd(this.pathInput);
+          this.snackBar.open(
+            `Added ${addedCount} pathway${addedCount === 1 ? '' : 's'}.`,
+            'OK',
+            { duration: 2200 }
+          );
+        }
+      }
+    });
   }
 
   public filterPathsToAdd(query: string): void {
     const q = (query || '').trim().toLowerCase();
-    const remaining = this.availablePaths.filter(p => !this.selectedPaths.includes(p));
+    const remaining = this.availablePaths.filter((p) => !this.selectedPaths.includes(p));
     this.groupedPathsToAdd = groupPathwayItems(remaining);
     this.filteredGroupedPathsToAdd = filterGroupedPathways(this.groupedPathsToAdd, q);
-    if (!q) {
-      this.filteredPathsToAdd = remaining.slice(0, 15);
-      return;
-    }
-    this.filteredPathsToAdd = remaining
-      .filter(p => p.toLowerCase().includes(q))
-      .slice(0, 15);
   }
 
   public filterDbMechanisms(query: string): void {
     const q = (query || '').trim().toLowerCase();
     if (!q) {
-      this.filteredDbMechanisms = this.availableDbMechanisms.slice(0, 15);
+      this.filteredDbMechanisms = this.availableDbMechanisms.slice(0, 20);
       return;
     }
     this.filteredDbMechanisms = this.availableDbMechanisms
-      .filter(item => item.name.toLowerCase().includes(q))
-      .slice(0, 15);
+      .filter((item) => item.name.toLowerCase().includes(q))
+      .slice(0, 20);
   }
 
-  // --- Method 1: Molecules x Paths Cartesian Grid Management ---
+  // --- Method 1: Molecules x Mechanism Paths ---
+
+  public onCatalogMoleculeSelected(item: CatalogItem): void {
+    if (item?.name) {
+      this.addMoleculeToGrid(item.name);
+    }
+  }
 
   public addMoleculeToGrid(molName?: string): void {
     const target = (molName || this.moleculeInput || '').trim();
     if (!target) return;
     if (!this.selectedMolecules.includes(target)) {
       this.selectedMolecules.push(target);
-      this.snackBar.open(`Added molecule "${target}" to Cartesian grid.`, 'OK', { duration: 2000 });
+      this.maybeUpdateAutoCombinedName();
+      this.snackBar.open(`Added molecule "${target}".`, 'OK', { duration: 1800 });
     }
     this.moleculeInput = '';
-    this.filterMoleculesToAdd('');
   }
 
   public removeMoleculeFromGrid(molName: string): void {
     const idx = this.selectedMolecules.indexOf(molName);
     if (idx !== -1) {
       this.selectedMolecules.splice(idx, 1);
-      this.filterMoleculesToAdd(this.moleculeInput);
+      this.maybeUpdateAutoCombinedName();
     }
   }
 
@@ -274,7 +396,7 @@ export class CombineSubmechanismsComponent implements OnInit {
     if (!target) return;
     if (!this.selectedPaths.includes(target)) {
       this.selectedPaths.push(target);
-      this.snackBar.open(`Added path "${target}" to Cartesian grid.`, 'OK', { duration: 2000 });
+      this.snackBar.open(`Added path "${target}".`, 'OK', { duration: 1800 });
     }
     this.pathInput = '';
     this.filterPathsToAdd('');
@@ -290,30 +412,42 @@ export class CombineSubmechanismsComponent implements OnInit {
 
   public addCartesianCombinations(): void {
     if (this.selectedMolecules.length === 0) {
-      this.snackBar.open('Please add at least one molecule to the grid.', 'Close', { duration: 3000 });
+      this.snackBar.open('Please add at least one molecule.', 'Close', { duration: 3000 });
       return;
     }
     if (this.selectedPaths.length === 0) {
-      this.snackBar.open('Please add at least one mechanism path to the grid.', 'Close', { duration: 3000 });
+      this.snackBar.open('Please add at least one mechanism path.', 'Close', { duration: 3000 });
       return;
     }
 
     let addedCount = 0;
-    this.selectedMolecules.forEach(mol => {
-      this.selectedPaths.forEach(path => {
-        const comboName = `${mol.trim()}-${path.trim()}`;
-        if (!this.combineList.some(item => item.name === comboName)) {
+    this.selectedMolecules.forEach((mol) => {
+      this.selectedPaths.forEach((path) => {
+        const cleanMol = mol.trim();
+        const cleanPath = path.trim();
+        const comboName = `${cleanMol}-${cleanPath}`;
+        if (!this.combineList.some((item) => item.name === comboName)) {
           this.combineList.push({
             name: comboName,
+            molecule: cleanMol,
+            pathName: cleanPath,
             source: 'cartesian',
-            inDatabase: this.isNameInDatabase(comboName)
+            inDatabase: this.isNameInDatabase(comboName),
+            checked: true,
+            generationStatus: 'idle'
           });
           addedCount++;
         }
       });
     });
 
-    this.snackBar.open(`Added ${addedCount} Cartesian combination(s) to combine list.`, 'OK', { duration: 3000 });
+    this.maybeUpdateAutoCombinedName();
+    this.loadDatabaseMechanisms(true);
+    this.snackBar.open(
+      `Added ${addedCount} mechanism(s) and checked database existence.`,
+      'OK',
+      { duration: 2800 }
+    );
   }
 
   // --- Method 2: Direct Database Mechanism Picker ---
@@ -324,19 +458,26 @@ export class CombineSubmechanismsComponent implements OnInit {
       this.snackBar.open('Please select or enter a mechanism name.', 'Close', { duration: 2500 });
       return;
     }
-    if (this.combineList.some(item => item.name === target)) {
-      this.snackBar.open(`Mechanism "${target}" is already in the combine list.`, 'Close', { duration: 2500 });
+    if (this.combineList.some((item) => item.name === target)) {
+      this.snackBar.open(`Mechanism "${target}" is already in your lists.`, 'Close', {
+        duration: 2500
+      });
       return;
     }
 
+    const inferred = this.inferMoleculeAndPath(target);
     this.combineList.push({
       name: target,
+      molecule: inferred?.molecule,
+      pathName: inferred?.pathName,
       source: 'database',
-      inDatabase: this.isNameInDatabase(target)
+      inDatabase: this.isNameInDatabase(target),
+      checked: true,
+      generationStatus: 'idle'
     });
     this.dbMechInput = '';
     this.filterDbMechanisms('');
-    this.snackBar.open(`Added mechanism "${target}" to combine list.`, 'OK', { duration: 2000 });
+    this.snackBar.open(`Added "${target}".`, 'OK', { duration: 2000 });
   }
 
   // --- Method 3: JSON Import / Export ---
@@ -344,7 +485,9 @@ export class CombineSubmechanismsComponent implements OnInit {
   public importJsonList(): void {
     const text = (this.jsonInputText || '').trim();
     if (!text) {
-      this.snackBar.open('Please paste a JSON array of mechanism names.', 'Close', { duration: 3000 });
+      this.snackBar.open('Please paste a JSON array of mechanism names.', 'Close', {
+        duration: 3000
+      });
       return;
     }
 
@@ -356,171 +499,356 @@ export class CombineSubmechanismsComponent implements OnInit {
       }
 
       let addedCount = 0;
-      parsed.forEach((item: any) => {
-        if (typeof item === 'string' && item.trim()) {
-          const name = item.trim();
-          if (!this.combineList.some(c => c.name === name)) {
+      parsed.forEach((entry: unknown) => {
+        if (typeof entry === 'string' && entry.trim()) {
+          const name = entry.trim();
+          if (!this.combineList.some((c) => c.name === name)) {
+            const inferred = this.inferMoleculeAndPath(name);
             this.combineList.push({
-              name: name,
+              name,
+              molecule: inferred?.molecule,
+              pathName: inferred?.pathName,
               source: 'json',
-              inDatabase: this.isNameInDatabase(name)
+              inDatabase: this.isNameInDatabase(name),
+              checked: true,
+              generationStatus: 'idle'
             });
             addedCount++;
           }
         }
       });
 
-      this.snackBar.open(`Imported ${addedCount} mechanism(s) from JSON array.`, 'OK', { duration: 3000 });
+      this.loadDatabaseMechanisms(true);
+      this.snackBar.open(`Imported ${addedCount} mechanism(s) from JSON array.`, 'OK', {
+        duration: 3000
+      });
       this.jsonInputText = '';
-      this.isJsonInputExpanded = false;
     } catch (err: any) {
       this.snackBar.open(`Invalid JSON format: ${err.message}`, 'Close', { duration: 4000 });
     }
   }
 
   public exportJsonList(): void {
-    const jsonStr = JSON.stringify(this.getCombineSubmechanismsList(), null, 2);
+    const jsonStr = JSON.stringify(
+      this.combineList.map((i) => i.name),
+      null,
+      2
+    );
     navigator.clipboard.writeText(jsonStr).then(() => {
-      this.snackBar.open('Copied combine list JSON array to clipboard!', 'OK', { duration: 3000 });
+      this.snackBar.open('Copied mechanism list JSON array to clipboard!', 'OK', { duration: 2500 });
     });
   }
 
-  // --- Database Validation Logic ---
+  // --- Existence Check & Name Parsing Helpers ---
 
   public isNameInDatabase(name: string): boolean {
-    if (this.availableDbMechanisms.length === 0) return true; // Default to true if catalog not yet loaded
+    if (!this.isDbCatalogLoaded) return false;
     const trimmed = (name || '').trim().toLowerCase();
-    return this.availableDbMechanisms.some(m => m.name.toLowerCase() === trimmed);
+    return this.availableDbMechanisms.some((m) => m.name.toLowerCase() === trimmed);
   }
 
   public validateCombineListAgainstDatabase(): void {
-    if (this.availableDbMechanisms.length === 0) return;
-    this.combineList.forEach(item => {
+    if (!this.isDbCatalogLoaded) return;
+    this.combineList.forEach((item) => {
       item.inDatabase = this.isNameInDatabase(item.name);
+      if (item.inDatabase && item.generationStatus === 'error') {
+        item.generationStatus = 'idle';
+        item.generationError = undefined;
+      }
     });
   }
 
-  public getMissingDatabaseCount(): number {
-    return this.combineList.filter(item => item.inDatabase === false).length;
-  }
+  public inferMoleculeAndPath(mechName: string): { molecule: string; pathName: string } | null {
+    const clean = (mechName || '').trim();
+    if (!clean) return null;
 
-  public getVerifiedDatabaseCount(): number {
-    return this.combineList.filter(item => item.inDatabase === true).length;
-  }
+    // Longest-suffix match against known pathways (handles hyphenated molecule names like 2,2,4-trimethylpentane)
+    const sortedPaths = [...this.availablePaths].sort((a, b) => b.length - a.length);
+    for (const p of sortedPaths) {
+      const suffix = `-${p}`;
+      if (clean.length > suffix.length && clean.endsWith(suffix)) {
+        return {
+          molecule: clean.slice(0, -suffix.length),
+          pathName: p
+        };
+      }
+    }
 
-  // --- List Management ---
+    // Fallback: split on last hyphen
+    const lastDash = clean.lastIndexOf('-');
+    if (lastDash > 0 && lastDash < clean.length - 1) {
+      return {
+        molecule: clean.slice(0, lastDash),
+        pathName: clean.slice(lastDash + 1)
+      };
+    }
+    return null;
+  }
 
   public removeCombineItem(name: string): void {
-    const idx = this.combineList.findIndex(item => item.name === name);
+    const idx = this.combineList.findIndex((item) => item.name === name);
     if (idx !== -1) {
       this.combineList.splice(idx, 1);
     }
   }
 
-  public clearCombineList(): void {
+  public clearAllLists(): void {
     this.combineList = [];
-    this.snackBar.open('Cleared combine submechanisms list.', 'OK', { duration: 2000 });
+    this.snackBar.open('Cleared mechanism lists.', 'OK', { duration: 2000 });
   }
 
-  public getFilteredCombineList(): CombineListItem[] {
-    const q = (this.listSearchFilter || '').trim().toLowerCase();
-    if (!q) return this.combineList;
-    return this.combineList.filter(item => item.name.toLowerCase().includes(q));
-  }
+  // --- Generate Missing Mechanisms (Sequential, Reuses Submechanism from Path pipeline) ---
 
-  public getCombineSubmechanismsList(): string[] {
-    return this.combineList.map(item => item.name);
-  }
-
-  // --- Execution & Results ---
-
-  public executeCombineTask(): void {
-    if (!this.mechName || !this.mechName.trim()) {
-      this.snackBar.open('Please enter a target mechanism name (MECHNAME).', 'Close', { duration: 3000 });
-      return;
-    }
-    if (this.combineList.length === 0) {
-      this.snackBar.open('Please add submechanisms to the combine list.', 'Close', { duration: 3000 });
+  public async generateMissingMechanisms(): Promise<void> {
+    const targets = this.checkedMissingMechanisms;
+    if (targets.length === 0) {
+      this.snackBar.open('Check at least one missing mechanism to generate.', 'Close', {
+        duration: 3000
+      });
       return;
     }
 
-    const submechs = this.getCombineSubmechanismsList();
-    const missingCount = this.getMissingDatabaseCount();
-
-    if (missingCount > 0) {
-      this.snackBar.open(`Warning: ${missingCount} submechanism(s) in the list are missing from database. Proceeding with job...`, 'Dismiss', { duration: 4000 });
-    }
-
-    this.isLoading = true;
+    this.isGeneratingMissing = true;
     this.errorMessage = null;
-    this.executionOutput = null;
-    this.executionLog = null;
-    this.hasExecuted = false;
-    this.selectedItem = null;
-    this.itemDetailOutput = null;
-    this.moleculeSections = [];
+    this.generatingDoneCount = 0;
+    this.generatingTotalCount = targets.length;
 
-    this.snackBar.open(`Executing Combine Submechanisms job (${submechs.length} items)...`, 'Dismiss', { duration: 3000 });
+    let successCount = 0;
+    let failCount = 0;
 
-    this.apiService.runCombineSubmechanisms(this.rootName.trim(), this.mechName.trim(), submechs).subscribe({
-      next: (res) => {
-        this.isLoading = false;
-        this.hasExecuted = true;
-        this.executionOutput = res;
-        this.executionLog = res.output;
+    for (const item of targets) {
+      const resolved =
+        item.molecule && item.pathName
+          ? { molecule: item.molecule, pathName: item.pathName }
+          : this.inferMoleculeAndPath(item.name);
 
-        if (res.exitCode !== 0 && res.error) {
-          this.errorMessage = res.error;
-          this.snackBar.open(`Combine task returned error: ${res.error}`, 'Close', { duration: 5000 });
+      if (!resolved || !resolved.molecule || !resolved.pathName) {
+        item.generationStatus = 'error';
+        item.generationError = 'Could not determine molecule and pathway name from mechanism name.';
+        failCount++;
+        this.generatingDoneCount++;
+        continue;
+      }
+
+      item.molecule = resolved.molecule;
+      item.pathName = resolved.pathName;
+      item.generationStatus = 'generating';
+      item.generationError = undefined;
+      this.generatingCurrentName = item.name;
+
+      try {
+        const res = await firstValueFrom(
+          this.apiService.runSubmechanismFromPath(
+            resolved.molecule,
+            resolved.pathName,
+            (this.supplement || '').trim(),
+            'read',
+            item.name
+          )
+        );
+
+        const mechName = res.mechName || item.name;
+        const execLog = res.executionLog || res.output || '';
+        const missingPats =
+          res.missingReactionPatterns ||
+          this.apiService.extractMissingReactionPatterns(execLog);
+        const succeeded = res.exitCode === 0;
+
+        this.upsertOutputRecord({
+          mechName,
+          kind: 'submechanism',
+          subtitle: `Submechanism (MOLECULE: ${resolved.molecule}, PATH: ${resolved.pathName})`,
+          storageDirectory: res.storageDirectory || '',
+          files: res.files || [],
+          executionLog: execLog,
+          missingReactionPatterns: missingPats,
+          errorMessage: succeeded ? null : res.error || `Exited with code ${res.exitCode}`,
+          exitCode: res.exitCode
+        });
+
+        if (succeeded) {
+          // Move mechanism into the Existing Mechanisms list (stays checked!)
+          item.inDatabase = true;
+          item.checked = true;
+          item.newlyGenerated = true;
+          item.generationStatus = 'idle';
+          if (!this.availableDbMechanisms.some((m) => m.name.toLowerCase() === mechName.toLowerCase())) {
+            this.availableDbMechanisms.unshift({
+              id: String(this.availableDbMechanisms.length + 1),
+              name: mechName,
+              rawLine: `: --> ${mechName}`
+            });
+          }
+          successCount++;
         } else {
-          this.snackBar.open(`Mechanism ${this.mechName} successfully combined and saved to database!`, 'OK', { duration: 3500 });
-          this.fetchGeneratedMechanismDetails();
+          item.generationStatus = 'error';
+          item.generationError = res.error || `Generation failed (exit ${res.exitCode})`;
+          failCount++;
         }
-      },
-      error: (err) => {
-        this.isLoading = false;
-        this.hasExecuted = true;
-        this.errorMessage = err?.error?.error || 'Failed to execute combine submechanisms task. Is REACTCLOUD API running?';
-        this.snackBar.open(`Error: ${this.errorMessage}`, 'Close', { duration: 5000 });
+      } catch (err: any) {
+        const errMsg =
+          err?.error?.error || err?.message || 'Failed to generate submechanism.';
+        item.generationStatus = 'error';
+        item.generationError = errMsg;
+        this.upsertOutputRecord({
+          mechName: item.name,
+          kind: 'submechanism',
+          subtitle: `Submechanism (MOLECULE: ${resolved.molecule}, PATH: ${resolved.pathName})`,
+          storageDirectory: '',
+          files: [],
+          executionLog: err?.error?.executionLog || err?.error?.output || '',
+          missingReactionPatterns: [],
+          errorMessage: errMsg,
+          exitCode: 1
+        });
+        failCount++;
       }
-    });
+
+      this.generatingDoneCount++;
+    }
+
+    this.isGeneratingMissing = false;
+    this.generatingCurrentName = '';
+
+    if (successCount > 0 && failCount === 0) {
+      this.snackBar.open(
+        `Generated ${successCount} mechanism(s) and moved them to Existing Mechanisms!`,
+        'OK',
+        { duration: 4000 }
+      );
+    } else if (successCount > 0) {
+      this.snackBar.open(
+        `Generated ${successCount} mechanism(s); ${failCount} failed (check output log).`,
+        'Close',
+        { duration: 5000 }
+      );
+    } else {
+      this.snackBar.open(
+        `Failed to generate ${failCount} mechanism(s). Inspect the output log below.`,
+        'Close',
+        { duration: 5000 }
+      );
+    }
   }
 
-  public fetchGeneratedMechanismDetails(): void {
-    this.isDetailLoading = true;
-    this.selectedItem = {
-      id: '1',
-      name: this.mechName,
-      rawLine: `: --> 1: ${this.mechName}`
-    };
+  // --- Generate Combined Mechanism (Uses checked items from Existing Mechanisms list) ---
 
-    this.mechanismsService.getItemDetails(this.mechName).subscribe({
-      next: (detailOutput) => {
-        this.itemDetailOutput = detailOutput;
-        this.currentSdfContent = this.chemParser.extractSdfContent(detailOutput);
-        this.moleculeSections = this.taskOutputParser.parseSectionsFromOutput(detailOutput, 'mechanisms', this.currentSdfContent);
-        this.isDetailLoading = false;
-        this.selectedTabIndex = 1;
-      },
-      error: (err) => {
-        this.isDetailLoading = false;
-        const fallbackText = this.executionLog || `Details for ${this.mechName} could not be loaded: ${err?.error?.error || err.message}`;
-        this.itemDetailOutput = fallbackText;
-        this.moleculeSections = this.taskOutputParser.parseSectionsFromOutput(fallbackText, 'mechanisms', null);
-        this.selectedTabIndex = 1;
-      }
-    });
+  public generateCombinedMechanism(): void {
+    const cleanSuffix = (this.combinedNameSuffix || '')
+      .trim()
+      .replace(/^combined-/i, '')
+      .trim();
+    if (!cleanSuffix) {
+      this.snackBar.open('Please enter a name for the combined mechanism.', 'Close', {
+        duration: 3000
+      });
+      return;
+    }
+
+    const checkedExisting = this.checkedExistingMechanisms;
+    if (checkedExisting.length === 0) {
+      this.snackBar.open(
+        'Check at least one existing mechanism to combine.',
+        'Close',
+        { duration: 3000 }
+      );
+      return;
+    }
+
+    const targetMechName = this.fullCombinedMechName;
+    const submechs = checkedExisting.map((item) => item.name);
+
+    this.isCombining = true;
+    this.errorMessage = null;
+
+    this.snackBar.open(
+      `Combining ${submechs.length} mechanism(s) into ${targetMechName}...`,
+      'Dismiss',
+      { duration: 3000 }
+    );
+
+    this.apiService
+      .runCombineSubmechanisms(this.rootName.trim() || 'combine-job', targetMechName, submechs)
+      .subscribe({
+        next: (res) => {
+          this.isCombining = false;
+          const execLog = res.executionLog || res.output || '';
+          const missingPats =
+            res.missingReactionPatterns ||
+            this.apiService.extractMissingReactionPatterns(execLog);
+          const succeeded = res.exitCode === 0;
+
+          this.upsertOutputRecord({
+            mechName: res.mechName || targetMechName,
+            kind: 'combined',
+            subtitle: `Combined Mechanism (${submechs.length} submechanisms merged)`,
+            storageDirectory: res.storageDirectory || '',
+            files: res.files || [],
+            executionLog: execLog,
+            missingReactionPatterns: missingPats,
+            errorMessage: succeeded ? null : res.error || `Exited with code ${res.exitCode}`,
+            exitCode: res.exitCode
+          });
+
+          if (!succeeded && res.error) {
+            this.errorMessage = res.error;
+            this.snackBar.open(`Combine returned error: ${res.error}`, 'Close', { duration: 5000 });
+          } else {
+            this.snackBar.open(
+              `Combined mechanism ${targetMechName} generated and saved to Storage!`,
+              'OK',
+              { duration: 4000 }
+            );
+            this.loadDatabaseMechanisms(false);
+          }
+        },
+        error: (err) => {
+          this.isCombining = false;
+          const missingDb: string[] = Array.isArray(err?.error?.missingDbMechanisms)
+            ? err.error.missingDbMechanisms
+            : [];
+          if (missingDb.length > 0) {
+            const missingLower = new Set(missingDb.map((n) => String(n).toLowerCase()));
+            this.combineList.forEach((item) => {
+              if (missingLower.has(item.name.toLowerCase())) {
+                item.inDatabase = false;
+                item.checked = true;
+                item.generationStatus = 'error';
+                item.generationError = 'Missing RxnMechanism DB record — click Generate Missing Mechanisms to rebuild.';
+              }
+            });
+          }
+          const errMsg =
+            err?.error?.error ||
+            'Failed to generate combined mechanism. Is REACTCLOUD API running?';
+          this.errorMessage = errMsg;
+          this.upsertOutputRecord({
+            mechName: targetMechName,
+            kind: 'combined',
+            subtitle: `Combined Mechanism (${submechs.length} submechanisms)`,
+            storageDirectory: '',
+            files: [],
+            executionLog: err?.error?.executionLog || err?.error?.output || '',
+            missingReactionPatterns: [],
+            errorMessage: errMsg,
+            exitCode: 1
+          });
+          this.snackBar.open(`Error: ${errMsg}`, 'Close', { duration: 5000 });
+        }
+      });
   }
 
-  public toggleAllSections(expanded: boolean): void {
-    this.moleculeSections.forEach(sec => sec.isExpanded = expanded);
+  private upsertOutputRecord(record: MechanismRunOutputRecord): void {
+    const idx = this.outputRecords.findIndex((r) => r.mechName === record.mechName);
+    if (idx >= 0) {
+      this.outputRecords[idx] = record;
+    } else {
+      this.outputRecords.unshift(record);
+    }
+    this.activeOutputMechName = record.mechName;
   }
 
-  public copyOutputLog(): void {
-    if (!this.executionLog && !this.itemDetailOutput) return;
-    const textToCopy = this.itemDetailOutput || this.executionLog || '';
-    navigator.clipboard.writeText(textToCopy).then(() => {
-      this.snackBar.open('Copied mechanism output to clipboard!', 'OK', { duration: 3000 });
-    });
+  public selectOutputRecord(mechName: string): void {
+    this.activeOutputMechName = mechName;
   }
 }

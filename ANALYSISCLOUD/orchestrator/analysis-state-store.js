@@ -558,6 +558,29 @@ function createAnalysisStateStore({
     };
   }
 
+  async function saveProjectMechanismSpeciesMeta({ uid, projectId, mechName, speciesMeta }) {
+    const cleanId = sanitizeSlug(projectId, 'projectId');
+    const cleanMech = String(mechName || '').trim();
+    if (!cleanMech || !speciesMeta) return;
+    const projRef = firestore
+      .collection('users')
+      .doc(uid)
+      .collection('analysis_projects')
+      .doc(cleanId);
+    const snap = await projRef.get();
+    if (!snap.exists) return;
+    const existing = snap.data()?.mechanismSpeciesMeta || {};
+    await projRef.set(
+      {
+        mechanismSpeciesMeta: {
+          ...existing,
+          [cleanMech]: speciesMeta
+        }
+      },
+      { merge: true }
+    );
+  }
+
   async function setVersionPinned({ uid, projectId, version, pinned }) {
     const cleanId = sanitizeSlug(projectId, 'projectId');
     const verRef = firestore
@@ -621,6 +644,7 @@ function createAnalysisStateStore({
     getProject,
     hydrateVersionToDisk,
     commitVersion,
+    saveProjectMechanismSpeciesMeta,
     rollbackToVersion,
     deleteProject,
     setVersionPinned,

@@ -1,0 +1,29 @@
+The Standard Combustion Chain:
+NONE
+%%% ----------------------------------------------------
+%%% Step 1: Step 4
+%%% ----------------------------------------------------
+H-Abstraction-Oxygen-Primary,\
+H-Abstraction-Oxygen-Secondary,\
+H-Abstraction-Oxygen-Tertiary\
+:oxygen
+%%% ----------------------------------------------------
+%%% Step 2: Step 1
+%%% ----------------------------------------------------
+Activated-Primary-Carbon-Radical-(R.+O2-->RO2.),\
+Activated-Secondary-Carbon-Radical-(R.+O2-->RO2.),\
+Activated-Tertiary-Carbon-Radical-(R.+O2-->RO2.)\
+:oxygen
+%%% ----------------------------------------------------
+%%% Step 3: Step 3
+%%% ----------------------------------------------------
+Intramolecular-1-4-QOOH-Formation,\
+Intramolecular-1-5-QOOH-Formation,\
+Intramolecular-1-6-QOOH-Formation
+%%% ----------------------------------------------------
+%%% Step 4: Step 4
+%%% ----------------------------------------------------
+FiveRing-(ooh)-h-isomerization,\
+SixRing-(ooh)-h-isomerization,\
+SevenRing-(ooh)-h-isomerization,\
+EightRing-(ooh)-h-isomerization

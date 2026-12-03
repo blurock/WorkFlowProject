@@ -8,6 +8,7 @@ import {
   SecurityThresholdConfig
 } from '../../services/logging-admin.service';
 import { AuthService, UserRole } from '../../services/auth.service';
+import { ReactCloudApiService } from '../../services/react-cloud-api.service';
 import {
   LogJobDocument,
   LogFilterQuery,
@@ -33,6 +34,7 @@ export interface PruneSupersededContext {
 })
 export class LoggingAdminComponent implements OnInit {
   private loggingService = inject(LoggingAdminService);
+  private apiService = inject(ReactCloudApiService);
   public authService = inject(AuthService);
 
   // State Signals
@@ -316,6 +318,14 @@ export class LoggingAdminComponent implements OnInit {
     } else {
       this.activeFileContent.set('[No download URL available for this file]');
     }
+  }
+
+  public downloadFile(file: LogFileItem, event?: Event): void {
+    if (event) event.preventDefault();
+    if (!file?.downloadUrl) return;
+    this.apiService.downloadFileFromUrl(file.downloadUrl, file.filename).subscribe({
+      error: (err) => console.warn('[LoggingAdmin] Download failed:', err)
+    });
   }
 
   public copyDocumentJson(): void {

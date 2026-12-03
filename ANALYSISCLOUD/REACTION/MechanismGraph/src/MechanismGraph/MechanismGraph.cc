@@ -2493,6 +2493,33 @@ struct MechPathParsedRxnEntry {
   bool hasReverse;
 };
 
+// Parse carbon atom count from CHEMKIN NASA-7 line-1 atomic makeup field
+// (characters 25-44, Fortran format 4(2A1,I3): 4 slots of 2-char symbol + 3-char int count).
+// Returns 0 if 'C' is not listed in any slot.
+static int ParseChemkinFormulaCarbons(const std::string& formula20)
+{
+  int carbons = 0;
+  for(int slot = 0; slot < 4; ++slot) {
+    size_t start = static_cast<size_t>(slot * 5);
+    if(start >= formula20.size()) break;
+    std::string symRaw = formula20.substr(start, 2);
+    std::string sym = "";
+    for(size_t k = 0; k < symRaw.size(); ++k) {
+      char ch = symRaw[k];
+      if(ch != ' ' && ch != '\t' && ch != '\0') {
+	if(ch >= 'a' && ch <= 'z') ch = static_cast<char>(ch - 'a' + 'A');
+	sym.push_back(ch);
+      }
+    }
+    if(sym == "C" && start + 2 < formula20.size()) {
+      std::string cntRaw = formula20.substr(start + 2, 3);
+      int cnt = atoi(cntRaw.c_str());
+      if(cnt > 0) carbons += cnt;
+    }
+  }
+  return carbons;
+}
+
 bool RxnDataFindMechanismPaths::Calculate(BaseDataSetOfInstances *instances,
 					  DataSetOfInstancesClass *instancesclass,
 					  BaseDataAlgorithmRun *run,
@@ -2622,8 +2649,11 @@ bool RxnDataFindMechanismPaths::Calculate(BaseDataSetOfInstances *instances,
     }
   }
 
-  // Mode 1: Inspect — return all molecules (with branch degrees) and reactions for UI dropdowns
+  // Mode 1: Inspect — return all molecules (with branch degrees, exact carbon counts, and CHEMKIN names) and reactions
   if(pathTypeStr == "Inspect") {
+    RxnSimpleMoleculeClass *molClass = mechclass ? mechclass->getMoleculeClass() : NULL;
+    String chemkinNameKey("ChemkinName");
+
     cout << "=== MECHANISM INSPECT ===" << endl;
     cout << "Mechanism: " << Instance->NameTag << endl;
     cout << "TotalMolecules: " << allMolecules.size() << endl;
@@ -2631,7 +2661,59 @@ bool RxnDataFindMechanismPaths::Calculate(BaseDataSetOfInstances *instances,
     cout << "=== MECHANISM MOLECULES ===" << endl;
     for(std::map<std::string, int>::const_iterator bit = speciesBranchCount.begin();
 	bit != speciesBranchCount.end(); ++bit) {
-      cout << bit->first << "\t" << bit->second << endl;
+      int carbonCount = -1;
+      std::string chemkinStr = "";
+
+      if(molClass != NULL) {
+	String molNameS(bit->first.c_str());
+	RxnDataSimpleMolecule *mol = Mechanism->getMolecule(molNameS, molClass, instances, instancesclass);
+	if(mol != NULL) {
+	  BaseDataString *cnObj = (BaseDataString *) mol->RetrieveProperty(chemkinNameKey);
+	  if(cnObj != NULL) {
+	    chemkinStr = std::string(cnObj->getString().c_str());
+	  }
+
+	  // Priority 1: Parse CHEMKIN NASA-7 line-1 atomic makeup (AtSymbAndFormula, cols 25-44, 4(2A1,I3))
+	  RxnDataThermoProperty *thermoBase =
+	    Mechanism->getThermoValueForMolecule(molNameS, molClass, instances, instancesclass);
+	  if(thermoBase == NULL) {
+	    String molChemkinKey("MoleculeChemkin");
+	    thermoBase = (RxnDataThermoProperty *) mol->RetrieveProperty(molChemkinKey);
+	  }
+	  if(thermoBase != NULL) {
+	    RxnDataChemkinThermo *chemThermo = dynamic_cast<RxnDataChemkinThermo *>(thermoBase);
+	    if(chemThermo != NULL) {
+	      std::string formulaStr(chemThermo->AtSymbAndFormula.c_str());
+	      if(!formulaStr.empty()) {
+		carbonCount = ParseChemkinFormulaCarbons(formulaStr);
+	      }
+	      if(chemkinStr.empty()) {
+		chemkinStr = std::string(chemThermo->SpeciesName.c_str());
+	      }
+	    }
+	  }
+
+	  // Priority 2: Fall back to molecular graph atom nodes (AtomicNumber == 6)
+	  if(carbonCount < 0) {
+	    BaseDataSetOfObjects *atoms = mol->getNodes();
+	    if(atoms != NULL) {
+	      carbonCount = 0;
+	      ObjectList<String> atomNames = atoms->ListOfObjectNames();
+	      for(ObjectList<String>::iterator ait = atomNames.begin(); ait != atomNames.end(); ++ait) {
+		RxnDataMoleculeAtom *atom = (RxnDataMoleculeAtom *) mol->getNode(*ait);
+		if(atom != NULL) {
+		  RxnDataBasicAtomData *adata = atom->getBasicAtomData();
+		  if(adata != NULL && adata->AtomicNumber == 6) {
+		    carbonCount++;
+		  }
+		}
+	      }
+	    }
+	  }
+	}
+      }
+
+      cout << bit->first << "\t" << bit->second << "\t" << carbonCount << "\t" << chemkinStr << endl;
     }
     cout << "=== MECHANISM REACTIONS ===" << endl;
     for(size_t i = 0; i < rxnEntries.size(); ++i) {

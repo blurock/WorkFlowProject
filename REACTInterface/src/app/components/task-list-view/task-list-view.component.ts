@@ -412,7 +412,13 @@ export class TaskListViewComponent implements OnChanges {
     if (event) event.stopPropagation();
     const zipFile = mech.files?.find(f => f.fileType === 'zip' || f.filename.endsWith('.zip'));
     if (zipFile && zipFile.downloadUrl) {
-      window.open(zipFile.downloadUrl, '_blank');
+      this.snackBar.open(`Downloading ${zipFile.filename}...`, 'OK', { duration: 2000 });
+      this.apiService.downloadFileFromUrl(zipFile.downloadUrl, zipFile.filename).subscribe({
+        error: (err) => {
+          const msg = err?.error?.error || err?.message || 'Download failed';
+          this.snackBar.open(`Failed to download ${zipFile.filename}: ${msg}`, 'Close', { duration: 4000 });
+        }
+      });
     } else {
       this.snackBar.open(`No ZIP artifact bundle found for '${mech.mechName}'`, 'Close', { duration: 3000 });
     }

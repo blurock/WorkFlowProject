@@ -13,6 +13,7 @@ import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { MatExpansionModule } from '@angular/material/expansion';
+import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import {
   AnalysisProject,
   AnalysisProjectVersion,
@@ -23,6 +24,22 @@ import {
   MechanismPathsResponse,
   ProjectMechanismSummary
 } from '../../services/analysis-suite.service';
+
+export interface InspectedMolecule {
+  name: string;
+  branchCount: number;
+  carbonCount?: number;
+  chemkinName?: string;
+}
+
+export interface CarbonSpeciesGroup {
+  carbonCount: number | null;
+  badge: string;
+  label: string;
+  species: InspectedMolecule[];
+  excludedCount: number;
+  allExcluded: boolean;
+}
 
 @Component({
   selector: 'app-analysis-mechanism-paths',
@@ -41,7 +58,8 @@ import {
     MatCheckboxModule,
     MatTooltipModule,
     MatSlideToggleModule,
-    MatExpansionModule
+    MatExpansionModule,
+    MatButtonToggleModule
   ],
   templateUrl: './analysis-mechanism-paths.component.html',
   styleUrls: ['./analysis-mechanism-paths.component.scss']
@@ -75,6 +93,8 @@ export class AnalysisMechanismPathsComponent implements OnInit {
   // ExcludeSpecies (reachable as terminal nodes, but NOT branched further)
   public excludeSpecies: string[] = [];
   public excludeSearchQuery = '';
+  public excludeSortMode: 'reactions' | 'carbons' = 'reactions';
+  public excludeLoadNote = '';
 
   // Results & UI state
   public isLoadingProjects = false;
@@ -227,6 +247,7 @@ export class AnalysisMechanismPathsComponent implements OnInit {
     this.result = null;
     this.startNode = '';
     this.excludeSpecies = [];
+    this.excludeLoadNote = '';
     this.errorMessage = '';
     this.isInspecting = true;
 
@@ -281,13 +302,167 @@ export class AnalysisMechanismPathsComponent implements OnInit {
       .sort((a, b) => b.branchCount - a.branchCount || a.name.localeCompare(b.name));
   }
 
-  public get filteredExcludeCandidates(): Array<{ name: string; branchCount: number }> {
+  public get filteredExcludeCandidates(): InspectedMolecule[] {
     const list = (this.inspected?.molecules || [])
       .slice()
       .sort((a, b) => b.branchCount - a.branchCount || a.name.localeCompare(b.name));
     const q = (this.excludeSearchQuery || '').trim().toLowerCase();
     if (!q) return list;
-    return list.filter((m) => m.name.toLowerCase().includes(q));
+    return list.filter(
+      (m) =>
+        m.name.toLowerCase().includes(q) ||
+        (m.chemkinName || '').toLowerCase().includes(q)
+    );
+  }
+
+  public getCarbonCount(m: InspectedMolecule): number | null {
+    if (m.carbonCount !== undefined && m.carbonCount !== null && m.carbonCount >= 0) {
+      return m.carbonCount;
+    }
+    // Fallback estimation if older Reaction.exe Inspect output lacked exact atomic carbonCount
+    const candidates = [m.chemkinName || '', m.name].filter(Boolean);
+    for (const raw of candidates) {
+      const s = raw.trim();
+      if (/^(o2|o|oh|ho2|h2o|h2o2|h2|h|n2|no|no2|n2o|ar|he)$/i.test(s)) return 0;
+      const formulaMatch = s.match(/^[a-z]?[Cc](\d*)[HhOoNn0-9-]*$/);
+      if (formulaMatch) {
+        return formulaMatch[1] ? parseInt(formulaMatch[1], 10) : 1;
+      }
+      if (/^co2?$|^ch[1-4]o?$|^ch[23]o[2h]?$/i.test(s)) return 1;
+    }
+    const lower = m.name.toLowerCase();
+    if (/^(oxygen|water|hydrogen|hydroxyl|peroxyl|hydroperoxyl|nitrogen|argon|helium)(-|$)/.test(lower)) {
+      return 0;
+    }
+    return null;
+  }
+
+  public get carbonGroups(): CarbonSpeciesGroup[] {
+    const candidates = this.filteredExcludeCandidates;
+    const byCarbon = new Map<string, { carbonCount: number | null; species: InspectedMolecule[] }>();
+
+    for (const m of candidates) {
+      const c = this.getCarbonCount(m);
+      const key = c === null ? 'unknown' : String(c);
+      let entry = byCarbon.get(key);
+      if (!entry) {
+        entry = { carbonCount: c, species: [] };
+        byCarbon.set(key, entry);
+      }
+      entry.species.push(m);
+    }
+
+    const groups: CarbonSpeciesGroup[] = Array.from(byCarbon.values())
+      .sort((a, b) => {
+        if (a.carbonCount === null && b.carbonCount === null) return 0;
+        if (a.carbonCount === null) return 1;
+        if (b.carbonCount === null) return -1;
+        return a.carbonCount - b.carbonCount;
+      })
+      .map((g) => {
+        const excludedCount = g.species.filter((m) => this.isExcluded(m.name)).length;
+        const badge = g.carbonCount === null ? 'C?' : `C${g.carbonCount}`;
+        const label =
+          g.carbonCount === null
+            ? 'Unknown Carbon Count'
+            : g.carbonCount === 1
+              ? '1 Carbon'
+              : `${g.carbonCount} Carbons`;
+        return {
+          carbonCount: g.carbonCount,
+          badge,
+          label,
+          species: g.species,
+          excludedCount,
+          allExcluded: g.species.length > 0 && excludedCount === g.species.length
+        };
+      });
+
+    return groups;
+  }
+
+  public excludeAllInCarbonGroup(group: CarbonSpeciesGroup): void {
+    const next = new Set(this.excludeSpecies);
+    for (const m of group.species) {
+      next.add(m.name);
+    }
+    this.excludeSpecies = Array.from(next);
+  }
+
+  public unexcludeAllInCarbonGroup(group: CarbonSpeciesGroup): void {
+    const toRemove = new Set(group.species.map((m) => m.name));
+    this.excludeSpecies = this.excludeSpecies.filter((s) => !toRemove.has(s));
+  }
+
+  public onLoadExcludeFile(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const text = typeof reader.result === 'string' ? reader.result : '';
+      this.applyExcludeFromCorrsText(text, file.name);
+      input.value = '';
+    };
+    reader.onerror = () => {
+      this.excludeLoadNote = `Could not read file "${file.name}".`;
+      input.value = '';
+    };
+    reader.readAsText(file);
+  }
+
+  private applyExcludeFromCorrsText(text: string, fileName: string): void {
+    const molecules = this.inspected?.molecules || [];
+    const byExact = new Map<string, string>();
+    const byLower = new Map<string, string>();
+    const byChemkin = new Map<string, string>();
+
+    for (const m of molecules) {
+      byExact.set(m.name, m.name);
+      byLower.set(m.name.toLowerCase(), m.name);
+      if (m.chemkinName) {
+        byChemkin.set(m.chemkinName.toLowerCase(), m.name);
+      }
+    }
+
+    const resolveToken = (tok: string): string | null => {
+      if (!tok) return null;
+      return byExact.get(tok) || byLower.get(tok.toLowerCase()) || byChemkin.get(tok.toLowerCase()) || null;
+    };
+
+    const lines = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
+    const nextExcluded = new Set(this.excludeSpecies);
+    let matchedCount = 0;
+    let newlyAddedCount = 0;
+    let ignoredCount = 0;
+
+    for (const rawLine of lines) {
+      const trimmed = rawLine.trim();
+      if (!trimmed) continue;
+      if (trimmed.startsWith('%') || trimmed.startsWith('#') || trimmed.startsWith('!')) continue;
+      if (trimmed === 'END') break;
+
+      const tokens = trimmed.split(/\s+/).filter(Boolean);
+      if (tokens.length === 0) continue;
+
+      const resolved = resolveToken(tokens[0]) || (tokens.length > 1 ? resolveToken(tokens[1]) : null);
+      if (resolved) {
+        matchedCount++;
+        if (!nextExcluded.has(resolved)) {
+          nextExcluded.add(resolved);
+          newlyAddedCount++;
+        }
+      } else {
+        ignoredCount++;
+      }
+    }
+
+    this.excludeSpecies = Array.from(nextExcluded);
+    this.excludeLoadNote =
+      `Loaded ${fileName}: matched ${matchedCount} species` +
+      (newlyAddedCount !== matchedCount ? ` (${newlyAddedCount} newly added)` : '') +
+      (ignoredCount > 0 ? `, ignored ${ignoredCount} not in this mechanism.` : '.');
   }
 
   public isExcluded(name: string): boolean {
@@ -312,6 +487,7 @@ export class AnalysisMechanismPathsComponent implements OnInit {
 
   public clearExcludeSpecies(): void {
     this.excludeSpecies = [];
+    this.excludeLoadNote = '';
   }
 
   public runFindPaths(): void {

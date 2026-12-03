@@ -16,13 +16,16 @@ const {
   buildFindPathsInputs,
   parseProjectMechanismsOutput,
   parseMechanismInspectOutput,
-  parseMechanismPathsOutput
+  parseMechanismPathsOutput,
+  parseCarbonCountsFromThmAndCorrs,
+  enrichInspectedMoleculesWithSpeciesMeta
 } = require('./mechanism-paths-helper');
 
 function createAnalysisRouter({
   stateStore,
   runner,
   logWriter,
+  firestore = null,
   storage,
   bucketName,
   systemUid = 'UOqk0KtFtaXma5TGsi8Seh9RMbx1'
@@ -53,6 +56,58 @@ function createAnalysisRouter({
     }
     const [buf] = await storage.bucket(bucketName).file(normalized).download();
     return buf.toString('utf8');
+  }
+
+  /**
+   * Fallback lookup for workspaces transferred before speciesMeta caching:
+   * locate the mechanism document in Firestore (personal -> system), read its
+   * .corrs and .thm artifacts from GCS, and compute exact carbon counts via
+   * CHEMKIN NASA-7 line-1 cols 25-44 format 4(2A1,I3).
+   */
+  async function resolveMechanismSpeciesMetaFromCatalog({ uid, isAdmin, mechName }) {
+    if (!firestore || !storage || !bucketName || !mechName) return null;
+    const cleanMech = String(mechName).trim();
+    const namespaces = Array.from(new Set([uid, systemUid].filter(Boolean)));
+
+    for (const nsUid of namespaces) {
+      try {
+        const colRef = firestore.collection('users').doc(nsUid).collection('mechanisms');
+        let mechDoc = null;
+        const directSnap = await colRef.doc(cleanMech).get();
+        if (directSnap.exists) {
+          mechDoc = directSnap.data();
+        } else {
+          const allSnap = await colRef.get();
+          allSnap.forEach((d) => {
+            if (mechDoc) return;
+            const data = d.data() || {};
+            const docMechName = String(data.mechName || d.id || '');
+            const sanitized = docMechName.replace(/[^A-Za-z0-9._-]/g, '_');
+            if (docMechName === cleanMech || sanitized === cleanMech) {
+              mechDoc = data;
+            }
+          });
+        }
+        if (!mechDoc || !Array.isArray(mechDoc.files)) continue;
+
+        const thmFile = mechDoc.files.find((f) => f.fileType === 'thm' || String(f.filename || '').endsWith('.thm'));
+        const corrsFile = mechDoc.files.find(
+          (f) => f.fileType === 'corrs' || String(f.filename || '').endsWith('.corrs')
+        );
+        if (!thmFile?.gcsPath) continue;
+
+        const [thmText, corrsText] = await Promise.all([
+          resolveTextOrGcs('', thmFile.gcsPath, uid, isAdmin),
+          corrsFile?.gcsPath ? resolveTextOrGcs('', corrsFile.gcsPath, uid, isAdmin) : Promise.resolve('')
+        ]);
+        if (thmText) {
+          return parseCarbonCountsFromThmAndCorrs(thmText, corrsText);
+        }
+      } catch (_) {
+        // Ignore lookup errors and continue to next namespace
+      }
+    }
+    return null;
   }
 
   // ---------------------------------------------------------------------------
@@ -564,6 +619,20 @@ function createAnalysisRouter({
         });
       }
 
+      if (result.exitCode === 0 && thmText && typeof stateStore.saveProjectMechanismSpeciesMeta === 'function') {
+        try {
+          const speciesMeta = parseCarbonCountsFromThmAndCorrs(thmText, corrsText);
+          await stateStore.saveProjectMechanismSpeciesMeta({
+            uid,
+            projectId: project.projectId,
+            mechName: translated.rootName,
+            speciesMeta
+          });
+        } catch (_) {
+          // Non-fatal metadata enrichment cache error
+        }
+      }
+
       const logDoc = await logWriter.persistJobLog({
         uid,
         userEmail: req.user.email || null,
@@ -689,6 +758,29 @@ function createAnalysisRouter({
       });
 
       const inspected = parseMechanismInspectOutput(result.stdout);
+      if (result.exitCode === 0) {
+        let speciesMeta = project.mechanismSpeciesMeta?.[mechName] || null;
+        if (!speciesMeta) {
+          speciesMeta = await resolveMechanismSpeciesMetaFromCatalog({
+            uid,
+            isAdmin: Boolean(req.user.isAdmin),
+            mechName
+          });
+          if (speciesMeta && typeof stateStore.saveProjectMechanismSpeciesMeta === 'function') {
+            stateStore
+              .saveProjectMechanismSpeciesMeta({
+                uid,
+                projectId: project.projectId,
+                mechName,
+                speciesMeta
+              })
+              .catch(() => {});
+          }
+        }
+        if (speciesMeta) {
+          inspected.molecules = enrichInspectedMoleculesWithSpeciesMeta(inspected.molecules, speciesMeta);
+        }
+      }
       res.status(result.exitCode === 0 ? 200 : 500).json({
         ok: result.exitCode === 0,
         projectId: project.projectId,
