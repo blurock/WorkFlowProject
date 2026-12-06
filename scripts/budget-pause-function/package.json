@@ -1,0 +1,13 @@
+{
+  "name": "budget-pause-function",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Sets Firestore system_config/billing.readOnlyMode=true when the monthly GCP budget ceiling is reached.",
+  "main": "index.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@google-cloud/firestore": "^7.10.0"
+  }
+}

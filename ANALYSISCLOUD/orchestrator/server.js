@@ -108,6 +108,39 @@ async function resolveIsAdmin(uid, tokenClaims = {}) {
   }
 }
 
+const ENFORCE_APP_CHECK = process.env.ENFORCE_APP_CHECK === 'true';
+
+let billingConfigCache = {
+  readOnlyMode: false,
+  pausedReason: null
+};
+let billingConfigLoadedAt = 0;
+
+async function getBillingConfig() {
+  if (Date.now() - billingConfigLoadedAt < 30000) {
+    return billingConfigCache;
+  }
+  try {
+    const snap = await firestore.doc('system_config/billing').get();
+    if (snap.exists) {
+      billingConfigCache = { ...billingConfigCache, ...snap.data() };
+    }
+    billingConfigLoadedAt = Date.now();
+  } catch (_) {}
+  return billingConfigCache;
+}
+
+function isAnalysisComputeRequest(req) {
+  if (req.method !== 'POST') return false;
+  const url = String(req.originalUrl || req.path || '');
+  return (
+    url.includes('/api/analysis/transfer') ||
+    url.includes('/setup') ||
+    url.includes('/run') ||
+    url.includes('/mechanism-paths')
+  );
+}
+
 async function authenticateRequest(req, res, next) {
   // 1. Authenticated loopback IPC from Reaction.exe
   const ipcSecret = req.headers['x-react-internal-secret'];
@@ -122,6 +155,19 @@ async function authenticateRequest(req, res, next) {
     const isAdmin = await resolveIsAdmin(ipcUid);
     req.user = { uid: ipcUid, isAdmin, viaIpc: true };
     return next();
+  }
+
+  // Optional Firebase App Check verification
+  if (ENFORCE_APP_CHECK && firebaseInitialized) {
+    const appCheckToken = String(req.headers['x-firebase-appcheck'] || '').trim();
+    if (!appCheckToken) {
+      return res.status(401).json({ ok: false, error: 'App Check attestation token is required.', code: 'APP_CHECK_REQUIRED' });
+    }
+    try {
+      await admin.appCheck().verifyToken(appCheckToken);
+    } catch (err) {
+      return res.status(401).json({ ok: false, error: 'Invalid App Check token.', code: 'APP_CHECK_INVALID' });
+    }
   }
 
   // 2. Browser / API Firebase ID Token
@@ -145,6 +191,19 @@ async function authenticateRequest(req, res, next) {
       isAdmin,
       viaIpc: false
     };
+
+    // Graceful monthly billing safety pause (read-only browsing & Admin jobs remain allowed)
+    if (isAnalysisComputeRequest(req) && !isAdmin) {
+      const billing = await getBillingConfig();
+      if (billing.readOnlyMode === true) {
+        return res.status(503).json({
+          ok: false,
+          error: billing.pausedReason || 'Compute jobs are temporarily paused due to monthly budget limits. Read-only browsing remains available.',
+          code: 'BILLING_PAUSED'
+        });
+      }
+    }
+
     return next();
   } catch (err) {
     return res.status(401).json({ ok: false, error: `Invalid auth token: ${err.message}` });
@@ -152,13 +211,21 @@ async function authenticateRequest(req, res, next) {
 }
 
 const app = express();
-const ALLOWED_ORIGINS = (
-  process.env.ALLOWED_ORIGINS ||
-  'https://blurock-database.web.app,https://blurock-database.firebaseapp.com,http://localhost:4200,http://127.0.0.1:4200,http://localhost:8085,http://localhost:8086'
-)
+const DEFAULT_ALLOWED_ORIGINS = IS_CLOUD_RUN
+  ? 'https://blurock-database.web.app,https://blurock-database.firebaseapp.com'
+  : 'https://blurock-database.web.app,https://blurock-database.firebaseapp.com,http://localhost:4200,http://127.0.0.1:4200,http://localhost:8085,http://localhost:8086';
+
+const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || DEFAULT_ALLOWED_ORIGINS)
   .split(',')
-  .map((o) => o.trim())
+  .map((o) => o.trim().replace(/\/$/, ''))
   .filter(Boolean);
+
+const ALLOWED_HOSTING_HOSTS = (process.env.ALLOWED_HOSTING_HOSTS || 'blurock-database.web.app,blurock-database.firebaseapp.com')
+  .split(',')
+  .map((h) => h.trim().toLowerCase())
+  .filter(Boolean);
+
+const RESTRICT_TO_HOSTING = IS_CLOUD_RUN && process.env.RESTRICT_TO_HOSTING !== 'false';
 
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -170,14 +237,51 @@ app.use((req, res, next) => {
 app.use(
   cors({
     origin: (origin, callback) => {
-      if (!origin || ALLOWED_ORIGINS.includes(origin) || (!IS_CLOUD_RUN && origin.startsWith('http://localhost:'))) {
+      if (!origin) return callback(null, true);
+      const cleanOrigin = origin.replace(/\/$/, '');
+      if (ALLOWED_ORIGINS.includes(cleanOrigin) || (!IS_CLOUD_RUN && /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(cleanOrigin))) {
         return callback(null, true);
       }
-      return callback(null, true);
+      console.warn(`[AnalysisCloud CORS Blocked] Rejected origin: ${origin}`);
+      return callback(null, false);
     },
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: [
+      'Authorization',
+      'Content-Type',
+      'Accept',
+      'X-Analysis-Db-Scope',
+      'X-React-Data-Scope',
+      'X-React-View-Scope',
+      'X-React-Write-Scope',
+      'X-Firebase-AppCheck',
+      'X-React-Retry-Auth'
+    ],
     credentials: true
   })
 );
+
+app.use((req, res, next) => {
+  if (!RESTRICT_TO_HOSTING) return next();
+  if (req.method === 'OPTIONS') return next();
+  if (req.path === '/health' || req.path === '/api/analysis/health') return next();
+  if (isLoopbackAddress(req.socket?.remoteAddress)) return next();
+
+  const origin = String(req.headers.origin || '').replace(/\/$/, '');
+  const forwardedHost = String(req.headers['x-forwarded-host'] || '').split(',')[0].trim().toLowerCase();
+
+  if ((origin && ALLOWED_ORIGINS.includes(origin)) || (forwardedHost && ALLOWED_HOSTING_HOSTS.includes(forwardedHost))) {
+    return next();
+  }
+
+  console.warn(`[AnalysisCloud Hosting Guard Blocked] path=${req.path} origin='${origin}' x-forwarded-host='${forwardedHost}'`);
+  return res.status(403).json({
+    ok: false,
+    error: 'Direct Cloud Run access is restricted to the hosted web application.',
+    code: 'HOSTING_ORIGIN_REQUIRED'
+  });
+});
+
 app.use(express.json({ limit: '50mb' }));
 
 const analysisDbStore = createAnalysisDbStore({
@@ -207,7 +311,7 @@ const analysisLogWriter = createAnalysisLogWriter({
   bucketName: BUCKET_NAME
 });
 
-app.get('/health', (_req, res) => {
+const healthHandler = (_req, res) => {
   res.json({
     ok: true,
     service: 'analysiscloud-orchestrator',
@@ -217,7 +321,10 @@ app.get('/health', (_req, res) => {
     gdbm: false,
     engineBuildId: ENGINE_BUILD_ID
   });
-});
+};
+
+app.get('/health', healthHandler);
+app.get('/api/analysis/health', healthHandler);
 
 app.use('/api/analysis-db', authenticateRequest, createAnalysisDbRouter({ store: analysisDbStore }));
 app.use(

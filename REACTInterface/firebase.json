@@ -6,7 +6,56 @@
       "**/.*",
       "**/node_modules/**"
     ],
+    "headers": [
+      {
+        "source": "**",
+        "headers": [
+          { "key": "X-Content-Type-Options", "value": "nosniff" },
+          { "key": "X-Frame-Options", "value": "SAMEORIGIN" },
+          { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }
+        ]
+      },
+      {
+        "source": "/index.html",
+        "headers": [
+          { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
+        ]
+      },
+      {
+        "source": "**/*.@(js|css|woff|woff2|svg|png|jpg|jpeg|webp|ico)",
+        "headers": [
+          { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
+        ]
+      },
+      {
+        "source": "/ketcher/**",
+        "headers": [
+          { "key": "Cache-Control", "value": "public, max-age=86400" }
+        ]
+      }
+    ],
     "rewrites": [
+      {
+        "source": "/api/analysis/**",
+        "run": {
+          "serviceId": "analysiscloud",
+          "region": "europe-west1"
+        }
+      },
+      {
+        "source": "/api/analysis-db/**",
+        "run": {
+          "serviceId": "analysiscloud",
+          "region": "europe-west1"
+        }
+      },
+      {
+        "source": "/api/**",
+        "run": {
+          "serviceId": "reactcloud",
+          "region": "europe-west1"
+        }
+      },
       {
         "source": "**",
         "destination": "/index.html"

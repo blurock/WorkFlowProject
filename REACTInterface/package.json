@@ -5,6 +5,7 @@
     "ng": "ng",
     "start": "ng serve",
     "build": "ng build",
+    "build:hosting": "ng build --configuration production && mkdir -p dist/reactinterface/browser/ketcher && cp -R ../ketcher/example/dist/standalone/. dist/reactinterface/browser/ketcher/",
     "watch": "ng build --watch --configuration development",
     "test": "ng test"
   },

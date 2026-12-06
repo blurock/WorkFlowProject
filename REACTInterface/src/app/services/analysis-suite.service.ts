@@ -280,7 +280,7 @@ export class AnalysisSuiteService {
   }
 
   public checkHealth(): Observable<AnalysisHealthResponse> {
-    return this.http.get<AnalysisHealthResponse>(`${this.baseUrl}/health`);
+    return this.http.get<AnalysisHealthResponse>(`${this.baseUrl}/api/analysis/health`);
   }
 
   // ---------------------------------------------------------------------------

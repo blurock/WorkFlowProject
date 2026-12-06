@@ -1,7 +1,14 @@
-ReactionPatternTest: 3 patterns
-oxygen
+ReactionPatternTest: 11 patterns
+NONE
 %%% ----------------------------------------------------
-H-Abstraction-Oxygen-Primary,\
-H-Abstraction-Oxygen-Secondary,\
-H-Abstraction-Oxygen-Tertiary,\
-:oxygen
+AlkoxyDecomp-(hh)(hhh),\
+AlkoxyDecomp-(hh)(rhh),\
+AlkoxyDecomp-(hh)(rrh),\
+AlkoxyDecomp-(hh)(rrr),\
+AlkoxyDecomp-(rh)(hhh),\
+AlkoxyDecomp-(rh)(rhh),\
+AlkoxyDecomp-(rh)(rrh),\
+AlkoxyDecomp-(rh)(rrr),\
+AlkoxyDecomp-(rr)(hhh),\
+AlkoxyDecomp-(rr)(rhh),\
+AlkoxyDecomp-(rr)(rrr)

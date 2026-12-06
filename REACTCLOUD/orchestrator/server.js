@@ -69,11 +69,23 @@ const firestore = new Firestore({ projectId: PROJECT_ID });
 
 const app = express();
 
-// Security Headers & Origin-Restricted CORS
-const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || 'https://blurock-database.web.app,https://blurock-database.firebaseapp.com,http://localhost:4200,http://127.0.0.1:4200,http://localhost:8085')
+// Security Headers, Origin-Restricted CORS & Hosting-Only Access Guard
+const DEFAULT_ALLOWED_ORIGINS = IS_CLOUD_RUN
+  ? 'https://blurock-database.web.app,https://blurock-database.firebaseapp.com'
+  : 'https://blurock-database.web.app,https://blurock-database.firebaseapp.com,http://localhost:4200,http://127.0.0.1:4200,http://localhost:8085';
+
+const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || DEFAULT_ALLOWED_ORIGINS)
   .split(',')
-  .map(o => o.trim())
+  .map(o => o.trim().replace(/\/$/, ''))
   .filter(Boolean);
+
+const ALLOWED_HOSTING_HOSTS = (process.env.ALLOWED_HOSTING_HOSTS || 'blurock-database.web.app,blurock-database.firebaseapp.com')
+  .split(',')
+  .map(h => h.trim().toLowerCase())
+  .filter(Boolean);
+
+const RESTRICT_TO_HOSTING = IS_CLOUD_RUN && process.env.RESTRICT_TO_HOSTING !== 'false';
+const ENFORCE_APP_CHECK = process.env.ENFORCE_APP_CHECK === 'true';
 
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -84,13 +96,54 @@ app.use((req, res, next) => {
 
 app.use(cors({
   origin: (origin, callback) => {
-    if (!origin || ALLOWED_ORIGINS.includes(origin) || (!IS_CLOUD_RUN && origin.startsWith('http://localhost:'))) {
+    if (!origin) return callback(null, true);
+    const cleanOrigin = origin.replace(/\/$/, '');
+    if (ALLOWED_ORIGINS.includes(cleanOrigin) || (!IS_CLOUD_RUN && /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(cleanOrigin))) {
       return callback(null, true);
     }
-    return callback(null, true); // Allow Firebase web origins while logging unknown origins
+    console.warn(`[CORS Blocked] Rejected request from disallowed origin: ${origin}`);
+    return callback(null, false);
   },
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: [
+    'Authorization',
+    'Content-Type',
+    'Accept',
+    'X-React-Data-Scope',
+    'X-React-View-Scope',
+    'X-React-Write-Scope',
+    'X-Analysis-Db-Scope',
+    'X-Session-Id',
+    'X-Firebase-AppCheck',
+    'X-React-Retry-Auth'
+  ],
   credentials: true
 }));
+
+// Restrict Cloud Run API calls to Firebase Hosting rewrites or explicitly allowed Hosting origins
+app.use((req, res, next) => {
+  if (!RESTRICT_TO_HOSTING) return next();
+  if (req.method === 'OPTIONS') return next();
+  if (req.path === '/api/health' || req.path === '/health') return next();
+  if (isLoopbackRequest(req)) return next();
+
+  const origin = String(req.headers.origin || '').replace(/\/$/, '');
+  const forwardedHost = String(req.headers['x-forwarded-host'] || '').split(',')[0].trim().toLowerCase();
+
+  const originAllowed = Boolean(origin && ALLOWED_ORIGINS.includes(origin));
+  const hostingRewriteAllowed = Boolean(forwardedHost && ALLOWED_HOSTING_HOSTS.includes(forwardedHost));
+
+  if (originAllowed || hostingRewriteAllowed) {
+    return next();
+  }
+
+  console.warn(`[Hosting Guard Blocked] path=${req.path} origin='${origin}' x-forwarded-host='${forwardedHost}'`);
+  return res.status(403).json({
+    error: 'Direct Cloud Run access is restricted to the hosted web application.',
+    code: 'HOSTING_ORIGIN_REQUIRED'
+  });
+});
+
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
@@ -157,6 +210,57 @@ let securityConfigCache = {
   updatedAt: new Date().toISOString()
 };
 let securityConfigLoadedAt = 0;
+
+let billingConfigCache = {
+  readOnlyMode: false,
+  pausedReason: null,
+  pausedAt: null,
+  budgetLimitEur: 20,
+  updatedAt: null
+};
+let billingConfigLoadedAt = 0;
+
+async function getBillingConfig(forceRefresh = false) {
+  if (!forceRefresh && Date.now() - billingConfigLoadedAt < 30000) {
+    return billingConfigCache;
+  }
+  try {
+    const snap = await firestore.doc('system_config/billing').get();
+    if (snap.exists) {
+      billingConfigCache = { ...billingConfigCache, ...snap.data() };
+    }
+    billingConfigLoadedAt = Date.now();
+  } catch (_) {}
+  return billingConfigCache;
+}
+
+function isComputeJobRequest(req) {
+  return req.method === 'POST' && req.path.startsWith('/api/run-');
+}
+
+async function verifyOptionalAppCheck(req, res) {
+  if (!ENFORCE_APP_CHECK || !firebaseInitialized) return true;
+  if (req.user?.isInternalIpc || isLoopbackRequest(req)) return true;
+  const appCheckToken = String(req.headers['x-firebase-appcheck'] || '').trim();
+  if (!appCheckToken) {
+    res.status(401).json({
+      error: 'App Check attestation token is required.',
+      code: 'APP_CHECK_REQUIRED'
+    });
+    return false;
+  }
+  try {
+    await admin.appCheck().verifyToken(appCheckToken);
+    return true;
+  } catch (err) {
+    console.warn(`[AppCheck Rejected] ${err.message}`);
+    res.status(401).json({
+      error: 'Invalid or expired App Check attestation token.',
+      code: 'APP_CHECK_INVALID'
+    });
+    return false;
+  }
+}
 
 async function getSecurityConfig() {
   if (Date.now() - securityConfigLoadedAt < 60000) {
@@ -530,6 +634,9 @@ async function authenticateUser(req, res, next) {
   }
 
   try {
+    const appCheckOk = await verifyOptionalAppCheck(req, res);
+    if (!appCheckOk) return;
+
     const decodedToken = await admin.auth().verifyIdToken(token);
     const profile = await resolveAndSyncUserProfile(decodedToken);
 
@@ -541,6 +648,18 @@ async function authenticateUser(req, res, next) {
     }
 
     req.user = profile;
+
+    // Graceful monthly billing safety pause (read-only browsing & Admin jobs remain allowed)
+    if (isComputeJobRequest(req) && !profile.isAdmin) {
+      const billing = await getBillingConfig();
+      if (billing.readOnlyMode === true) {
+        return res.status(503).json({
+          error: billing.pausedReason || 'Compute jobs are temporarily paused due to monthly budget limits. Read-only browsing and downloads remain available.',
+          code: 'BILLING_PAUSED'
+        });
+      }
+    }
+
     const rateCheck = await trackUserActivityAndCheckQuotas(req, res);
     if (!rateCheck.allowed) return;
     return next();
@@ -5193,6 +5312,42 @@ app.get('/api/db/scopeInfo', authenticateUser, (req, res) => {
     });
   } catch (err) {
     return res.status(err.statusCode || 500).json({ error: err.message });
+  }
+});
+
+/**
+ * GET /api/billing/status & POST /api/admin/billing/mode
+ * Expose and manage graceful read-only budget safety pause (system_config/billing).
+ */
+app.get('/api/billing/status', authenticateUser, async (_req, res) => {
+  try {
+    const billing = await getBillingConfig(true);
+    return res.json({ ok: true, ...billing });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+app.post('/api/admin/billing/mode', authenticateUser, requireAdmin, async (req, res) => {
+  try {
+    const readOnlyMode = Boolean(req.body?.readOnlyMode);
+    const pausedReason = readOnlyMode
+      ? String(req.body?.pausedReason || 'Compute jobs temporarily paused by Administrator.')
+      : null;
+    const nowIso = new Date().toISOString();
+    const payload = {
+      readOnlyMode,
+      pausedReason,
+      pausedAt: readOnlyMode ? nowIso : null,
+      updatedAt: nowIso,
+      updatedBy: req.user.uid
+    };
+    await firestore.doc('system_config/billing').set(payload, { merge: true });
+    billingConfigCache = { ...billingConfigCache, ...payload };
+    billingConfigLoadedAt = Date.now();
+    return res.json({ ok: true, ...billingConfigCache });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message });
   }
 });
 

@@ -21,8 +21,10 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const isOrchestratorApi = !isGcsSignedUrl && (
     req.url.includes('/api/') ||
     req.url.startsWith('http://localhost:8085') ||
+    req.url.startsWith('http://localhost:8086') ||
     req.url.includes('.run.app')
   );
+  const isHealthCheck = req.url.includes('/api/health') || req.url.includes('/api/analysis/health');
 
   let outgoingReq = req;
   if (token && isOrchestratorApi) {
@@ -33,7 +35,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
       'X-React-Write-Scope': typeof authService.activeWriteScope === 'function' ? authService.activeWriteScope() : 'personal'
     };
     outgoingReq = req.clone({ setHeaders: headers });
-  } else if (!token && isOrchestratorApi && !req.url.includes('/api/health')) {
+  } else if (!token && isOrchestratorApi && !isHealthCheck) {
     console.error('[AuthInterceptor] Request blocked: Valid authenticated user is required for Orchestrator API calls.');
     authService.triggerSessionExpired('Authentication required. Please sign in with an authorized account.');
     return throwError(() => new HttpErrorResponse({

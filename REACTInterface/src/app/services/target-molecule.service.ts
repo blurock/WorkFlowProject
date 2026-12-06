@@ -105,12 +105,19 @@ export class TargetMoleculeService {
     const cleanName = isTemp ? `Temp_${Date.now()}` : rawName;
     const sdfFilename = `${cleanName}.sdf`;
 
-    // Ensure the title line (line 1) of the SDF matches cleanName so chemdb registers it under cleanName
+    // Ensure the canonical REACT SDF 3-line header matches cleanName:
+    //   Line 1 (index 0): numeric ID (parsed via ConvertStringToInteger in molread.c)
+    //   Line 2 (index 1): program/type (e.g. "  -REACTCLOUD-  Molecule")
+    //   Line 3 (index 2): molecule Name (parsed via IsolateNextWord in molread.c)
     let adjustedSdf = sdfContent;
     if (adjustedSdf && adjustedSdf.trim()) {
-      const firstNewline = adjustedSdf.indexOf('\n');
-      if (firstNewline > 0) {
-        adjustedSdf = cleanName + adjustedSdf.substring(firstNewline);
+      const lines = adjustedSdf.split(/\r?\n/);
+      if (lines.length >= 3) {
+        if (!/^\s*\d+\s*$/.test(lines[0])) {
+          lines[0] = '1';
+        }
+        lines[2] = cleanName;
+        adjustedSdf = lines.join('\n');
       }
     }
 
