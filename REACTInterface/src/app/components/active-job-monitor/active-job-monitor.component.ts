@@ -29,7 +29,7 @@ export class ActiveJobMonitorComponent {
     this.jobMonitor.cancelJob(job.jobId);
   }
 
-  public onContinueJob(job: TrackedJob): void {
-    this.jobMonitor.extendJob(job.jobId);
+  public onContinueJob(job: TrackedJob, untilComplete: boolean = false): void {
+    this.jobMonitor.extendJob(job.jobId, untilComplete);
   }
 }

@@ -5504,7 +5504,9 @@ app.get('/api/jobs/:jobId/status', authenticateUser, (req, res) => {
 });
 
 app.post('/api/jobs/:jobId/extend', authenticateUser, (req, res) => {
-  const out = jobControl.extendJob(req.params.jobId, req.user.uid, Boolean(req.user.isAdmin));
+  const out = jobControl.extendJob(req.params.jobId, req.user.uid, Boolean(req.user.isAdmin), {
+    untilComplete: Boolean(req.body?.untilComplete)
+  });
   if (!out.ok) return res.status(out.status || 400).json(out);
   return res.json(out);
 });

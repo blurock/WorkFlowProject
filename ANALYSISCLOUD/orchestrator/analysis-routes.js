@@ -56,7 +56,9 @@ function createAnalysisRouter({
 
   router.post('/jobs/:jobId/extend', (req, res) => {
     if (!jobControl) return res.status(404).json({ ok: false, error: 'Job control unavailable' });
-    const out = jobControl.extendJob(req.params.jobId, req.user.uid, Boolean(req.user.isAdmin));
+    const out = jobControl.extendJob(req.params.jobId, req.user.uid, Boolean(req.user.isAdmin), {
+      untilComplete: Boolean(req.body?.untilComplete)
+    });
     if (!out.ok) return res.status(out.status || 400).json(out);
     return res.json(out);
   });

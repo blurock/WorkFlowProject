@@ -39,18 +39,21 @@ export class MechanismPathSetsService {
   /**
    * Lists all MechanismPathSet records stored in Firestore (respecting active view scope)
    */
-  public listPathSets(): Observable<PathSetSummaryItem[]> {
+  public listPathSets(forceRefresh: boolean = false): Observable<PathSetSummaryItem[]> {
     const url = `${this.baseUrl}/api/db/listSummary`;
     return this.http.post<{ found: boolean; records: PathSetSummaryItem[] }>(url, {
       dbName: 'MechanismPathSet',
-      fields: ['Name', 'Title', 'Description', 'Paths', 'TargetMolecule', 'scope', 'overridesSystem']
+      fields: ['Name', 'Title', 'Description', 'Paths', 'Count', 'TargetMolecule', 'scope', 'overridesSystem'],
+      forceRefresh
     }).pipe(
       map(res => {
         if (!res || !res.records) return [];
-        return res.records.map(r => ({
-          ...r,
-          Count: Array.isArray((r as any).Paths) ? (r as any).Paths.length : ((r as any).Count || 0)
-        }));
+        return res.records
+          .map(r => ({
+            ...r,
+            Count: Array.isArray((r as any).Paths) ? (r as any).Paths.length : ((r as any).Count || 0)
+          }))
+          .sort((a, b) => String(a.Name || '').localeCompare(String(b.Name || '')));
       }),
       catchError(err => {
         console.error('[MechanismPathSetsService] listPathSets error:', err);

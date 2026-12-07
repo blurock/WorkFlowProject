@@ -87,21 +87,64 @@
                       <mat-icon color="accent">alt_route</mat-icon>
                       <span>Mechanism Paths ({{ selectedPaths.length }})</span>
                     </h4>
+                  </div>
 
-                    <!-- Optional Saved Path Set quick-loader -->
-                    <mat-form-field
-                      appearance="outline"
-                      class="path-set-select"
-                      *ngIf="availablePathSets.length > 0">
-                      <mat-label>Load Path Set</mat-label>
+                  <!-- Prominent Saved Mechanism Path Set Selector (e.g. StandardLowTemperatureHexadecaneV1) -->
+                  <div class="path-set-selector-row mt-2">
+                    <mat-form-field appearance="outline" class="path-set-select-full">
+                      <mat-label>Select Mechanism Path Set (from Database)</mat-label>
                       <mat-select
                         [(ngModel)]="selectedPathSetName"
-                        (selectionChange)="loadSelectedPathSet($event.value)">
+                        (selectionChange)="loadSelectedPathSet($event.value)"
+                        [disabled]="isPathSetsLoading"
+                        placeholder="Choose a saved path set (e.g. StandardLowTemperatureHexadecaneV1)...">
+                        <mat-option *ngIf="availablePathSets.length === 0" disabled>
+                          {{ isPathSetsLoading ? 'Loading path sets...' : 'No saved path sets found' }}
+                        </mat-option>
                         <mat-option *ngFor="let ps of availablePathSets" [value]="ps.Name">
-                          {{ ps.Name }}<ng-container *ngIf="ps.Count !== undefined"> ({{ ps.Count }})</ng-container>
+                          <div class="pathset-opt-row">
+                            <mat-icon color="accent" class="pathset-opt-icon">collections_bookmark</mat-icon>
+                            <span class="pathset-opt-name">{{ ps.Title || ps.Name }}</span>
+                            <span class="pathset-opt-count" *ngIf="ps.Count">({{ ps.Count }} paths)</span>
+                            <span class="pathset-scope-badge" [class.system]="ps.scope === 'system'">
+                              {{ (ps.scope || 'system') | uppercase }}
+                            </span>
+                          </div>
                         </mat-option>
                       </mat-select>
+                      <mat-hint *ngIf="selectedPathSetName">
+                        Loaded Path Set: <strong>{{ selectedPathSetName }}</strong>
+                        <ng-container *ngIf="loadedPathSetDescription"> &mdash; {{ loadedPathSetDescription }}</ng-container>
+                      </mat-hint>
+                      <mat-hint *ngIf="!selectedPathSetName">
+                        Pick a saved Mechanism Path Set (e.g. StandardLowTemperatureHexadecaneV1) to load all its pathways at once
+                      </mat-hint>
                     </mat-form-field>
+
+                    <button
+                      mat-icon-button
+                      type="button"
+                      class="refresh-pathsets-btn"
+                      (click)="loadSavedPathSets(true)"
+                      [disabled]="isPathSetsLoading"
+                      matTooltip="Refresh saved Mechanism Path Sets from database">
+                      <mat-icon>refresh</mat-icon>
+                    </button>
+                  </div>
+
+                  <div
+                    class="pathset-target-hint"
+                    *ngIf="loadedPathSetTargetMolecule && !selectedMolecules.includes(loadedPathSetTargetMolecule)">
+                    <mat-icon>science</mat-icon>
+                    <span>This Path Set targets <strong>{{ loadedPathSetTargetMolecule }}</strong>.</span>
+                    <button
+                      mat-stroked-button
+                      color="primary"
+                      type="button"
+                      class="apply-target-btn"
+                      (click)="applyPathSetTargetMolecule()">
+                      Use {{ loadedPathSetTargetMolecule }}
+                    </button>
                   </div>
 
                   <mat-form-field appearance="outline" class="w-100 mt-2">

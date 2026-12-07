@@ -802,6 +802,29 @@ function createScopedDatabaseResolver({ firestore, storage = null, bucketName = 
     const selectFields = Array.isArray(fields) && fields.length > 0 ? fields : ['ID', 'Name'];
     const fieldsKey = [...selectFields].sort().join(',');
 
+    const buildSummaryRow = (doc, scopeLabel) => {
+      const d = doc.data() || {};
+      const idVal = d.ID !== undefined ? d.ID : (d.keyId !== undefined ? d.keyId : Number(doc.id) || 0);
+      const nameVal = String(d.Name || d.key || doc.id).trim();
+      if (!nameVal) return null;
+      const extraFields = {};
+      for (const f of selectFields) {
+        if (d[f] !== undefined) {
+          extraFields[f] = d[f];
+        }
+      }
+      return {
+        ...extraFields,
+        ID: Number(idVal),
+        Name: nameVal,
+        docId: doc.id,
+        scope: scopeLabel,
+        isSystem: scopeLabel === 'system',
+        isPersonal: scopeLabel !== 'system',
+        overridesSystem: false
+      };
+    };
+
     const loadNamespaceMap = async (targetUid, scopeLabel) => {
       if (scopeLabel === 'system') {
         const cacheKey = `${dbName}::${fieldsKey}`;
@@ -813,19 +836,8 @@ function createScopedDatabaseResolver({ firestore, storage = null, bucketName = 
         const colRef = firestore.collection(`users/${targetUid}/databases/${dbName}/records`);
         const querySnap = await colRef.select(...selectFields).get();
         querySnap.forEach(doc => {
-          const d = doc.data() || {};
-          const idVal = d.ID !== undefined ? d.ID : (d.keyId !== undefined ? d.keyId : Number(doc.id) || 0);
-          const nameVal = String(d.Name || d.key || doc.id).trim();
-          if (!nameVal) return;
-          map.set(nameVal, {
-            ID: Number(idVal),
-            Name: nameVal,
-            docId: doc.id,
-            scope: scopeLabel,
-            isSystem: true,
-            isPersonal: false,
-            overridesSystem: false
-          });
+          const row = buildSummaryRow(doc, scopeLabel);
+          if (row) map.set(row.Name, row);
         });
         systemSummaryCache.set(cacheKey, { map, loadedAt: Date.now() });
         return { map, fromCache: false };
@@ -835,19 +847,8 @@ function createScopedDatabaseResolver({ firestore, storage = null, bucketName = 
       const colRef = firestore.collection(`users/${targetUid}/databases/${dbName}/records`);
       const querySnap = await colRef.select(...selectFields).get();
       querySnap.forEach(doc => {
-        const d = doc.data() || {};
-        const idVal = d.ID !== undefined ? d.ID : (d.keyId !== undefined ? d.keyId : Number(doc.id) || 0);
-        const nameVal = String(d.Name || d.key || doc.id).trim();
-        if (!nameVal) return;
-        map.set(nameVal, {
-          ID: Number(idVal),
-          Name: nameVal,
-          docId: doc.id,
-          scope: scopeLabel,
-          isSystem: false,
-          isPersonal: true,
-          overridesSystem: false
-        });
+        const row = buildSummaryRow(doc, scopeLabel);
+        if (row) map.set(row.Name, row);
       });
       return { map, fromCache: false };
     };

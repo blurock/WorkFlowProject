@@ -5,7 +5,7 @@
  *  - Explicit Stop/Cancel (`POST .../jobs/:jobId/cancel`) killing the full process group
  *  - Interactive "Continue?" soft checkpoint (`POST .../jobs/:jobId/extend`)
  *  - Objective runaway protection:
- *      * Output stall timeout (default 90s with 0 stdout/stderr bytes)
+ *      * Output stall timeout (default 300s / 5 min with 0 stdout/stderr bytes; 600s / 10 min for Admin)
  *      * Infinite log flood cap (default 50 MB stdout+stderr)
  *      * Linux `/proc/<pid>/status` RSS memory watchdog (default 1600 MB on 2 GiB Cloud Run)
  *      * Hard per-job timeout ceiling
@@ -56,11 +56,12 @@ function sanitizeClientJobId(raw) {
 
 function createJobControlManager({
   serviceName = 'reactcloud',
-  defaultSoftCheckpointMs = Number(process.env.JOB_SOFT_CHECKPOINT_MS || 120000),
-  defaultHardTimeoutMs = Number(process.env.JOB_HARD_TIMEOUT_MS || 300000),
+  defaultSoftCheckpointMs = Number(process.env.JOB_SOFT_CHECKPOINT_MS || 180000),
+  defaultHardTimeoutMs = Number(process.env.JOB_HARD_TIMEOUT_MS || 600000),
   adminHardTimeoutMs = Number(process.env.ADMIN_JOB_HARD_TIMEOUT_MS || 1800000),
-  checkpointGraceMs = Number(process.env.JOB_CHECKPOINT_GRACE_MS || 35000),
-  stallTimeoutMs = Number(process.env.JOB_STALL_TIMEOUT_MS || 90000),
+  checkpointGraceMs = Number(process.env.JOB_CHECKPOINT_GRACE_MS || 90000),
+  stallTimeoutMs = Number(process.env.JOB_STALL_TIMEOUT_MS || 300000),
+  adminStallTimeoutMs = Number(process.env.ADMIN_JOB_STALL_TIMEOUT_MS || 600000),
   maxOutputBytes = Number(process.env.JOB_MAX_OUTPUT_BYTES || 50 * 1024 * 1024),
   maxRssMB = Number(process.env.JOB_MAX_RSS_MB || 1600),
   pollIntervalMs = Number(process.env.JOB_WATCHDOG_POLL_MS || 2000),
@@ -115,6 +116,7 @@ function createJobControlManager({
       checkpointRemainingSec: job.checkpointPending && job.checkpointDeadlineAt
         ? Math.max(0, Math.ceil((job.checkpointDeadlineAt - now) / 1000))
         : 0,
+      checkpointGraceSec: Math.max(1, Math.round(checkpointGraceMs / 1000)),
       canExtend: job.status === 'running' && (elapsedMs + 5000 < job.hardTimeoutMs),
       extendCount: job.extendCount,
       terminationReason: job.terminationReason,
@@ -186,7 +188,7 @@ function createJobControlManager({
       softCheckpointMs: resolvedSoft,
       nextCheckpointAtMs: resolvedSoft > 0 && resolvedSoft < resolvedHard ? resolvedSoft : resolvedHard,
       hardTimeoutMs: resolvedHard,
-      stallTimeoutMs: Number(customStallMs || stallTimeoutMs),
+      stallTimeoutMs: Number(customStallMs !== undefined ? customStallMs : (isAdmin ? Math.max(stallTimeoutMs, adminStallTimeoutMs) : stallTimeoutMs)),
       maxOutputBytes: Number(customMaxOut || maxOutputBytes),
       maxRssMB: Number(customMaxRss || maxRssMB),
       checkpointPending: false,
@@ -343,7 +345,7 @@ function createJobControlManager({
     return { ok: true, found: false, job: null };
   }
 
-  function extendJob(jobId, callerUid, isAdmin = false) {
+  function extendJob(jobId, callerUid, isAdmin = false, options = {}) {
     const job = activeJobs.get(String(jobId));
     const auth = authorizeJobAccess(job, callerUid, isAdmin);
     if (!auth.ok) return auth;
@@ -353,14 +355,22 @@ function createJobControlManager({
 
     const now = Date.now();
     const elapsedMs = now - job.startedAt;
+    const untilComplete = Boolean(options?.untilComplete);
     job.checkpointPending = false;
     job.checkpointDeadlineAt = null;
     job.lastOutputAt = now;
     job.extendCount += 1;
-    job.nextCheckpointAtMs = Math.min(elapsedMs + job.softCheckpointMs, job.hardTimeoutMs);
 
-    console.log(`[JobControl:${serviceName}] Extended job ${job.jobId} (extendCount=${job.extendCount}, nextCheckpoint=${Math.round(job.nextCheckpointAtMs / 1000)}s)`);
-    return { ok: true, extended: true, job: snapshotJob(job) };
+    if (untilComplete) {
+      job.nextCheckpointAtMs = job.hardTimeoutMs;
+    } else {
+      // Extend by at least 5 minutes (or softCheckpointMs if testing with small values)
+      const extendStepMs = job.softCheckpointMs >= 60000 ? Math.max(job.softCheckpointMs, 300000) : job.softCheckpointMs;
+      job.nextCheckpointAtMs = Math.min(elapsedMs + extendStepMs, job.hardTimeoutMs);
+    }
+
+    console.log(`[JobControl:${serviceName}] Extended job ${job.jobId} (extendCount=${job.extendCount}, untilComplete=${untilComplete}, nextCheckpoint=${Math.round(job.nextCheckpointAtMs / 1000)}s)`);
+    return { ok: true, extended: true, untilComplete, job: snapshotJob(job) };
   }
 
   function cancelJob(jobId, callerUid, isAdmin = false) {

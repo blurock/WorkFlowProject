@@ -15,6 +15,7 @@ export interface TrackedJob {
   stdoutBytes: number;
   checkpointPending: boolean;
   checkpointRemainingSec: number;
+  checkpointGraceSec: number;
   checkpointDeadlineAtMs: number | null;
   canExtend: boolean;
   extendCount: number;
@@ -37,6 +38,7 @@ interface JobStatusApiResponse {
     checkpointPending: boolean;
     checkpointDeadlineAt: string | null;
     checkpointRemainingSec: number;
+    checkpointGraceSec?: number;
     canExtend: boolean;
     extendCount: number;
   } | null;
@@ -77,6 +79,7 @@ export class JobMonitorService {
       stdoutBytes: 0,
       checkpointPending: false,
       checkpointRemainingSec: 0,
+      checkpointGraceSec: 90,
       checkpointDeadlineAtMs: null,
       canExtend: true,
       extendCount: 0,
@@ -112,7 +115,7 @@ export class JobMonitorService {
     });
   }
 
-  public extendJob(jobId: string): void {
+  public extendJob(jobId: string, untilComplete: boolean = false): void {
     const target = this.activeJobs().find(j => j.jobId === jobId);
     if (!target || target.isExtending || target.isCancelling) return;
 
@@ -121,7 +124,7 @@ export class JobMonitorService {
     );
 
     const url = `${this.getJobApiPrefix(target.service)}/${encodeURIComponent(jobId)}/extend`;
-    this.http.post<any>(url, {}).subscribe({
+    this.http.post<any>(url, { untilComplete }).subscribe({
       next: (res) => {
         const updated = res?.job;
         this.activeJobs.update(list =>
@@ -204,6 +207,7 @@ export class JobMonitorService {
                     checkpointPending: Boolean(srv.checkpointPending),
                     checkpointDeadlineAtMs: srv.checkpointDeadlineAt ? new Date(srv.checkpointDeadlineAt).getTime() : null,
                     checkpointRemainingSec: srv.checkpointRemainingSec || 0,
+                    checkpointGraceSec: srv.checkpointGraceSec || j.checkpointGraceSec || 90,
                     canExtend: srv.canExtend !== false,
                     extendCount: srv.extendCount || 0
                   }

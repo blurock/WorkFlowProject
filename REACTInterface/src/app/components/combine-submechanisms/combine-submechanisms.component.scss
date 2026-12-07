@@ -63,9 +63,48 @@
     gap: 8px;
   }
 
-  .path-set-select {
-    min-width: 200px;
-    margin-bottom: -16px;
+  .path-set-selector-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+
+    .path-set-select-full {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .refresh-pathsets-btn {
+      margin-top: 8px;
+      flex-shrink: 0;
+    }
+  }
+
+  .pathset-target-hint {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    border-radius: 6px;
+    padding: 6px 10px;
+    margin-bottom: 6px;
+    font-size: 0.84rem;
+    color: #1e40af;
+
+    mat-icon {
+      font-size: 18px;
+      width: 18px;
+      height: 18px;
+    }
+
+    .apply-target-btn {
+      margin-left: auto;
+      height: 28px;
+      line-height: 26px;
+      font-size: 0.78rem;
+      padding: 0 10px;
+    }
   }
 
   .grid-chip-set {
@@ -569,5 +608,48 @@
   }
   to {
     transform: rotate(360deg);
+  }
+}
+
+.pathset-opt-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+
+  .pathset-opt-icon {
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+  }
+
+  .pathset-opt-name {
+    font-weight: 500;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .pathset-opt-count {
+    font-size: 0.78rem;
+    color: #64748b;
+    flex-shrink: 0;
+  }
+
+  .pathset-scope-badge {
+    font-size: 0.68rem;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: #fef3c7;
+    color: #92400e;
+    flex-shrink: 0;
+
+    &.system {
+      background: #e0f2fe;
+      color: #0369a1;
+    }
   }
 }

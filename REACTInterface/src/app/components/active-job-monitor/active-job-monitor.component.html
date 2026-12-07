@@ -53,7 +53,7 @@
     <mat-progress-bar
       mode="determinate"
       color="accent"
-      [value]="(cpJob.checkpointRemainingSec / 35) * 100"
+      [value]="(cpJob.checkpointRemainingSec / (cpJob.checkpointGraceSec || 90)) * 100"
       class="countdown-bar">
     </mat-progress-bar>
 
@@ -69,13 +69,23 @@
       </button>
 
       <button
+        mat-stroked-button
+        color="primary"
+        type="button"
+        (click)="onContinueJob(cpJob, false)"
+        [disabled]="cpJob.isExtending || !cpJob.canExtend">
+        <mat-icon>more_time</mat-icon>
+        <span>{{ cpJob.isExtending ? 'Extending...' : 'Continue (+5 min)' }}</span>
+      </button>
+
+      <button
         mat-raised-button
         color="primary"
         type="button"
-        (click)="onContinueJob(cpJob)"
+        (click)="onContinueJob(cpJob, true)"
         [disabled]="cpJob.isExtending || !cpJob.canExtend">
         <mat-icon>play_arrow</mat-icon>
-        <span>{{ cpJob.isExtending ? 'Extending...' : 'Continue Running' }}</span>
+        <span>{{ cpJob.isExtending ? 'Extending...' : 'Run to Completion' }}</span>
       </button>
     </div>
   </div>

@@ -118,7 +118,10 @@ export class CombineSubmechanismsComponent implements OnInit {
   // Saved Path Sets quick-loader
   public availablePathSets: PathSetSummaryItem[] = [];
   public selectedPathSetName: string = '';
+  public loadedPathSetDescription: string = '';
+  public loadedPathSetTargetMolecule: string = '';
   public isPathSetsLoading: boolean = false;
+  private moleculesCustomizedByUser: boolean = false;
 
   public availablePaths: string[] = [];
   public groupedPathsToAdd: GroupedPathway[] = [];
@@ -251,9 +254,9 @@ export class CombineSubmechanismsComponent implements OnInit {
     });
   }
 
-  public loadSavedPathSets(): void {
+  public loadSavedPathSets(forceRefresh: boolean = false): void {
     this.isPathSetsLoading = true;
-    this.pathSetsService.listPathSets().subscribe({
+    this.pathSetsService.listPathSets(forceRefresh).subscribe({
       next: (sets) => {
         this.availablePathSets = sets || [];
         this.isPathSetsLoading = false;
@@ -266,15 +269,35 @@ export class CombineSubmechanismsComponent implements OnInit {
 
   public loadSelectedPathSet(setName: string): void {
     if (!setName) return;
+    this.selectedPathSetName = setName;
     this.pathSetsService.fetchPathSet(setName).subscribe({
       next: (ps) => {
         const paths = ps?.Paths || [];
-        if (paths.length === 0) return;
+        if (paths.length === 0) {
+          this.snackBar.open(`Path set "${setName}" contains no pathways.`, 'Close', { duration: 3000 });
+          return;
+        }
         this.selectedPaths = [...paths];
+        this.loadedPathSetDescription = ps?.Description || '';
+        this.loadedPathSetTargetMolecule = (ps?.TargetMolecule || '').trim();
+
+        // If the Path Set specifies a default TargetMolecule and user hasn't customized molecules yet, apply it
+        if (
+          this.loadedPathSetTargetMolecule &&
+          !this.moleculesCustomizedByUser &&
+          this.selectedMolecules.length === 1 &&
+          this.selectedMolecules[0] === 'propane'
+        ) {
+          this.selectedMolecules = [this.loadedPathSetTargetMolecule];
+          this.maybeUpdateAutoCombinedName();
+        }
+
         this.filterPathsToAdd(this.pathInput);
-        this.snackBar.open(`Loaded ${paths.length} pathway(s) from set "${setName}".`, 'OK', {
-          duration: 2500
-        });
+        this.snackBar.open(
+          `Loaded ${paths.length} pathway(s) from Path Set "${ps?.Title || setName}".`,
+          'OK',
+          { duration: 3000 }
+        );
       },
       error: (err: any) => {
         this.snackBar.open(
@@ -284,6 +307,17 @@ export class CombineSubmechanismsComponent implements OnInit {
         );
       }
     });
+  }
+
+  public applyPathSetTargetMolecule(): void {
+    const mol = (this.loadedPathSetTargetMolecule || '').trim();
+    if (!mol) return;
+    if (!this.selectedMolecules.includes(mol)) {
+      this.selectedMolecules = [mol];
+      this.moleculesCustomizedByUser = true;
+      this.maybeUpdateAutoCombinedName();
+      this.snackBar.open(`Selected molecule set to "${mol}".`, 'OK', { duration: 2000 });
+    }
   }
 
   public loadDatabaseMechanisms(recheckAfter = true): void {
@@ -377,6 +411,7 @@ export class CombineSubmechanismsComponent implements OnInit {
     if (!target) return;
     if (!this.selectedMolecules.includes(target)) {
       this.selectedMolecules.push(target);
+      this.moleculesCustomizedByUser = true;
       this.maybeUpdateAutoCombinedName();
       this.snackBar.open(`Added molecule "${target}".`, 'OK', { duration: 1800 });
     }
@@ -387,6 +422,7 @@ export class CombineSubmechanismsComponent implements OnInit {
     const idx = this.selectedMolecules.indexOf(molName);
     if (idx !== -1) {
       this.selectedMolecules.splice(idx, 1);
+      this.moleculesCustomizedByUser = true;
       this.maybeUpdateAutoCombinedName();
     }
   }

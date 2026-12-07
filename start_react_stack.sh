@@ -16,8 +16,10 @@ INTERFACE_DIR="${WORKSPACE_DIR}/REACTInterface"
 KETCHER_DIR="${WORKSPACE_DIR}/ketcher"
 
 ORCH_PORT=8085
+ANALYSIS_PORT=8086
 FRONTEND_PORT=4200
 KETCHER_PORT=4002
+ANALYSIS_SCRIPT="${WORKSPACE_DIR}/start_analysis_stack.sh"
 
 ORCH_LOG="/tmp/react_orchestrator.log"
 FRONTEND_LOG="/tmp/react_frontend.log"
@@ -82,7 +84,46 @@ check_status() {
     else
         echo -e "  [${RED}STOPPED${NC}] REACTInterface Frontend (Port ${FRONTEND_PORT})"
     fi
+
+    # 4. AnalysisCloud (Docker)
+    if is_port_in_use "$ANALYSIS_PORT"; then
+        echo -e "  [${GREEN}RUNNING${NC}] AnalysisCloud Orchestrator (Port ${ANALYSIS_PORT}, Docker)"
+        echo -e "           URL: http://localhost:${ANALYSIS_PORT}/health"
+    else
+        echo -e "  [${RED}STOPPED${NC}] AnalysisCloud Orchestrator (Port ${ANALYSIS_PORT}, Docker)"
+    fi
     echo ""
+}
+
+stop_analysis() {
+    if [ -x "$ANALYSIS_SCRIPT" ] && command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+        "$ANALYSIS_SCRIPT" --stop
+    fi
+}
+
+ensure_analysis_running() {
+    local rebuild_analysis="$1"
+    echo -e "\n${BOLD}[4/4] Checking AnalysisCloud Orchestrator (Port ${ANALYSIS_PORT}, Docker)...${NC}"
+    if [ ! -x "$ANALYSIS_SCRIPT" ]; then
+        echo -e "  [${YELLOW}SKIPPED${NC}] ${ANALYSIS_SCRIPT} not found."
+        return 0
+    fi
+    if ! command -v docker >/dev/null 2>&1 || ! docker info >/dev/null 2>&1; then
+        echo -e "  [${YELLOW}WARNING${NC}] Docker daemon is not running — cannot start AnalysisCloud on port ${ANALYSIS_PORT}."
+        echo "            Start Docker Desktop, then run ./start_analysis_stack.sh --start"
+        return 0
+    fi
+    if [ "$rebuild_analysis" != true ] && is_port_in_use "$ANALYSIS_PORT"; then
+        echo -e "  [${GREEN}ALREADY RUNNING${NC}] AnalysisCloud Orchestrator is active on port ${ANALYSIS_PORT}"
+        return 0
+    fi
+    if [ "$rebuild_analysis" = true ] || ! docker image inspect analysiscloud:dev >/dev/null 2>&1; then
+        echo "  Building & starting AnalysisCloud container..."
+        "$ANALYSIS_SCRIPT"
+    else
+        echo "  Starting AnalysisCloud container (reusing analysiscloud:dev image)..."
+        "$ANALYSIS_SCRIPT" --start
+    fi
 }
 
 stop_services() {
@@ -154,36 +195,73 @@ build_backend() {
 
 # Process Command Line Arguments
 FORCE_BUILD=false
-case "${1:-}" in
-    --status)
-        check_status
-        exit 0
-        ;;
-    --stop)
-        stop_services
-        exit 0
-        ;;
-    --restart)
-        stop_services
-        ;;
-    --restart-orchestrator)
-        stop_orchestrator
-        ;;
-    --build)
-        FORCE_BUILD=true
-        ;;
-    --help)
-        echo "Usage: ./start_react_stack.sh [OPTION]"
-        echo "Options:"
-        echo "  (none)                  Start all missing services"
-        echo "  --status                Check status of all stack services"
-        echo "  --stop                  Stop all running stack services"
-        echo "  --restart               Stop and restart all stack services"
-        echo "  --restart-orchestrator  Restart only the Node.js orchestrator (port 8085)"
-        echo "  --build                 Rebuild C backend binary before starting"
-        exit 0
-        ;;
-esac
+INCLUDE_ANALYSIS=false
+DO_RESTART=false
+DO_RESTART_ORCH=false
+DO_STOP=false
+
+for arg in "$@"; do
+    case "$arg" in
+        --status)
+            check_status
+            exit 0
+            ;;
+        --stop)
+            DO_STOP=true
+            ;;
+        --stop-all)
+            DO_STOP=true
+            INCLUDE_ANALYSIS=true
+            ;;
+        --restart)
+            DO_RESTART=true
+            ;;
+        --restart-all)
+            DO_RESTART=true
+            INCLUDE_ANALYSIS=true
+            ;;
+        --restart-orchestrator)
+            DO_RESTART_ORCH=true
+            ;;
+        --all)
+            INCLUDE_ANALYSIS=true
+            ;;
+        --build)
+            FORCE_BUILD=true
+            ;;
+        --help)
+            echo "Usage: ./start_react_stack.sh [OPTIONS]"
+            echo "Options:"
+            echo "  (none)                  Start missing REACT stack services (8085, 4002, 4200)"
+            echo "  --all                   Start both REACT stack and AnalysisCloud Docker (8086)"
+            echo "  --status                Check status of all services (including AnalysisCloud)"
+            echo "  --stop                  Stop REACT stack services"
+            echo "  --stop-all              Stop both REACT stack and AnalysisCloud"
+            echo "  --restart               Stop and restart REACT stack services"
+            echo "  --restart-all           Stop and restart both REACT stack and AnalysisCloud"
+            echo "  --restart-orchestrator  Restart only the REACT Node.js orchestrator (port 8085)"
+            echo "  --build                 Rebuild C backend binary (and AnalysisCloud image with --all)"
+            exit 0
+            ;;
+    esac
+done
+
+if [ "$DO_STOP" = true ]; then
+    stop_services
+    if [ "$INCLUDE_ANALYSIS" = true ]; then
+        stop_analysis
+    fi
+    exit 0
+fi
+
+if [ "$DO_RESTART" = true ]; then
+    stop_services
+    if [ "$INCLUDE_ANALYSIS" = true ]; then
+        stop_analysis
+    fi
+elif [ "$DO_RESTART_ORCH" = true ]; then
+    stop_orchestrator
+fi
 
 echo -e "${BOLD}${CYAN}======================================================${NC}"
 echo -e "${BOLD}${CYAN}      REACTInterface & REACTCLOUD Startup             ${NC}"
@@ -273,14 +351,24 @@ else
     echo "  (Frontend compilation usually takes ~10-15 seconds)"
 fi
 
+# Step 5: Optional AnalysisCloud Docker Stack (--all)
+if [ "$INCLUDE_ANALYSIS" = true ]; then
+    ensure_analysis_running "$FORCE_BUILD"
+fi
+
 echo -e "\n${BOLD}${GREEN}======================================================${NC}"
 echo -e "${BOLD}${GREEN}   REACT Stack successfully initialized!              ${NC}"
 echo -e "${BOLD}${GREEN}======================================================${NC}"
 echo -e "  - ${BOLD}REACTInterface Frontend:${NC} http://localhost:${FRONTEND_PORT}"
 echo -e "  - ${BOLD}Orchestrator Backend:${NC}   http://localhost:${ORCH_PORT}"
 echo -e "  - ${BOLD}Ketcher Standalone:${NC}     http://localhost:${KETCHER_PORT}"
+if is_port_in_use "$ANALYSIS_PORT"; then
+    echo -e "  - ${BOLD}AnalysisCloud Backend:${NC}  http://localhost:${ANALYSIS_PORT} [${GREEN}RUNNING${NC}]"
+else
+    echo -e "  - ${BOLD}AnalysisCloud Backend:${NC}  http://localhost:${ANALYSIS_PORT} [${YELLOW}STOPPED${NC}] (start with: ./start_react_stack.sh --all)"
+fi
 echo -e "  - ${BOLD}Orchestrator Logs:${NC}      ${ORCH_LOG}"
 echo -e "  - ${BOLD}Ketcher Logs:${NC}           ${KETCHER_LOG}"
 echo -e "  - ${BOLD}Frontend Logs:${NC}          ${FRONTEND_LOG}"
-echo -e "\nUse ${BOLD}./start_react_stack.sh --status${NC} to check status or ${BOLD}./start_react_stack.sh --stop${NC} to shutdown.\n"
+echo -e "\nUse ${BOLD}./start_react_stack.sh --status${NC} to check status, ${BOLD}--all${NC} to include AnalysisCloud, or ${BOLD}--stop-all${NC} to shut down everything.\n"
 

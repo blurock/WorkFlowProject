@@ -27,7 +27,7 @@ $$$$
 %%%------------------------------------------------------------------
 %%%  Symmetry:  2*2 = 4
 %%%------------------------------------------------------------------
-AlkylIsomerization4Ring-(hh)(rr) .c(hh)cc(rrh) = .c(rh)cc(hhh)
+AlkylIsomerization4Ring-(hh)(rr) .c(hh)cc(rrh) = .c(rr)cc(hhh)
 - ID 71203
 - Correspondences
 1 2 3 4 5 6 7 8        2 2 2 2 2 2 4
@@ -66,7 +66,7 @@ $$$$
 %%%------------------------------------------------------------------
 %%%  Symmetry:  1*2 = 2
 %%%------------------------------------------------------------------
-AlkylIsomerization4Ring-(rh)(rr) .c(rh)cc(rrh) = .c(rh)cc(rrh)
+AlkylIsomerization4Ring-(rh)(rr) .c(rh)cc(rrh) = .c(rr)cc(rhh)
 - ID 71206
 - Correspondences
 1 2 3 4 5 6 7 8        2 2 2 2 2 2 4
