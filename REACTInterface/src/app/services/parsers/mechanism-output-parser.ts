@@ -195,12 +195,27 @@ export class MechanismOutputParser extends BaseTaskOutputParser {
       if (!trimmed) continue;
 
       const lines = trimmed.split(/\r?\n/).filter(l => l.trim() !== '$$$$');
+      if (lines.length < 4) continue;
+
+      // Validate that this chunk is an actual MDL/REACT SDF structure block
+      // (must contain a V2000/V3000 counts line or valid atom coordinate lines, never plain log text)
+      const hasV2000OrV3000 = lines.some(l => /\bV[23]000\b/.test(l));
+      const hasCountsLine = /^\s*\d+\s+\d+(?:\s+\d+|\s+V[23]000|\s*$)/.test(lines[3] || '');
+      const hasAtomCoordLine = lines.some(l => /^\s*-?\d+\.\d+\s+-?\d+\.\d+\s+-?\d+\.\d+\s+[A-Za-z*]/.test(l));
+      if (!hasV2000OrV3000 && !(hasCountsLine && hasAtomCoordLine)) {
+        continue;
+      }
+
       let moleculeName = 'Molecule';
       // In chemdb SDF format: line 1 = ID, line 2 = Program info, line 3 = moleculeName
       if (lines.length >= 3 && lines[2].trim().length > 0 && !lines[2].includes('V2000') && !/^\s*\d+\s+\d+/.test(lines[2])) {
         moleculeName = lines[2].trim();
       } else if (lines.length >= 1 && lines[0].trim().length > 0 && !lines[0].includes('V2000') && !/^\s*\d+\s+\d+/.test(lines[0])) {
         moleculeName = lines[0].trim();
+      }
+
+      if (/^\[Submechanism\b/i.test(moleculeName) || /Artifacts stored in Cloud Storage/i.test(moleculeName)) {
+        continue;
       }
 
       const sdfContent = `${trimmed}\nM  END`;

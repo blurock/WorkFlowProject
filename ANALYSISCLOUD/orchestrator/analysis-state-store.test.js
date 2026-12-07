@@ -304,3 +304,86 @@ test('continuing from earlier save supersedes later versions, rollbackToVersion 
   assert.equal(await store.getProject({ uid: 'u1', projectId: proj.projectId }), null);
   assert.equal(storage.blobs.size, 0);
 });
+
+test('deleteTemplate enforces Admin on system scope, deletes Firestore doc & GCS blob, and returns 404 when missing', async () => {
+  const firestore = createMockFirestore();
+  const storage = createMockStorage();
+  const store = createAnalysisStateStore({
+    firestore,
+    storage,
+    bucketName: 'test-bucket',
+    engineBuildId: 'engine-sha-v1'
+  });
+
+  await store.publishTemplate({
+    uid: DEFAULT_SYSTEM_UID,
+    isAdmin: true,
+    scope: 'system',
+    templateId: 'sys-base',
+    name: 'System Base',
+    saveRoot: 'test',
+    saveVersion: 0,
+    saveBuffer: Buffer.from('SYS-SAVE')
+  });
+
+  await store.publishTemplate({
+    uid: 'user_regular',
+    isAdmin: false,
+    scope: 'personal',
+    templateId: 'my-base',
+    name: 'Personal Base',
+    saveRoot: 'test',
+    saveVersion: 0,
+    saveBuffer: Buffer.from('PERSONAL-SAVE')
+  });
+
+  assert.equal(storage.blobs.size, 2);
+
+  // Regular user cannot delete system template
+  await assert.rejects(
+    () =>
+      store.deleteTemplate({
+        uid: 'user_regular',
+        isAdmin: false,
+        templateId: 'sys-base',
+        scope: 'system'
+      }),
+    (err) => err.statusCode === 403
+  );
+
+  // Regular user can delete personal template
+  const personalDel = await store.deleteTemplate({
+    uid: 'user_regular',
+    isAdmin: false,
+    templateId: 'my-base',
+    scope: 'personal'
+  });
+  assert.equal(personalDel.deleted, true);
+  assert.equal(personalDel.scope, 'personal');
+  assert.equal(storage.blobs.size, 1);
+  assert.equal(await store.getTemplate({ uid: 'user_regular', templateId: 'my-base', scope: 'personal' }), null);
+
+  // Admin can delete system template
+  const sysDel = await store.deleteTemplate({
+    uid: DEFAULT_SYSTEM_UID,
+    isAdmin: true,
+    templateId: 'sys-base',
+    scope: 'system'
+  });
+  assert.equal(sysDel.deleted, true);
+  assert.equal(sysDel.scope, 'system');
+  assert.equal(storage.blobs.size, 0);
+  assert.equal((await store.listTemplates({ uid: 'user_regular' })).length, 0);
+
+  // Deleting an already-deleted template returns 404
+  await assert.rejects(
+    () =>
+      store.deleteTemplate({
+        uid: DEFAULT_SYSTEM_UID,
+        isAdmin: true,
+        templateId: 'sys-base',
+        scope: 'system'
+      }),
+    (err) => err.statusCode === 404
+  );
+});

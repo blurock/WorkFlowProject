@@ -185,6 +185,41 @@ function createAnalysisStateStore({
     return null;
   }
 
+  async function deleteTemplate({ uid, isAdmin = false, templateId, scope = 'personal' }) {
+    const cleanScope = String(scope || 'personal').trim().toLowerCase() === 'system' ? 'system' : 'personal';
+    if (cleanScope === 'system' && !isAdmin) {
+      const err = new Error('Forbidden: only Administrators can delete System base-state templates');
+      err.statusCode = 403;
+      throw err;
+    }
+    const nsUid = cleanScope === 'system' ? systemUid : getPersonalNamespaceUid(uid, systemUid);
+    const cleanId = sanitizeSlug(templateId, 'templateId');
+    const docRef = firestore
+      .collection('users')
+      .doc(nsUid)
+      .collection('analysis_templates')
+      .doc(cleanId);
+
+    const snap = await docRef.get();
+    if (!snap.exists) {
+      const err = new Error(`Template '${cleanId}' (${cleanScope}) not found`);
+      err.statusCode = 404;
+      throw err;
+    }
+
+    const data = snap.data() || {};
+    if (data.gcsSavePath) {
+      await deleteGcsObject(data.gcsSavePath);
+    }
+    await docRef.delete();
+
+    return {
+      templateId: cleanId,
+      scope: cleanScope,
+      deleted: true
+    };
+  }
+
   // ---------------------------------------------------------------------------
   // Editable Setup / .prg Definitions (System + Personal Overlay)
   // ---------------------------------------------------------------------------
@@ -637,6 +672,7 @@ function createAnalysisStateStore({
     publishTemplate,
     listTemplates,
     getTemplate,
+    deleteTemplate,
     saveDefinition,
     listDefinitions,
     createProject,

@@ -150,6 +150,7 @@
                   <th>Size</th>
                   <th>Engine Compatibility</th>
                   <th>Updated</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -164,6 +165,18 @@
                     </span>
                   </td>
                   <td>{{ t.updatedAt | date:'short' }}</td>
+                  <td>
+                    <button
+                      mat-icon-button
+                      color="warn"
+                      type="button"
+                      [disabled]="!canDeleteTemplate(t) || isDeletingTemplate(t)"
+                      (click)="deleteTemplate(t)"
+                      [matTooltip]="canDeleteTemplate(t) ? 'Delete template from Firestore and Cloud Storage' : 'Only Administrators can delete System templates'"
+                    >
+                      <mat-icon>delete</mat-icon>
+                    </button>
+                  </td>
                 </tr>
               </tbody>
             </table>

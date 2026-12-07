@@ -1,4 +1,4 @@
-import { Component, OnInit, TemplateRef, ViewChild } from '@angular/core';
+import { Component, HostListener, OnDestroy, OnInit, TemplateRef, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatCardModule } from '@angular/material/card';
@@ -35,6 +35,16 @@ import { ChemStructureParserService } from '../../services/chem-structure-parser
 import { MechReactionClassGroup, MechSdfBlock } from '../../models/task-list.models';
 import { KetcherViewerComponent } from '../ketcher-viewer/ketcher-viewer.component';
 import { MechanismPathwayTreeComponent } from '../mechanism-pathway-tree/mechanism-pathway-tree.component';
+import { TargetMoleculeService } from '../../services/target-molecule.service';
+import { AuthService } from '../../services/auth.service';
+
+export interface PathwayTempMoleculeRecord {
+  tempName: string;
+  displayAlias: string;
+  stepIndex: number; // 1-based step number that produced it
+  sdfContent: string;
+  isStaged: boolean;
+}
 
 export interface MechanismPathwayStep {
   id: number;
@@ -53,6 +63,7 @@ export interface MechanismPathwayStep {
   executionFiles?: any[];
   generatedReactions?: MechReactionClassGroup[];
   generatedMolecules?: MechSdfBlock[];
+  tempMoleculeMap?: Record<string, string>; // raw generated name (e.g. PP2) -> tempName (e.g. Tmp_Olefin_S1_PP2)
 }
 
 @Component({
@@ -81,7 +92,7 @@ export interface MechanismPathwayStep {
   templateUrl: './mechanism-pathway-creator.component.html',
   styleUrls: ['./mechanism-pathway-creator.component.scss']
 })
-export class MechanismPathwayCreatorComponent implements OnInit {
+export class MechanismPathwayCreatorComponent implements OnInit, OnDestroy {
   @ViewChild('moleculePreviewDialog') moleculePreviewDialogRef!: TemplateRef<any>;
 
   public pathwayName: string = 'AldehydeDecomposition';
@@ -131,6 +142,13 @@ export class MechanismPathwayCreatorComponent implements OnInit {
   public previewModalSdf: string = '';
   public isLoadingStructurePreview: boolean = false;
 
+  // Session-Scoped Temporary Molecule State (Just-In-Time Batch Staging)
+  public tempSessionId: string = '';
+  public pathwayTempMolecules: Map<string, PathwayTempMoleculeRecord> = new Map();
+  public showTempMoleculesDrawer: boolean = false;
+  public isStagingTempMolecules: boolean = false;
+  public isPromotingTempName: string | null = null;
+
   constructor(
     private pathwayService: MechanismPathwaysService,
     private moleculesService: MoleculesService,
@@ -139,14 +157,229 @@ export class MechanismPathwayCreatorComponent implements OnInit {
     private taskOutputParser: TaskOutputParserService,
     private mechanismParser: MechanismOutputParser,
     private chemParser: ChemStructureParserService,
+    private targetMoleculeService: TargetMoleculeService,
+    private authService: AuthService,
     private dialog: MatDialog,
     private snackBar: MatSnackBar
   ) {}
 
   ngOnInit(): void {
+    this.tempSessionId = this.targetMoleculeService.createTempSessionId('pw');
     this.loadStoredPathwaysList();
     this.loadCatalogMolecules();
     this.initDefaultSteps();
+  }
+
+  @HostListener('window:beforeunload')
+  public onBeforeUnload(): void {
+    if (this.tempSessionId && this.hasAnyStagedTempMolecules()) {
+      this.reactCloudApi.deleteTempSessionKeepalive(this.tempSessionId, this.authService.getToken());
+    }
+  }
+
+  ngOnDestroy(): void {
+    if (this.tempSessionId && this.hasAnyStagedTempMolecules()) {
+      this.targetMoleculeService.clearTempSession(this.tempSessionId).catch(() => {});
+    }
+  }
+
+  public get tempMoleculesList(): PathwayTempMoleculeRecord[] {
+    return Array.from(this.pathwayTempMolecules.values()).sort(
+      (a, b) => (a.stepIndex - b.stepIndex) || a.tempName.localeCompare(b.tempName)
+    );
+  }
+
+  public hasAnyStagedTempMolecules(): boolean {
+    for (const rec of this.pathwayTempMolecules.values()) {
+      if (rec.isStaged) return true;
+    }
+    return false;
+  }
+
+  public getStagedTempCount(): number {
+    let count = 0;
+    for (const rec of this.pathwayTempMolecules.values()) {
+      if (rec.isStaged) count++;
+    }
+    return count;
+  }
+
+  public getTempNameForGeneratedMol(step: MechanismPathwayStep, rawMolName: string): string | null {
+    if (!step?.tempMoleculeMap || !rawMolName) return null;
+    return step.tempMoleculeMap[rawMolName] || step.tempMoleculeMap[rawMolName.toLowerCase()] || null;
+  }
+
+  public isInputTempMolecule(molName: string): boolean {
+    if (!molName) return false;
+    return this.pathwayTempMolecules.has(molName.toLowerCase()) || this.targetMoleculeService.isTemporaryName(molName);
+  }
+
+  private findTempRecordForInput(inputName: string, currentStepNumber: number): PathwayTempMoleculeRecord | null {
+    const lower = (inputName || '').trim().toLowerCase();
+    if (!lower) return null;
+    const direct = this.pathwayTempMolecules.get(lower);
+    if (direct) return direct;
+    // Also resolve raw chemdb alias (e.g. 'PP2') from the most recent earlier step
+    let best: PathwayTempMoleculeRecord | null = null;
+    for (const rec of this.pathwayTempMolecules.values()) {
+      if (rec.stepIndex < currentStepNumber && rec.displayAlias.toLowerCase() === lower) {
+        if (!best || rec.stepIndex > best.stepIndex) {
+          best = rec;
+        }
+      }
+    }
+    return best;
+  }
+
+  private async rotateTempSession(): Promise<void> {
+    const oldSessionId = this.tempSessionId;
+    const hadStaged = this.hasAnyStagedTempMolecules();
+    this.pathwayTempMolecules.clear();
+    this.showTempMoleculesDrawer = false;
+    this.tempSessionId = this.targetMoleculeService.createTempSessionId('pw');
+    if (oldSessionId && hadStaged) {
+      await this.targetMoleculeService.clearTempSession(oldSessionId);
+    }
+  }
+
+  private async invalidateTempMoleculesFromStep(fromStepNumber: number): Promise<void> {
+    let hadStaged = false;
+    for (const [k, rec] of Array.from(this.pathwayTempMolecules.entries())) {
+      if (rec.stepIndex >= fromStepNumber) {
+        if (rec.isStaged) hadStaged = true;
+        this.pathwayTempMolecules.delete(k);
+      }
+    }
+    if (hadStaged && this.tempSessionId) {
+      await this.targetMoleculeService.clearTempFromStep(this.tempSessionId, fromStepNumber);
+    }
+  }
+
+  public async clearAllTempMolecules(): Promise<void> {
+    const count = this.pathwayTempMolecules.size;
+    if (count === 0) return;
+    await this.rotateTempSession();
+    this.steps.forEach(s => { s.tempMoleculeMap = {}; });
+    this.snackBar.open(`Cleared ${count} temporary molecule(s) from this session.`, 'OK', { duration: 3000 });
+  }
+
+  public async deleteSingleTempMolecule(rec: PathwayTempMoleculeRecord): Promise<void> {
+    if (!rec) return;
+    this.pathwayTempMolecules.delete(rec.tempName.toLowerCase());
+    if (rec.isStaged && this.tempSessionId) {
+      await this.targetMoleculeService.deleteSingleTempMolecule(this.tempSessionId, rec.tempName);
+    }
+    // Remove from step input chips if present
+    for (const s of this.steps) {
+      if (s.inputMolecules) {
+        s.inputMolecules = s.inputMolecules.filter(m => m.toLowerCase() !== rec.tempName.toLowerCase());
+      }
+      if (s.tempMoleculeMap) {
+        for (const k of Object.keys(s.tempMoleculeMap)) {
+          if (s.tempMoleculeMap[k].toLowerCase() === rec.tempName.toLowerCase()) {
+            delete s.tempMoleculeMap[k];
+          }
+        }
+      }
+    }
+    this.snackBar.open(`Deleted temporary molecule '${rec.tempName}'.`, 'OK', { duration: 2500 });
+  }
+
+  public async renameTempMolecule(rec: PathwayTempMoleculeRecord): Promise<void> {
+    if (!rec) return;
+    const suggested = rec.tempName;
+    const raw = window.prompt(
+      `Rename temporary molecule (alias '${rec.displayAlias}', Step ${rec.stepIndex}).\nMust start with 'Tmp_' (prefix is added automatically if omitted):`,
+      suggested
+    );
+    if (!raw || !raw.trim()) return;
+    const clean = raw.trim().replace(/\s+/g, '-').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64);
+    if (!clean) return;
+    const newTempName = /^tmp_/i.test(clean) ? clean : `Tmp_${clean}`;
+    if (newTempName.toLowerCase() === rec.tempName.toLowerCase()) return;
+
+    const oldName = rec.tempName;
+    if (rec.isStaged && this.tempSessionId) {
+      await this.targetMoleculeService.deleteSingleTempMolecule(this.tempSessionId, oldName);
+    }
+
+    this.pathwayTempMolecules.delete(oldName.toLowerCase());
+    const updated: PathwayTempMoleculeRecord = {
+      ...rec,
+      tempName: newTempName,
+      isStaged: false
+    };
+    this.pathwayTempMolecules.set(newTempName.toLowerCase(), updated);
+
+    // Update all references in step inputMolecules and tempMoleculeMap
+    for (const s of this.steps) {
+      if (s.inputMolecules) {
+        s.inputMolecules = s.inputMolecules.map(m =>
+          m.toLowerCase() === oldName.toLowerCase() ? newTempName : m
+        );
+      }
+      if (s.tempMoleculeMap) {
+        for (const k of Object.keys(s.tempMoleculeMap)) {
+          if (s.tempMoleculeMap[k].toLowerCase() === oldName.toLowerCase()) {
+            s.tempMoleculeMap[k] = newTempName;
+          }
+        }
+      }
+    }
+    this.snackBar.open(`Renamed '${oldName}' → '${newTempName}' (will be staged on next step run).`, 'OK', { duration: 3000 });
+  }
+
+  public async promoteTempMoleculeToCatalog(rec: PathwayTempMoleculeRecord): Promise<void> {
+    if (!rec) return;
+    const defaultPermanent = rec.displayAlias && !/^PP\d+$/i.test(rec.displayAlias) ? rec.displayAlias : '';
+    const permanentName = window.prompt(
+      `Save temporary molecule '${rec.tempName}' (${rec.displayAlias}) permanently to your Molecules catalog.\nEnter a permanent chemical name:`,
+      defaultPermanent
+    );
+    if (!permanentName || !permanentName.trim()) return;
+    const cleanPermanent = permanentName.trim();
+
+    this.isPromotingTempName = rec.tempName;
+    try {
+      const res = await this.targetMoleculeService.promoteFromTempSession({
+        tempSessionId: this.tempSessionId,
+        tempName: rec.tempName,
+        permanentName: cleanPermanent,
+        sdfContent: rec.sdfContent
+      });
+      if (!res?.ok) {
+        this.snackBar.open(`Failed to save '${cleanPermanent}': ${res?.error || 'Unknown error'}`, 'Close', { duration: 5000 });
+        return;
+      }
+
+      const oldName = rec.tempName;
+      this.pathwayTempMolecules.delete(oldName.toLowerCase());
+
+      // Replace references in step inputs & generated molecules with the new permanent name
+      for (const s of this.steps) {
+        if (s.inputMolecules) {
+          s.inputMolecules = s.inputMolecules.map(m =>
+            (m.toLowerCase() === oldName.toLowerCase() || m.toLowerCase() === rec.displayAlias.toLowerCase())
+              ? cleanPermanent
+              : m
+          );
+        }
+        if (s.tempMoleculeMap) {
+          for (const k of Object.keys(s.tempMoleculeMap)) {
+            if (s.tempMoleculeMap[k].toLowerCase() === oldName.toLowerCase()) {
+              delete s.tempMoleculeMap[k];
+            }
+          }
+        }
+      }
+
+      this.loadCatalogMolecules();
+      this.snackBar.open(`Saved '${cleanPermanent}' permanently to your Molecules catalog!`, 'OK', { duration: 4000 });
+    } catch (err: any) {
+      this.snackBar.open(`Error promoting molecule: ${err?.error?.error || err?.message || 'Unknown error'}`, 'Close', { duration: 5000 });
+    } finally {
+      this.isPromotingTempName = null;
+    }
   }
 
   public loadStoredPathwaysList(): void {
@@ -248,6 +481,7 @@ export class MechanismPathwayCreatorComponent implements OnInit {
   // --- Initial Action Buttons (Dual Paths) ---
 
   public createNewPathway(): void {
+    this.rotateTempSession().catch(() => {});
     this.pathwayName = 'NewPathway';
     this.targetMolecule = 'butane';
     this.customTargetInput = 'butane';
@@ -352,7 +586,9 @@ export class MechanismPathwayCreatorComponent implements OnInit {
     }
     const prevStep = this.steps[stepIndex - 1];
     if (prevStep?.generatedMolecules && prevStep.generatedMolecules.length > 0) {
-      return prevStep.generatedMolecules.map(m => m.moleculeName).filter(Boolean);
+      return prevStep.generatedMolecules
+        .map(m => this.getTempNameForGeneratedMol(prevStep, m.moleculeName) || m.moleculeName)
+        .filter(Boolean);
     }
     return [this.targetMolecule || 'butane', ...this.overallAuxMolecules].filter(Boolean);
   }
@@ -400,7 +636,9 @@ export class MechanismPathwayCreatorComponent implements OnInit {
     if (this.steps.length > 0) {
       const prev = this.steps[this.steps.length - 1];
       if (prev.generatedMolecules && prev.generatedMolecules.length > 0) {
-        cascadedInputs = prev.generatedMolecules.map(m => m.moleculeName).filter(Boolean);
+        cascadedInputs = prev.generatedMolecules
+          .map(m => this.getTempNameForGeneratedMol(prev, m.moleculeName) || m.moleculeName)
+          .filter(Boolean);
       } else {
         cascadedInputs = [...this.getEffectiveInputMolecules(this.steps.length - 1)];
       }
@@ -499,13 +737,31 @@ export class MechanismPathwayCreatorComponent implements OnInit {
     step.hasExecuted = false;
     step.generatedReactions = [];
     step.generatedMolecules = [];
+    step.tempMoleculeMap = {};
+
+    const currentStepNumber = stepIndex + 1;
+    // Invalidate any previously staged intermediates from this step or downstream steps
+    await this.invalidateTempMoleculesFromStep(currentStepNumber);
 
     const effectiveInputs = this.getEffectiveInputMolecules(stepIndex);
     const combinedAux = Array.from(new Set([...this.overallAuxMolecules, ...step.auxMolecules]));
 
     // Separate main input molecules from auxiliary radicals
     const targetInputs = effectiveInputs.filter(m => !combinedAux.includes(m));
-    const finalInputs = targetInputs.length > 0 ? targetInputs : [this.targetMolecule || 'Temporary'];
+    const rawInputs = targetInputs.length > 0 ? targetInputs : [this.targetMolecule || 'Temporary'];
+
+    // Just-In-Time resolution & batch staging of any uncataloged temporary intermediates
+    const toStageRecords: PathwayTempMoleculeRecord[] = [];
+    const finalInputs = rawInputs.map(inp => {
+      const rec = this.findTempRecordForInput(inp, currentStepNumber);
+      if (rec) {
+        if (!rec.isStaged && rec.sdfContent && !toStageRecords.some(r => r.tempName === rec.tempName)) {
+          toStageRecords.push(rec);
+        }
+        return rec.tempName;
+      }
+      return inp;
+    });
     const inputMolsString = finalInputs.join(',');
 
     const stepRoot = `${(this.pathwayName || 'Pathway').trim()}_Step${stepIndex + 1}`;
@@ -528,10 +784,42 @@ export class MechanismPathwayCreatorComponent implements OnInit {
       inputMolsString,
       combinedAux,
       reactionPatterns: step.reactionPatterns,
+      tempSessionId: this.tempSessionId,
+      toStageCount: toStageRecords.length,
       lsrLength: lsrContent.length
     });
 
     try {
+      if (toStageRecords.length > 0) {
+        this.isStagingTempMolecules = true;
+        this.snackBar.open(
+          `Staging ${toStageRecords.length} temporary molecule(s) for Step ${currentStepNumber}...`,
+          '',
+          { duration: 3000 }
+        );
+        try {
+          const stageRes = await this.targetMoleculeService.stageTempMolecules({
+            tempSessionId: this.tempSessionId,
+            source: 'pathway_step',
+            label: this.pathwayName || 'Pathway',
+            molecules: toStageRecords.map(r => ({
+              name: r.tempName,
+              displayAlias: r.displayAlias,
+              stepIndex: r.stepIndex,
+              sdfContent: r.sdfContent
+            }))
+          });
+          if (!stageRes?.ok) {
+            throw new Error(stageRes?.error || 'Failed to stage temporary intermediate molecules.');
+          }
+          for (const r of toStageRecords) {
+            r.isStaged = true;
+          }
+        } finally {
+          this.isStagingTempMolecules = false;
+        }
+      }
+
       this.snackBar.open(`Saving step config '${stepRoot}.lsr' to mechpathtest...`, '', { duration: 1500 });
       console.log(`[RunStepTest] Saving ephemeral step LSR via POST /api/save-lsr: '${stepRoot}' in category 'mechpathtest'...`);
       const saveRes = await firstValueFrom(this.reactCloudApi.saveLsrFile(stepRoot, lsrContent, 'mechpathtest'));
@@ -544,7 +832,8 @@ export class MechanismPathwayCreatorComponent implements OnInit {
         supplement: combinedAux.join(','),
         runRoot: 'read',
         mechName,
-        category: 'mechpathtest'
+        category: 'mechpathtest',
+        tempSessionId: this.tempSessionId
       });
 
       const res = await firstValueFrom(
@@ -556,7 +845,8 @@ export class MechanismPathwayCreatorComponent implements OnInit {
           mechName,
           lsrContent,
           true,
-          'mechpathtest'
+          'mechpathtest',
+          this.tempSessionId
         )
       );
       console.log(`[RunStepTest] runSubmechanismFromPath response received:`, res);
@@ -704,6 +994,7 @@ export class MechanismPathwayCreatorComponent implements OnInit {
       }
 
       const generatedMols: MechSdfBlock[] = [];
+      const totalReactionsGenerated = this.getTotalReactionsCount(step);
       if (intermediateMolNames.size > 0) {
         for (const molName of intermediateMolNames) {
           const sdf = availableSdfMap.get(molName.toLowerCase()) || 
@@ -717,14 +1008,14 @@ export class MechanismPathwayCreatorComponent implements OnInit {
             isExpanded: false
           });
         }
-      } else if (structSection?.mechFileData?.sdfBlocks && structSection.mechFileData.sdfBlocks.length > 0) {
+      } else if (totalReactionsGenerated > 0 && structSection?.mechFileData?.sdfBlocks && structSection.mechFileData.sdfBlocks.length > 0) {
         // Fallback to sdfBlocks from Molecule Structures section that are not initial reactants
         for (const block of structSection.mechFileData.sdfBlocks) {
           if (!excludedNames.has(block.moleculeName.toLowerCase())) {
             generatedMols.push(block);
           }
         }
-      } else {
+      } else if (totalReactionsGenerated > 0) {
         // Fallback to non-pattern entries from availableSdfMap
         availableSdfMap.forEach((sdf, name) => {
           if (!excludedNames.has(name.toLowerCase()) && !generatedMols.some(m => m.moleculeName.toLowerCase() === name.toLowerCase())) {
@@ -734,6 +1025,52 @@ export class MechanismPathwayCreatorComponent implements OnInit {
       }
 
       step.generatedMolecules = generatedMols;
+      step.tempMoleculeMap = {};
+
+      // Fast batch check to identify uncataloged intermediates (e.g. PP2, PP4, PP5)
+      // so they are tagged with clear step-scoped names (Tmp_<Pathway>_S<k>_<mol>)
+      // and staged just-in-time when the next step executes.
+      if (generatedMols.length > 0) {
+        let missingSet = new Set<string>();
+        try {
+          const existRes = await this.targetMoleculeService.checkNamesExist(
+            generatedMols.map(m => m.moleculeName),
+            this.tempSessionId
+          );
+          for (const mName of (existRes?.missing || [])) {
+            missingSet.add(mName.toLowerCase());
+          }
+        } catch (checkErr) {
+          console.warn('[RunStepTest] checkNamesExist failed; falling back to PP* detection:', checkErr);
+          for (const m of generatedMols) {
+            if (/^PP\d+$/i.test(m.moleculeName)) {
+              missingSet.add(m.moleculeName.toLowerCase());
+            }
+          }
+        }
+
+        for (const m of generatedMols) {
+          if (missingSet.has(m.moleculeName.toLowerCase()) || /^PP\d+$/i.test(m.moleculeName)) {
+            const tempName = this.targetMoleculeService.buildPathwayTempName(
+              this.pathwayName || 'Pathway',
+              currentStepNumber,
+              m.moleculeName
+            );
+            step.tempMoleculeMap[m.moleculeName] = tempName;
+            step.tempMoleculeMap[m.moleculeName.toLowerCase()] = tempName;
+            if (m.sdfContent && m.sdfContent.trim()) {
+              this.pathwayTempMolecules.set(tempName.toLowerCase(), {
+                tempName,
+                displayAlias: m.moleculeName,
+                stepIndex: currentStepNumber,
+                sdfContent: m.sdfContent,
+                isStaged: false
+              });
+            }
+          }
+        }
+      }
+
       step.status = 'tested';
       step.executionFiles = res?.files || [];
       const totalRxns = this.getTotalReactionsCount(step);
@@ -852,7 +1189,10 @@ export class MechanismPathwayCreatorComponent implements OnInit {
     step.isExpanded = false; // Collapse to one-line summary
 
     // Intermediate molecules created become the inputs for the next step
-    const newMols = (step.generatedMolecules || []).map(m => m.moleculeName).filter(Boolean);
+    // Uncataloged intermediates automatically cascade their step-scoped temporary names (e.g. Tmp_Olefin_S1_PP2)
+    const newMols = (step.generatedMolecules || [])
+      .map(m => this.getTempNameForGeneratedMol(step, m.moleculeName) || m.moleculeName)
+      .filter(Boolean);
     const nextInputMolecules = newMols.length > 0 ? Array.from(new Set(newMols)) : [...this.getEffectiveInputMolecules(stepIndex)];
 
     const nextStepIndex = stepIndex + 1;
@@ -881,11 +1221,13 @@ export class MechanismPathwayCreatorComponent implements OnInit {
     const step = this.steps[stepIndex];
     if (!step) return;
 
+    this.invalidateTempMoleculesFromStep(stepIndex + 1).catch(() => {});
     step.status = 'draft';
     step.hasExecuted = false;
     step.executionError = null;
     step.generatedReactions = [];
     step.generatedMolecules = [];
+    step.tempMoleculeMap = {};
     step.isExpanded = true;
 
     this.snackBar.open(`Step ${stepIndex + 1} reset to Draft. Adjust reaction patterns or auxiliaries and test again.`, 'OK', {
@@ -920,6 +1262,13 @@ export class MechanismPathwayCreatorComponent implements OnInit {
 
     this.previewModalMolName = cleanName;
     this.previewModalSdf = '';
+
+    if (!directSdf || !directSdf.trim()) {
+      const tempRec = this.pathwayTempMolecules.get(cleanName.toLowerCase());
+      if (tempRec?.sdfContent) {
+        directSdf = tempRec.sdfContent;
+      }
+    }
 
     if (!directSdf || !directSdf.trim()) {
       for (const step of this.steps) {
@@ -1025,6 +1374,7 @@ export class MechanismPathwayCreatorComponent implements OnInit {
   }
 
   public populateFromReadChainSet(pathway: ReadChainSet): void {
+    this.rotateTempSession().catch(() => {});
     this.pathwayName = pathway.Name || 'NewPathway';
     if (pathway.TargetMolecule) {
       this.targetMolecule = pathway.TargetMolecule;

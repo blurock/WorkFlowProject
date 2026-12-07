@@ -29,8 +29,8 @@ export class MechanismsService extends BaseCatalogService {
   /**
    * Directly get rich StoredMechanismDocument[] from Firestore/GCS
    */
-  public getStoredMechanisms(type?: string, targetMolecule?: string): Observable<StoredMechanismDocument[]> {
-    return this.apiService.getStoredMechanisms(type, targetMolecule);
+  public getStoredMechanisms(type?: string, targetMolecule?: string, forceRefresh: boolean = false): Observable<StoredMechanismDocument[]> {
+    return this.apiService.getStoredMechanisms(type, targetMolecule, forceRefresh);
   }
 
   public getStoredMechanismDetails(mechName: string): Observable<StoredMechanismDocument> {

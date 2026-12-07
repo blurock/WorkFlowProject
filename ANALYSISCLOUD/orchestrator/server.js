@@ -24,6 +24,7 @@ const { createAnalysisStateStore } = require('./analysis-state-store');
 const { createAnalysisRunner } = require('./analysis-runner');
 const { createAnalysisLogWriter } = require('./analysis-log-writer');
 const { createAnalysisRouter } = require('./analysis-routes');
+const { createJobControlManager } = require('./job-control');
 
 const PORT = Number(process.env.PORT || 8086);
 process.env.ANALYSIS_ORCHESTRATOR_PORT = String(PORT);
@@ -135,6 +136,7 @@ function isAnalysisComputeRequest(req) {
   const url = String(req.originalUrl || req.path || '');
   return (
     url.includes('/api/analysis/transfer') ||
+    url.includes('/transfer-react') ||
     url.includes('/setup') ||
     url.includes('/run') ||
     url.includes('/mechanism-paths')
@@ -254,6 +256,7 @@ app.use(
       'X-React-Data-Scope',
       'X-React-View-Scope',
       'X-React-Write-Scope',
+      'X-Client-Job-Id',
       'X-Firebase-AppCheck',
       'X-React-Retry-Auth'
     ],
@@ -311,6 +314,19 @@ const analysisLogWriter = createAnalysisLogWriter({
   bucketName: BUCKET_NAME
 });
 
+const jobControl = createJobControlManager({
+  serviceName: 'analysiscloud'
+});
+
+const ANALYSIS_TMP_ROOT = process.env.ANALYSIS_TMP_ROOT || path.join(require('os').tmpdir(), 'analysiscloud');
+if (require.main === module) {
+  jobControl.startTmpSweeper({
+    roots: [ANALYSIS_TMP_ROOT],
+    maxAgeMs: 20 * 60 * 1000,
+    intervalMs: 5 * 60 * 1000
+  });
+}
+
 const healthHandler = (_req, res) => {
   res.json({
     ok: true,
@@ -334,6 +350,7 @@ app.use(
     stateStore: analysisStateStore,
     runner: analysisRunner,
     logWriter: analysisLogWriter,
+    jobControl,
     firestore,
     storage,
     bucketName: BUCKET_NAME,
@@ -341,7 +358,16 @@ app.use(
   })
 );
 
+app.use((err, _req, res, next) => {
+  console.error('[AnalysisCloud Global Error]', err);
+  if (res.headersSent) return next(err);
+  return res.status(err.statusCode || 500).json({ ok: false, error: err.message || 'Internal Server Error' });
+});
+
 if (require.main === module) {
+  process.on('unhandledRejection', (reason) => {
+    console.error('[AnalysisCloud UnhandledRejection]', reason);
+  });
   const server = app.listen(PORT, () => {
     console.log(`[AnalysisCloud] Orchestrator listening on port ${PORT} (engineBuildId=${ENGINE_BUILD_ID})`);
   });

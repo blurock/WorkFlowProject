@@ -288,7 +288,7 @@ export class TaskListViewComponent implements OnChanges {
     console.log('[TaskListView] Loading stored mechanisms from Firestore/Backend...');
     this.isLoading = true;
     this.errorMessage = null;
-    this.mechanismsService.getStoredMechanisms().subscribe({
+    this.mechanismsService.getStoredMechanisms(undefined, undefined, forceRefresh).subscribe({
       next: (mechs) => {
         try {
           const list = Array.isArray(mechs) ? mechs : [];

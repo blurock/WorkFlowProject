@@ -21,16 +21,52 @@ const {
   enrichInspectedMoleculesWithSpeciesMeta
 } = require('./mechanism-paths-helper');
 
+const { sanitizeClientJobId } = require('./job-control');
+
 function createAnalysisRouter({
   stateStore,
   runner,
   logWriter,
+  jobControl = null,
   firestore = null,
   storage,
   bucketName,
   systemUid = 'UOqk0KtFtaXma5TGsi8Seh9RMbx1'
 }) {
   const router = express.Router();
+
+  function resolveJobId(req, prefix) {
+    return sanitizeClientJobId(req.headers['x-client-job-id'] || req.body?.clientJobId) || generateId(prefix);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Active Job Control Endpoints (Status, Continue/Extend, Stop/Cancel)
+  // ---------------------------------------------------------------------------
+  router.get('/jobs/active', (req, res) => {
+    if (!jobControl) return res.json({ ok: true, jobs: [] });
+    return res.json({ ok: true, jobs: jobControl.listActiveJobs(req.user.uid, Boolean(req.user.isAdmin)) });
+  });
+
+  router.get('/jobs/:jobId/status', (req, res) => {
+    if (!jobControl) return res.json({ ok: true, found: false, job: null });
+    const out = jobControl.getStatus(req.params.jobId, req.user.uid, Boolean(req.user.isAdmin));
+    if (!out.ok) return res.status(out.status || 400).json(out);
+    return res.json(out);
+  });
+
+  router.post('/jobs/:jobId/extend', (req, res) => {
+    if (!jobControl) return res.status(404).json({ ok: false, error: 'Job control unavailable' });
+    const out = jobControl.extendJob(req.params.jobId, req.user.uid, Boolean(req.user.isAdmin));
+    if (!out.ok) return res.status(out.status || 400).json(out);
+    return res.json(out);
+  });
+
+  router.post('/jobs/:jobId/cancel', (req, res) => {
+    if (!jobControl) return res.status(404).json({ ok: false, error: 'Job control unavailable' });
+    const out = jobControl.cancelJob(req.params.jobId, req.user.uid, Boolean(req.user.isAdmin));
+    if (!out.ok) return res.status(out.status || 400).json(out);
+    return res.json(out);
+  });
 
   async function resolveTextOrGcs(inlineText, gcsPath, uid, isAdmin) {
     if (inlineText !== undefined && inlineText !== null && String(inlineText).length > 0) {
@@ -122,6 +158,21 @@ function createAnalysisRouter({
     }
   });
 
+  router.delete('/templates/:templateId', async (req, res) => {
+    try {
+      const scope = req.query.scope || req.body?.scope || 'personal';
+      const result = await stateStore.deleteTemplate({
+        uid: req.user.uid,
+        isAdmin: Boolean(req.user.isAdmin),
+        templateId: req.params.templateId,
+        scope
+      });
+      res.json({ ok: true, ...result });
+    } catch (err) {
+      res.status(err.statusCode || 500).json({ ok: false, error: err.message });
+    }
+  });
+
   router.get('/definitions', async (req, res) => {
     try {
       const definitions = await stateStore.listDefinitions({ uid: req.user.uid });
@@ -179,9 +230,13 @@ function createAnalysisRouter({
       });
     }
 
-    const jobId = generateId('setup');
+    const jobId = resolveJobId(req, 'setup');
     const ws = runner.createWorkspace(uid, jobId);
     const startedAt = Date.now();
+    const jobHandle = jobControl
+      ? jobControl.registerJob({ jobId, uid, label: 'AnalysisSuite Setup Pipeline', isAdmin })
+      : null;
+    if (jobHandle) jobHandle.attachHttpDisconnect(res);
 
     try {
       const stepResults = [];
@@ -190,6 +245,7 @@ function createAnalysisRouter({
       let lastSaveVersion = 0;
 
       for (const step of steps) {
+        if (jobHandle && jobHandle.isTerminated()) break;
         const result = await runner.runPrgInWorkspace({
           workspaceDir: ws,
           uid,
@@ -198,7 +254,8 @@ function createAnalysisRouter({
           saveRoot,
           saveVersion: step.saveVersion !== undefined ? Number(step.saveVersion) : lastSaveVersion,
           prgScript: step.prgScript,
-          files: step.files || {}
+          files: step.files || {},
+          jobHandle
         });
 
         fullLogParts.push(result.combinedLog);
@@ -279,6 +336,7 @@ function createAnalysisRouter({
     } catch (err) {
       res.status(err.statusCode || 500).json({ ok: false, jobId, error: err.message });
     } finally {
+      if (jobHandle) jobHandle.finish();
       runner.cleanupWorkspace(ws);
     }
   });
@@ -368,8 +426,12 @@ function createAnalysisRouter({
       return res.status(400).json({ ok: false, error: 'prgScript is required' });
     }
 
-    const jobId = generateId('run');
+    const jobId = resolveJobId(req, 'run');
     const ws = runner.createWorkspace(uid, jobId);
+    const jobHandle = jobControl
+      ? jobControl.registerJob({ jobId, uid, label: operationLabel || 'AnalysisSuite Run', isAdmin })
+      : null;
+    if (jobHandle) jobHandle.attachHttpDisconnect(res);
 
     try {
       let project;
@@ -408,7 +470,8 @@ function createAnalysisRouter({
         saveRoot: project.saveRoot,
         saveVersion,
         prgScript,
-        files
+        files,
+        jobHandle
       });
 
       let committedVersion = null;
@@ -466,11 +529,15 @@ function createAnalysisRouter({
         version: committedVersion,
         logDoc,
         stdout: result.stdout,
-        stderr: result.stderr
+        stderr: result.stderr,
+        terminated: result.terminated || false,
+        terminationReason: result.terminationReason || null,
+        peakMemoryMB: result.peakMemoryMB || 0
       });
     } catch (err) {
       res.status(err.statusCode || 500).json({ ok: false, jobId, error: err.message });
     } finally {
+      if (jobHandle) jobHandle.finish();
       runner.cleanupWorkspace(ws);
     }
   });
@@ -552,8 +619,12 @@ function createAnalysisRouter({
     const body = req.body || {};
     const sessionId = body.sessionId || 'default_session';
     const mode = body.mode || 'Operate';
-    const jobId = generateId('xfer');
+    const jobId = resolveJobId(req, 'xfer');
     const ws = runner.createWorkspace(uid, jobId);
+    const jobHandle = jobControl
+      ? jobControl.registerJob({ jobId, uid, label: `Transfer ${body.objectType || 'Object'}: ${body.rootName || ''}`.trim(), isAdmin })
+      : null;
+    if (jobHandle) jobHandle.attachHttpDisconnect(res);
 
     try {
       const [sdfText, thmText, mechText, rxnText, corrsText] = await Promise.all([
@@ -598,7 +669,8 @@ function createAnalysisRouter({
         saveRoot: project.saveRoot,
         saveVersion,
         prgScript: body.prgScriptOverride || translated.prgScript,
-        files: translated.files
+        files: translated.files,
+        jobHandle
       });
 
       let committedVersion = null;
@@ -671,11 +743,15 @@ function createAnalysisRouter({
         version: committedVersion,
         logDoc,
         stdout: result.stdout,
-        stderr: result.stderr
+        stderr: result.stderr,
+        terminated: result.terminated || false,
+        terminationReason: result.terminationReason || null,
+        peakMemoryMB: result.peakMemoryMB || 0
       });
     } catch (err) {
       res.status(err.statusCode || 500).json({ ok: false, jobId, error: err.message });
     } finally {
+      if (jobHandle) jobHandle.finish();
       runner.cleanupWorkspace(ws);
     }
   });
@@ -797,6 +873,7 @@ function createAnalysisRouter({
 
   router.post('/projects/:id/mechanism-paths', async (req, res) => {
     const uid = req.user.uid;
+    const isAdmin = Boolean(req.user.isAdmin);
     const projectId = req.params.id;
     const body = req.body || {};
     const sessionId = body.sessionId || 'default_session';
@@ -819,8 +896,12 @@ function createAnalysisRouter({
       });
     }
 
-    const jobId = generateId('paths');
+    const jobId = resolveJobId(req, 'paths');
     const ws = runner.createWorkspace(uid, jobId);
+    const jobHandle = jobControl
+      ? jobControl.registerJob({ jobId, uid, label: `Find Mechanism Paths: ${mechanismName}`, isAdmin })
+      : null;
+    if (jobHandle) jobHandle.attachHttpDisconnect(res);
 
     try {
       const hydrated = await stateStore.hydrateVersionToDisk({
@@ -853,7 +934,8 @@ function createAnalysisRouter({
         saveRoot: project.saveRoot,
         saveVersion,
         prgScript: inputs.prgScript,
-        files: inputs.files
+        files: inputs.files,
+        jobHandle
       });
 
       const parsed = parseMechanismPathsOutput(result.stdout);
@@ -921,11 +1003,15 @@ function createAnalysisRouter({
         logDoc,
         ...parsed,
         stdout: result.stdout,
-        stderr: result.stderr
+        stderr: result.stderr,
+        terminated: result.terminated || false,
+        terminationReason: result.terminationReason || null,
+        peakMemoryMB: result.peakMemoryMB || 0
       });
     } catch (err) {
       res.status(err.statusCode || 500).json({ ok: false, jobId, error: err.message });
     } finally {
+      if (jobHandle) jobHandle.finish();
       runner.cleanupWorkspace(ws);
     }
   });

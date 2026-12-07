@@ -97,11 +97,52 @@ rules_version = '2';
 //         - exitCode: int (required) - Process exit code
 //         - durationMs: int (required, >= 0) - Execution duration in milliseconds
 //         - createdAt: string (required, immutable, 1..64 chars) - Creation ISO 8601 timestamp string
+//   - /temp_sessions/{sessionId}: Session-scoped temporary molecule container (server-managed via Admin SDK; client read-only for owner/admin)
+//       Fields:
+//         - sessionId: string (required, immutable, matches {sessionId}) - Sanitized temporary session ID
+//         - personalUid: string (required, immutable, matches {uid}) - Owning personal namespace UID
+//         - source: string (required) - Origin workflow (e.g., 'pathway_step', 'test_reaction_pattern')
+//         - label: string (optional, <= 120 chars) - Human-readable session label
+//         - createdAt: string (required, immutable) - Creation ISO 8601 timestamp string
+//         - lastUsedAt: string (required) - Last activity ISO 8601 timestamp string
+//         - expiresAt: timestamp (required) - TTL expiration timestamp
+//         - expiresAtIso: string (required) - Expiration ISO 8601 timestamp string
+//         - expiresAtMs: int (required) - Expiration Unix epoch milliseconds
+//         - moleculeCount: int (required, >= 0) - Number of staged temporary molecules
+//   - /temp_sessions/{sessionId}/molecules/{molId}: Ephemeral staged molecule records (IDs 9,000,000+; server-managed, client read-only)
+//       Fields:
+//         - key: string - Document key / molecule identifier
+//         - keyId / ID: int (>= 9000000) - Allocated temporary molecule ID
+//         - Name: string - Sanitized temporary molecule name (e.g., 'Tmp_...')
+//         - dbName: string ('Molecules') - Logical database name
+//         - scope: string ('temporary') - Scope marker
+//         - isTemporary: bool (true) - Ephemeral record marker
+//         - tempSessionId: string (matches {sessionId}) - Parent session ID
+//         - displayAlias: string (optional) - UI display alias
+//         - stepIndex: int (optional, >= 0) - Pathway step index
+//         - sdfContent: string (optional) - Normalized SDF payload
+//         - stagedAt / updatedAt: string - ISO 8601 timestamps
+//   - /temp_sessions/{sessionId}/searchkeys/{dbName}: Session-only SearchKeys delta (server-managed, client read-only)
+//       Fields:
+//         - dbName: string - Logical database name (e.g., 'Molecules')
+//         - scope: string ('temporary') - Scope marker
+//         - tempSessionId: string (matches {sessionId}) - Parent session ID
+//         - keyId: int - SearchKeys set ID
+//         - data / searchKeys_{keyId}: map - Filtered temporary-only search keys (IDs >= 9000000)
+//         - updatedAt: string - Last update ISO 8601 timestamp string
+//   - /temp_sessions/{sessionId}/meta/{docId}: Session metadata & ID allocator (e.g., docId == 'counter'; server-managed, client read-only)
+//       Fields:
+//         - nextID: int (>= 9000000) - Next temporary molecule ID to allocate
+//         - lastAllocatedID: int (>= 9000000) - Last allocated temporary molecule ID
+//         - scope: string ('temporary') - Scope marker
+//         - tempSessionId: string (matches {sessionId}) - Parent session ID
+//         - updatedAt: string - Last update ISO 8601 timestamp string
 //   Note: Special tenant IDs 'system' and 'user_default_local' hold shared reference
 //         catalog data (readable by all authorized users, writable only by admins).
 //         For analysis_db, 'UOqk0KtFtaXma5TGsi8Seh9RMbx1' is also a shared system baseline tenant
 //         (readable by all authorized users, writable only by admins), while
-//         'UOqk0KtFtaXma5TGsi8Seh9RMbx1_personal' is the admin's personal overlay namespace.
+//         'UOqk0KtFtaXma5TGsi8Seh9RMbx1_personal' is the admin's personal overlay namespace
+//         (also used as the System UID's personal namespace for temp_sessions).
 //
 // Collection: system_security
 // Document ID: {docId}
@@ -224,6 +265,17 @@ service cloud.firestore {
     // Write check for AnalysisSuite database subcollections (system baseline writable only by admin; personal by owner or admin)
     function canWriteAnalysisDb(uid) {
       return isAnalysisSystemTenant(uid) ? isAdmin() : (isOwner(uid) || isAdmin());
+    }
+
+    // Read check for session-scoped temporary molecule storage:
+    // Strictly private to the owning user (including the System UID's dedicated '_personal'
+    // scratch namespace) or an Admin. Never shared with other authenticated users.
+    function canReadTempSession(uid) {
+      return isOwner(uid) ||
+             (isAuthorized() &&
+              request.auth.uid == 'UOqk0KtFtaXma5TGsi8Seh9RMbx1' &&
+              uid == 'UOqk0KtFtaXma5TGsi8Seh9RMbx1_personal') ||
+             isAdmin();
     }
 
     // Validate a safe AnalysisSuite slug identifier (1..128 allowed chars, excluding '.' and '..')
@@ -675,6 +727,30 @@ service cloud.firestore {
         allow read: if canReadTenantData(uid);
         allow create, update: if canWriteTenantData(uid) && isValidTenantPayload(uid, request.resource.data);
         allow delete: if canWriteTenantData(uid);
+      }
+
+      // Strictly Private Session-Scoped Temporary Molecule Storage (Server-Managed via Admin SDK)
+      // Client-side access is read-only for the owning user (including the System UID's '_personal'
+      // namespace) or an Admin. Direct client writes are unconditionally denied to prevent forging
+      // temporary molecule IDs (9,000,000+), bypassing TTL expiration, or injecting unvalidated payloads.
+      match /temp_sessions/{sessionId} {
+        allow read: if canReadTempSession(uid);
+        allow write: if false;
+
+        match /molecules/{molId} {
+          allow read: if canReadTempSession(uid);
+          allow write: if false;
+        }
+
+        match /searchkeys/{dbName} {
+          allow read: if canReadTempSession(uid);
+          allow write: if false;
+        }
+
+        match /meta/{docId} {
+          allow read: if canReadTempSession(uid);
+          allow write: if false;
+        }
       }
 
       // Personal & System Baseline AnalysisSuite Databases (replaces legacy libgdbm)

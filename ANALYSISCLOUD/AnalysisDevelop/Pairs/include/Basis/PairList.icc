@@ -372,7 +372,7 @@ void PairList<T1,T2>::OnlyWithI(const T1& i)
     {
       typename ObjectList< BasicPair<T1,T2> >::iterator next = first;
       ++next;
-      if (!eqi(*first)) erase(first);
+      if (!eqi(*first)) this->erase(first);
       first = next;
     }
   //PairList<T1,T2>::iterator p;
@@ -423,7 +423,7 @@ void PairList<T1,T2>::OnlyWithJ(const T2& j)
     {
       typename ObjectList< BasicPair<T1,T2> >::iterator next = first;
       ++next;
-      if (!eqj(*first)) erase(first);
+      if (!eqj(*first)) this->erase(first);
       first = next;
     }
   

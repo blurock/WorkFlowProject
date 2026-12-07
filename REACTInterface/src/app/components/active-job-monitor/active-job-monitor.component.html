@@ -1,0 +1,82 @@
+<!-- Floating Bottom-Right Active Jobs Dock -->
+<div class="active-jobs-dock" *ngIf="jobMonitor.activeJobs().length > 0">
+  <div class="job-pill" *ngFor="let job of jobMonitor.activeJobs()">
+    <div class="job-pill-top">
+      <div class="job-pill-title">
+        <mat-icon class="spin-icon">autorenew</mat-icon>
+        <span class="job-name" [title]="job.label">{{ job.label }}</span>
+      </div>
+      <button
+        mat-stroked-button
+        color="warn"
+        class="stop-btn"
+        type="button"
+        (click)="onStopJob(job)"
+        [disabled]="job.isCancelling">
+        <mat-icon>stop_circle</mat-icon>
+        <span>{{ job.isCancelling ? 'Stopping...' : 'Stop' }}</span>
+      </button>
+    </div>
+
+    <mat-progress-bar mode="indeterminate" color="primary" class="job-progress"></mat-progress-bar>
+
+    <div class="job-pill-meta">
+      <span>Elapsed: <strong>{{ formatElapsed(job.elapsedMs) }}</strong></span>
+      <span *ngIf="job.peakMemoryMB > 0">Peak RAM: <strong>{{ job.peakMemoryMB | number:'1.0-0' }} MB</strong></span>
+      <span class="service-tag">{{ job.service === 'analysiscloud' ? 'AnalysisSuite' : 'REACTCLOUD' }}</span>
+    </div>
+  </div>
+</div>
+
+<!-- Interactive "Continue?" Checkpoint Modal for Long-Running Jobs -->
+<div class="checkpoint-backdrop" *ngIf="jobMonitor.checkpointJob() as cpJob">
+  <div class="checkpoint-modal" role="dialog" aria-modal="true" aria-labelledby="checkpoint-title">
+    <div class="checkpoint-header">
+      <mat-icon class="warn-icon">schedule</mat-icon>
+      <h2 id="checkpoint-title">Long-Running Job — Continue?</h2>
+    </div>
+
+    <p class="checkpoint-body">
+      <strong>{{ cpJob.label }}</strong> has been running for
+      <strong>{{ formatElapsed(cpJob.elapsedMs) }}</strong>
+      <ng-container *ngIf="cpJob.peakMemoryMB > 0">
+        (Peak RAM: <strong>{{ cpJob.peakMemoryMB | number:'1.0-0' }} MB</strong>)
+      </ng-container>
+      and is still actively computing.
+    </p>
+
+    <p class="checkpoint-sub">
+      Confirm if you want this job to keep running. To prevent runaway cloud compute costs, it will stop automatically in
+      <strong>{{ cpJob.checkpointRemainingSec }}s</strong> if not confirmed.
+    </p>
+
+    <mat-progress-bar
+      mode="determinate"
+      color="accent"
+      [value]="(cpJob.checkpointRemainingSec / 35) * 100"
+      class="countdown-bar">
+    </mat-progress-bar>
+
+    <div class="checkpoint-actions">
+      <button
+        mat-stroked-button
+        color="warn"
+        type="button"
+        (click)="onStopJob(cpJob)"
+        [disabled]="cpJob.isCancelling">
+        <mat-icon>stop_circle</mat-icon>
+        <span>Stop Job Now</span>
+      </button>
+
+      <button
+        mat-raised-button
+        color="primary"
+        type="button"
+        (click)="onContinueJob(cpJob)"
+        [disabled]="cpJob.isExtending || !cpJob.canExtend">
+        <mat-icon>play_arrow</mat-icon>
+        <span>{{ cpJob.isExtending ? 'Extending...' : 'Continue Running' }}</span>
+      </button>
+    </div>
+  </div>
+</div>

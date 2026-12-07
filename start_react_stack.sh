@@ -116,7 +116,33 @@ stop_services() {
     else
         echo "Frontend not running."
     fi
+
+    # Wait briefly for ports to release cleanly
+    for i in {1..10}; do
+        if ! is_port_in_use "$ORCH_PORT" && ! is_port_in_use "$KETCHER_PORT" && ! is_port_in_use "$FRONTEND_PORT"; then
+            break
+        fi
+        sleep 0.5
+    done
     echo -e "${GREEN}Services stopped.${NC}"
+}
+
+stop_orchestrator() {
+    if is_port_in_use "$ORCH_PORT"; then
+        local pid=$(get_pid_on_port "$ORCH_PORT")
+        if [ -n "$pid" ]; then
+            echo "Stopping Orchestrator (PID: $pid)..."
+            kill "$pid" 2>/dev/null || kill -9 "$pid" 2>/dev/null || true
+        fi
+        for i in {1..10}; do
+            if ! is_port_in_use "$ORCH_PORT"; then
+                break
+            fi
+            sleep 0.5
+        done
+    else
+        echo "Orchestrator not running."
+    fi
 }
 
 build_backend() {
@@ -137,16 +163,24 @@ case "${1:-}" in
         stop_services
         exit 0
         ;;
+    --restart)
+        stop_services
+        ;;
+    --restart-orchestrator)
+        stop_orchestrator
+        ;;
     --build)
         FORCE_BUILD=true
         ;;
     --help)
         echo "Usage: ./start_react_stack.sh [OPTION]"
         echo "Options:"
-        echo "  (none)     Start all missing services"
-        echo "  --status   Check status of all stack services"
-        echo "  --stop     Stop all running stack services"
-        echo "  --build    Rebuild C backend binary before starting"
+        echo "  (none)                  Start all missing services"
+        echo "  --status                Check status of all stack services"
+        echo "  --stop                  Stop all running stack services"
+        echo "  --restart               Stop and restart all stack services"
+        echo "  --restart-orchestrator  Restart only the Node.js orchestrator (port 8085)"
+        echo "  --build                 Rebuild C backend binary before starting"
         exit 0
         ;;
 esac

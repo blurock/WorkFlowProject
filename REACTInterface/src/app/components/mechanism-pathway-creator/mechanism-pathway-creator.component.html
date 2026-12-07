@@ -45,10 +45,81 @@
           <span>Import .lsr</span>
         </button>
 
+        <button
+          *ngIf="tempMoleculesList.length > 0"
+          mat-stroked-button
+          type="button"
+          class="action-btn temp-mols-toggle-btn"
+          [class.active]="showTempMoleculesDrawer"
+          (click)="showTempMoleculesDrawer = !showTempMoleculesDrawer"
+          matTooltip="View, rename, promote, or clear temporary session molecules">
+          <mat-icon>science</mat-icon>
+          <span>Temp Molecules ({{ tempMoleculesList.length }})</span>
+        </button>
+
         <button mat-button color="warn" (click)="resetAll()" matTooltip="Reset pathway editor">
           <mat-icon>refresh</mat-icon>
           <span>Reset</span>
         </button>
+      </div>
+    </div>
+
+    <!-- Collapsible Session Temporary Molecules Drawer -->
+    <div class="temp-molecules-drawer" *ngIf="showTempMoleculesDrawer && tempMoleculesList.length > 0">
+      <div class="temp-drawer-header">
+        <div class="temp-drawer-title">
+          <mat-icon>auto_awesome</mat-icon>
+          <div>
+            <strong>Session Temporary Molecules ({{ tempMoleculesList.length }})</strong>
+            <span class="temp-drawer-sub">
+              Isolated to this session &bull; Staged just-in-time for downstream steps &bull; Automatically deleted on exit or after 24h
+            </span>
+          </div>
+        </div>
+        <button
+          mat-stroked-button
+          color="warn"
+          type="button"
+          (click)="clearAllTempMolecules()"
+          matTooltip="Delete all temporary molecules from this session">
+          <mat-icon>delete_sweep</mat-icon>
+          <span>Clear All Temp</span>
+        </button>
+      </div>
+
+      <div class="temp-drawer-list">
+        <div class="temp-mol-row" *ngFor="let rec of tempMoleculesList">
+          <div class="temp-mol-info">
+            <span class="temp-step-pill">Step {{ rec.stepIndex }}</span>
+            <code class="temp-mol-name">{{ rec.tempName }}</code>
+            <span class="temp-mol-alias" *ngIf="rec.displayAlias !== rec.tempName">from {{ rec.displayAlias }}</span>
+            <span class="temp-state-pill" [class.staged]="rec.isStaged">
+              {{ rec.isStaged ? 'Staged in Temp DB' : 'Pending (stages on next step)' }}
+            </span>
+          </div>
+          <div class="temp-mol-actions">
+            <button mat-icon-button type="button" (click)="previewMoleculeStructure(rec.tempName, rec.sdfContent)" matTooltip="2D Ketcher View">
+              <mat-icon>visibility</mat-icon>
+            </button>
+            <button mat-icon-button type="button" (click)="renameTempMolecule(rec)" matTooltip="Rename temporary molecule">
+              <mat-icon>edit</mat-icon>
+            </button>
+            <button
+              mat-stroked-button
+              color="primary"
+              type="button"
+              class="promote-temp-btn"
+              [disabled]="isPromotingTempName === rec.tempName"
+              (click)="promoteTempMoleculeToCatalog(rec)"
+              matTooltip="Save permanently into your Molecules catalog">
+              <mat-icon>bookmark_add</mat-icon>
+              <span>{{ isPromotingTempName === rec.tempName ? 'Saving...' : 'Save to Catalog' }}</span>
+            </button>
+            <button mat-icon-button color="warn" type="button" (click)="deleteSingleTempMolecule(rec)" matTooltip="Delete temporary molecule">
+              <mat-icon>delete</mat-icon>
+            </button>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -600,10 +671,22 @@
                         <div
                           *ngFor="let mol of step.generatedMolecules"
                           class="product-molecule-card"
+                          [class.is-temp-card]="!!getTempNameForGeneratedMol(step, mol.moleculeName)"
                           (click)="previewMoleculeStructure(mol.moleculeName, mol.sdfContent)">
                           <div class="card-top">
                             <mat-icon>hub</mat-icon>
-                            <span class="card-name" [matTooltip]="mol.moleculeName">{{ mol.moleculeName }}</span>
+                            <span class="card-name" [matTooltip]="getTempNameForGeneratedMol(step, mol.moleculeName) || mol.moleculeName">
+                              {{ mol.moleculeName }}
+                            </span>
+                            <span
+                              *ngIf="getTempNameForGeneratedMol(step, mol.moleculeName) as stagedName"
+                              class="temp-inline-badge"
+                              [matTooltip]="'Uncataloged intermediate — stages automatically as ' + stagedName + ' for the next step'">
+                              TEMP
+                            </span>
+                          </div>
+                          <div class="temp-mapped-name" *ngIf="getTempNameForGeneratedMol(step, mol.moleculeName) as stagedName">
+                            &rarr; <code>{{ stagedName }}</code>
                           </div>
                           <button
                             type="button"

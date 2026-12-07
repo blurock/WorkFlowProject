@@ -56,6 +56,7 @@ export class AnalysisSetupComponent implements OnInit {
   public publishScope: 'personal' | 'system' = 'personal';
   public isRunningSetup = false;
   public setupRunResult: AnalysisSetupRunResponse | null = null;
+  public deletingTemplateKey: string | null = null;
 
   // Firebase DB Browser
   public dbRoots: AnalysisDbRootSummary[] = [];
@@ -105,6 +106,39 @@ export class AnalysisSetupComponent implements OnInit {
         this.templates = res.templates || [];
       },
       error: () => {}
+    });
+  }
+
+  public canDeleteTemplate(template: AnalysisTemplate): boolean {
+    if (template.scope === 'system') return this.authService.isAdmin();
+    return true;
+  }
+
+  public isDeletingTemplate(template: AnalysisTemplate): boolean {
+    return this.deletingTemplateKey === `${template.scope}:${template.templateId}`;
+  }
+
+  public deleteTemplate(template: AnalysisTemplate): void {
+    if (!this.canDeleteTemplate(template)) return;
+    const confirmed = window.confirm(
+      `Delete base-state template "${template.name}" (${template.templateId}, ${template.scope})?\n\nExisting projects already created from this template will not be affected.`
+    );
+    if (!confirmed) return;
+
+    this.errorMessage = '';
+    this.statusMessage = '';
+    this.deletingTemplateKey = `${template.scope}:${template.templateId}`;
+
+    this.analysisService.deleteTemplate(template.templateId, template.scope).subscribe({
+      next: () => {
+        this.deletingTemplateKey = null;
+        this.statusMessage = `Deleted template '${template.name}' (${template.scope}).`;
+        this.loadTemplates();
+      },
+      error: (err) => {
+        this.deletingTemplateKey = null;
+        this.errorMessage = err?.error?.error || err.message;
+      }
     });
   }
 

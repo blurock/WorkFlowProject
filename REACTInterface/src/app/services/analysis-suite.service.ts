@@ -343,6 +343,16 @@ export class AnalysisSuiteService {
     );
   }
 
+  public deleteTemplate(
+    templateId: string,
+    scope: 'personal' | 'system'
+  ): Observable<{ ok: boolean; templateId: string; scope: string; deleted: boolean }> {
+    return this.http.delete<{ ok: boolean; templateId: string; scope: string; deleted: boolean }>(
+      `${this.baseUrl}/api/analysis/templates/${encodeURIComponent(templateId)}`,
+      { headers: this.getHeaders(scope), params: new HttpParams().set('scope', scope) }
+    );
+  }
+
   // ---------------------------------------------------------------------------
   // Analysis Projects & .prg Execution (/api/analysis/projects)
   // ---------------------------------------------------------------------------

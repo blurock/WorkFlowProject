@@ -565,7 +565,7 @@ void Vector<T>::ChangeDelimitor(const String& delimitor)
 template <class T>
 void Vector<T>::AddObject(const T& newobject)
 {
-  push_back(newobject);
+  this->push_back(newobject);
 }
 
 /*F result = Concatenate(vec2) . . . . . . . . . . . . . Vector

@@ -216,8 +216,8 @@ async function auditDatabase(firestore, uid, dbKey) {
       const docIdStr = String(rec.docId || '').trim();
       const isTemp = (
         rawName.toLowerCase() === 'temporary' ||
-        /^(_?temp(_.*)?|target_molecule)$/i.test(rawName) ||
-        /^(_?temp(_.*)?|temporary|target_molecule)$/i.test(docIdStr) ||
+        /^(_?tmp(_.*)?|_?temp(_.*)?|target_molecule)$/i.test(rawName) ||
+        /^(_?tmp(_.*)?|_?temp(_.*)?|temporary|target_molecule)$/i.test(docIdStr) ||
         rec.data?.isTemporary === true
       );
       if (!isTemp) {
@@ -381,8 +381,8 @@ async function auditDatabase(firestore, uid, dbKey) {
     const docIdStr = String(rec.docId || '').trim();
     const isTemp = (
       rawName.toLowerCase() === 'temporary' ||
-      /^(_?temp(_.*)?|target_molecule)$/i.test(rawName) ||
-      /^(_?temp(_.*)?|temporary|target_molecule)$/i.test(docIdStr) ||
+      /^(_?tmp(_.*)?|_?temp(_.*)?|target_molecule)$/i.test(rawName) ||
+      /^(_?tmp(_.*)?|_?temp(_.*)?|temporary|target_molecule)$/i.test(docIdStr) ||
       rec.data?.isTemporary === true
     );
     if (isTemp) {
@@ -670,6 +670,8 @@ async function remediateIssue(firestore, uid, action, params = {}) {
       let purgedCount = 0;
       let prunedKeysTotal = 0;
       const purgedDetails = [];
+      const purgedIds = [];
+      const purgedNames = [];
 
       for (const doc of snap.docs) {
         const data = doc.data() || {};
@@ -678,14 +680,17 @@ async function remediateIssue(firestore, uid, action, params = {}) {
         const docIdStr = String(doc.id || '').trim();
         const isTemp = (
           rawName.toLowerCase() === 'temporary' ||
-          /^(_?temp(_.*)?|target_molecule)$/i.test(rawName) ||
-          /^(_?temp(_.*)?|temporary|target_molecule)$/i.test(docIdStr) ||
+          /^(_?tmp(_.*)?|_?temp(_.*)?|target_molecule)$/i.test(rawName) ||
+          /^(_?tmp(_.*)?|_?temp(_.*)?|temporary|target_molecule)$/i.test(docIdStr) ||
           data.isTemporary === true
         );
 
         if (isTemp) {
           await doc.ref.delete();
           purgedCount++;
+          const numId = Number(idVal);
+          if (!isNaN(numId) && numId > 0) purgedIds.push(numId);
+          if (rawName) purgedNames.push(rawName);
 
           let pruned = 0;
           if (idVal !== undefined && idVal !== null) {
@@ -699,13 +704,28 @@ async function remediateIssue(firestore, uid, action, params = {}) {
         }
       }
 
+      let prunedSearchKeysTotal = 0;
+      if (purgedCount > 0) {
+        try {
+          const resolver = createScopedDatabaseResolver({ firestore });
+          const skRes = await resolver.pruneSearchKeysDoc(uid, cfg.dbName, {
+            ids: purgedIds,
+            names: purgedNames
+          });
+          prunedSearchKeysTotal = skRes.prunedCount || 0;
+        } catch (skErr) {
+          console.warn(`[AdminIntegrity] SearchKeys prune warning:`, skErr.message);
+        }
+      }
+
       return {
         success: true,
         database: dbKey,
         purgedCount,
         prunedKeysTotal,
+        prunedSearchKeysTotal,
         purgedDetails,
-        message: `Successfully purged ${purgedCount} temporary record(s) and pruned ${prunedKeysTotal} index key(s) from ${cfg.dbName}`
+        message: `Successfully purged ${purgedCount} temporary record(s), pruned ${prunedKeysTotal} index key(s) and ${prunedSearchKeysTotal} search key(s) from ${cfg.dbName}`
       };
     }
 
@@ -1333,7 +1353,7 @@ async function generateCatalogLists(firestore, uid, options = {}) {
 /**
  * Setup Admin & Integrity REST Endpoints on Express App
  */
-function setupAdminIntegrityRoutes(app, { firestore, authenticateUser, requireAdmin }) {
+function setupAdminIntegrityRoutes(app, { firestore, authenticateUser, requireAdmin, tempMoleculeStore, sessionHousekeeping }) {
   // Helper to resolve target UID and requested scope ('system' | 'personal' | 'all')
   const resolveRequestedScope = (req) => {
     const raw = (
@@ -1411,6 +1431,36 @@ function setupAdminIntegrityRoutes(app, { firestore, authenticateUser, requireAd
       if (action === 'auto_sync_safe') {
         const result = await autoSyncSafe(firestore, targetUid, database || 'Substructures');
         return res.json({ success: true, targetUid, result });
+      }
+
+      if (action === 'purge_expired_temp_sessions' || action === 'purge_all_temp_sessions') {
+        const forceAll = action === 'purge_all_temp_sessions';
+        if (sessionHousekeeping) {
+          const report = await sessionHousekeeping.runHousekeepingSweep({
+            reason: action,
+            forceAllTemp: forceAll
+          });
+          return res.json({
+            success: true,
+            targetUid,
+            result: {
+              ...report,
+              message: `Swept ${report.tempSessions?.sweptSessions ?? 0} temp session(s) (${report.tempSessions?.deletedMolecules ?? 0} molecule(s)) and ${report.tmpOrphans?.purgedCount ?? 0} orphaned /tmp workspace(s).`
+            }
+          });
+        }
+        if (tempMoleculeStore) {
+          const resSweep = await tempMoleculeStore.sweepExpiredTempSessions({ forceAll });
+          return res.json({
+            success: true,
+            targetUid,
+            result: {
+              ...resSweep,
+              message: `Swept ${resSweep.sweptSessions} temp session(s) (${resSweep.deletedMolecules} molecule(s)).`
+            }
+          });
+        }
+        return res.status(500).json({ error: 'Temporary molecule store is not initialized.' });
       }
 
       const result = await remediateIssue(firestore, targetUid, action, { ...params, dbKey: database });

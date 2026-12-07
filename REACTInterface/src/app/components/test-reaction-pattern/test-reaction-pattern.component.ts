@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy, ViewChild } from '@angular/core';
+import { Component, HostListener, OnInit, OnDestroy, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatCardModule } from '@angular/material/card';
@@ -16,7 +16,8 @@ import { MatChipsModule } from '@angular/material/chips';
 import { firstValueFrom } from 'rxjs';
 import { ReactCloudApiService, MechanismStorageFile } from '../../services/react-cloud-api.service';
 import { ReactionPatternLsrService } from '../../services/reaction-pattern-lsr.service';
-import { TargetMoleculeService, TargetMoleculeCheckResult } from '../../services/target-molecule.service';
+import { TargetMoleculeService, TargetMoleculeCheckResult, TEMP_MOLECULE_NAME_REGEX } from '../../services/target-molecule.service';
+import { AuthService } from '../../services/auth.service';
 import { TaskOutputParserService } from '../../services/task-output-parser.service';
 import { ChemStructureParserService } from '../../services/chem-structure-parser.service';
 import { MoleculeSection } from '../../models/task-list.models';
@@ -72,6 +73,7 @@ export class TestReactionPatternComponent implements OnInit, OnDestroy {
   public moleculeStatusMessage: string = 'Draw a molecule or select a preset, then test.';
   public isEphemeralTarget: boolean = false;
   public ephemeralRecordName: string | null = null;
+  public tempSessionId: string = '';
   public promoteMoleculeName: string = '';
   public isPromotingMolecule: boolean = false;
   public lastDrawnSdf: string | null = null;
@@ -116,12 +118,21 @@ export class TestReactionPatternComponent implements OnInit, OnDestroy {
     private targetMoleculeService: TargetMoleculeService,
     private taskOutputParser: TaskOutputParserService,
     private chemParser: ChemStructureParserService,
+    private authService: AuthService,
     private dialog: MatDialog,
     private snackBar: MatSnackBar
   ) {}
 
   ngOnInit(): void {
+    this.tempSessionId = this.targetMoleculeService.createTempSessionId('rxnpat');
     this.updateLsrPreview();
+  }
+
+  @HostListener('window:beforeunload')
+  public onBeforeUnload(): void {
+    if (this.isEphemeralTarget && this.tempSessionId) {
+      this.reactCloudApi.deleteTempSessionKeepalive(this.tempSessionId, this.authService.getToken());
+    }
   }
 
   // --- Pattern Selection Dialog ---
@@ -177,7 +188,7 @@ export class TestReactionPatternComponent implements OnInit, OnDestroy {
       const res = await this.targetMoleculeService.checkTargetMolecule(molfile, this.targetMoleculeName);
       this.targetCheckResult = res;
 
-      if (res.isExisting && res.matchedDbName && !/^(_?temp(_.*)?|temporary|target_molecule)$/i.test(res.matchedDbName)) {
+      if (res.isExisting && res.matchedDbName && !TEMP_MOLECULE_NAME_REGEX.test(res.matchedDbName)) {
         this.targetMoleculeName = res.matchedDbName;
         this.isEphemeralTarget = false;
         this.moleculeStatusMessage = `Found in REACT database as "${res.matchedDbName}".`;
@@ -321,33 +332,43 @@ export class TestReactionPatternComponent implements OnInit, OnDestroy {
         this.targetCheckResult = checkRes;
         this.lastDrawnSdf = checkRes.sdfContent;
 
-        if (checkRes.isExisting && checkRes.matchedDbName && !/^(_?temp(_.*)?|temporary|target_molecule)$/i.test(checkRes.matchedDbName)) {
+        if (checkRes.isExisting && checkRes.matchedDbName && !TEMP_MOLECULE_NAME_REGEX.test(checkRes.matchedDbName)) {
           effectiveMolecule = checkRes.matchedDbName;
           this.targetMoleculeName = effectiveMolecule;
           this.isEphemeralTarget = false;
         } else {
-          // If a previous ephemeral record was registered for this session, clean it up first
-          if (this.ephemeralRecordName) {
-            await this.targetMoleculeService.deleteTargetMolecule(this.ephemeralRecordName);
+          // If a previous ephemeral record was staged for this session, clear it first
+          if (this.ephemeralRecordName && this.tempSessionId) {
+            await this.targetMoleculeService.clearTempSession(this.tempSessionId);
+          }
+          if (!this.tempSessionId) {
+            this.tempSessionId = this.targetMoleculeService.createTempSessionId('rxnpat');
           }
 
-          const hasCustomName = effectiveMolecule &&
-            effectiveMolecule.toLowerCase() !== 'temporary' &&
-            effectiveMolecule.toLowerCase() !== 'target_molecule';
+          const hasCustomName = effectiveMolecule && !TEMP_MOLECULE_NAME_REGEX.test(effectiveMolecule);
+          const tempName = this.targetMoleculeService.buildPatternTestTempName(hasCustomName ? effectiveMolecule : '');
 
-          // Assign unique ephemeral ID to prevent any collisions during chemdb execution
-          const tempId = `Temp_${Date.now()}`;
-          this.ephemeralRecordName = tempId;
+          this.ephemeralRecordName = tempName;
           this.isEphemeralTarget = true;
           this.promoteMoleculeName = hasCustomName ? effectiveMolecule : '';
+          effectiveMolecule = tempName;
 
-          effectiveMolecule = tempId;
-
-          // Store temporary molecule in database for chemdb execution
-          this.snackBar.open(`Registering scratch molecule '${tempId}' for execution...`, 'Dismiss', { duration: 2000 });
-          const storeRes = await this.targetMoleculeService.storeTargetMolecule(tempId, checkRes.sdfContent);
-          if (!storeRes.success && storeRes.error) {
-            console.warn('[TestReactionPattern] Target molecule store warning:', storeRes.error);
+          // Stage temporary molecule into isolated Personal temp_sessions/{tempSessionId}
+          this.snackBar.open(`Staging temporary molecule '${tempName}' in isolated session...`, 'Dismiss', { duration: 2500 });
+          const stageRes = await this.targetMoleculeService.stageTempMolecules({
+            tempSessionId: this.tempSessionId,
+            source: 'reaction_pattern_test',
+            label: this.mechName || 'ReactionPatternTest',
+            forceRestage: true,
+            molecules: [{
+              name: tempName,
+              displayAlias: hasCustomName ? effectiveMolecule : 'Target_Molecule',
+              stepIndex: 0,
+              sdfContent: checkRes.sdfContent
+            }]
+          });
+          if (!stageRes.ok && stageRes.error) {
+            console.warn('[TestReactionPattern] Temp molecule staging warning:', stageRes.error);
           }
         }
 
@@ -382,7 +403,8 @@ export class TestReactionPatternComponent implements OnInit, OnDestroy {
         cleanMechName,
         this.generatedLsrContent,
         true,
-        'rxnpattests'
+        'rxnpattests',
+        this.isEphemeralTarget ? this.tempSessionId : undefined
       ).subscribe({
         next: async (res) => {
           this.isExecuting = false;
@@ -507,13 +529,14 @@ export class TestReactionPatternComponent implements OnInit, OnDestroy {
 
     this.isPromotingMolecule = true;
     try {
-      const res = await this.targetMoleculeService.promoteTargetMolecule(
-        this.ephemeralRecordName || '',
-        newName,
-        this.lastDrawnSdf
-      );
+      const res = await this.targetMoleculeService.promoteFromTempSession({
+        tempSessionId: this.tempSessionId,
+        tempName: this.ephemeralRecordName || '',
+        permanentName: newName,
+        sdfContent: this.lastDrawnSdf
+      });
 
-      if (res.success) {
+      if (res.ok) {
         this.isEphemeralTarget = false;
         this.ephemeralRecordName = null;
         this.targetMoleculeName = newName;
@@ -534,17 +557,19 @@ export class TestReactionPatternComponent implements OnInit, OnDestroy {
       const targetToDelete = this.ephemeralRecordName;
       this.ephemeralRecordName = null;
       this.isEphemeralTarget = false;
-      await this.targetMoleculeService.deleteTargetMolecule(targetToDelete);
-      this.snackBar.open(`Scratch target molecule '${targetToDelete}' discarded.`, 'OK', { duration: 2500 });
+      if (this.tempSessionId) {
+        await this.targetMoleculeService.clearTempSession(this.tempSessionId);
+      }
+      this.snackBar.open(`Temporary target molecule '${targetToDelete}' discarded.`, 'OK', { duration: 2500 });
     } else {
       this.isEphemeralTarget = false;
     }
   }
 
   ngOnDestroy(): void {
-    // Clean up unpromoted ephemeral record when leaving the view
-    if (this.isEphemeralTarget && this.ephemeralRecordName) {
-      this.targetMoleculeService.deleteTargetMolecule(this.ephemeralRecordName).catch(() => {});
+    // Clean up unpromoted temporary session when leaving the view
+    if (this.isEphemeralTarget && this.tempSessionId) {
+      this.targetMoleculeService.clearTempSession(this.tempSessionId).catch(() => {});
     }
   }
 }

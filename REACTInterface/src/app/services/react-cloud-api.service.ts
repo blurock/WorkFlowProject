@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Observable, of, map, switchMap, tap, catchError, from } from 'rxjs';
 import { CommandTemplatesRegistry } from '../templates/command-templates.registry';
 import { AuthService } from './auth.service';
@@ -460,7 +460,8 @@ export class ReactCloudApiService {
     mechName?: string,
     lsrContent?: string,
     preferDisk?: boolean,
-    category?: string
+    category?: string,
+    tempSessionId?: string
   ): Observable<ApiRunSubmechanismResponse> {
     const payload: any = {
       molecule: molecule,
@@ -480,7 +481,15 @@ export class ReactCloudApiService {
     if (category) {
       payload.category = category;
     }
-    return this.http.post<ApiRunSubmechanismResponse>(`${this.baseUrl}/api/run-submechanism`, payload);
+    if (tempSessionId) {
+      payload.tempSessionId = tempSessionId;
+    }
+    const headers = tempSessionId ? new HttpHeaders({ 'X-React-Temp-Session': tempSessionId }) : undefined;
+    return this.http.post<ApiRunSubmechanismResponse>(
+      `${this.baseUrl}/api/run-submechanism`,
+      payload,
+      headers ? { headers } : undefined
+    );
   }
 
   /**
@@ -505,10 +514,11 @@ export class ReactCloudApiService {
   /**
    * Get list of stored production mechanisms from Firestore, optionally filtered by type ('submechanism' | 'combined') or molecule
    */
-  public getStoredMechanisms(type?: string, targetMolecule?: string): Observable<StoredMechanismDocument[]> {
+  public getStoredMechanisms(type?: string, targetMolecule?: string, forceRefresh: boolean = false): Observable<StoredMechanismDocument[]> {
     let params = new HttpParams();
     if (type) params = params.set('type', type);
     if (targetMolecule) params = params.set('targetMolecule', targetMolecule);
+    if (forceRefresh) params = params.set('forceRefresh', 'true');
     return this.http.get<any>(`${this.baseUrl}/api/mechanisms/list`, { params }).pipe(
       map(res => {
         if (Array.isArray(res)) return res;
@@ -688,6 +698,146 @@ export class ReactCloudApiService {
   }
 
   /**
+   * Fast batch check whether molecule names exist in Personal + System (+ optional tempSessionId).
+   */
+  public checkNamesExist(
+    names: string[],
+    dbName: string = 'Molecules',
+    tempSessionId?: string
+  ): Observable<{
+    ok: boolean;
+    dbName: string;
+    existing: string[];
+    missing: string[];
+    tempMatches: string[];
+    details: Record<string, { exists: boolean; scope: string | null; isTemp: boolean; id: number | null; matchedName?: string }>;
+  }> {
+    return this.http.post<any>(`${this.baseUrl}/api/db/checkNamesExist`, {
+      dbName,
+      names,
+      tempSessionId
+    });
+  }
+
+  /**
+   * Batch-stages 1..N uncataloged molecules into an isolated personal temporary session.
+   */
+  public stageTempMolecules(payload: {
+    tempSessionId: string;
+    source?: string;
+    label?: string;
+    forceRestage?: boolean;
+    molecules: Array<{ name: string; displayAlias?: string; stepIndex?: number; sdfContent: string }>;
+  }): Observable<{
+    ok: boolean;
+    tempSessionId: string;
+    stagedCount: number;
+    skippedCount: number;
+    stagedNames: string[];
+    molecules: Array<{
+      id: number;
+      name: string;
+      displayAlias: string;
+      stepIndex: number;
+      sdfContent: string;
+      updatedAt: string | null;
+      tempSessionId: string;
+    }>;
+    exitCode: number;
+    error?: string;
+  }> {
+    return this.http.post<any>(`${this.baseUrl}/api/temp-molecules/stage`, payload);
+  }
+
+  /**
+   * Lists staged molecules currently stored in a temporary session.
+   */
+  public listTempSessionMolecules(tempSessionId: string): Observable<{ ok: boolean; sessionId: string; exists: boolean; molecules: any[] }> {
+    return this.http.get<any>(`${this.baseUrl}/api/temp-molecules/session/${encodeURIComponent(tempSessionId)}`);
+  }
+
+  /**
+   * Deletes an entire temporary molecule session (or only molecules from step >= fromStep).
+   */
+  public deleteTempSession(tempSessionId: string, fromStep?: number): Observable<{ ok: boolean; deletedCount?: number; deletedMolecules?: number }> {
+    const query = fromStep !== undefined && fromStep !== null ? `?fromStep=${encodeURIComponent(String(fromStep))}` : '';
+    return this.http.delete<any>(`${this.baseUrl}/api/temp-molecules/session/${encodeURIComponent(tempSessionId)}${query}`);
+  }
+
+  /**
+   * Best-effort keepalive cleanup used during window:beforeunload (tab close / refresh).
+   */
+  public deleteTempSessionKeepalive(tempSessionId: string, idToken?: string | null): void {
+    if (!tempSessionId) return;
+    try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (idToken) {
+        headers['Authorization'] = `Bearer ${idToken}`;
+      }
+      fetch(`${this.baseUrl}/api/temp-molecules/session/${encodeURIComponent(tempSessionId)}/delete`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ tempSessionId }),
+        keepalive: true
+      }).catch(() => {});
+    } catch (_) {}
+  }
+
+  /**
+   * Deletes a single temporary molecule from a session and prunes its SearchKey.
+   */
+  public deleteSingleTempMolecule(tempSessionId: string, moleculeName: string): Observable<{ ok: boolean; deletedCount: number; remainingCount: number }> {
+    return this.http.delete<any>(
+      `${this.baseUrl}/api/temp-molecules/session/${encodeURIComponent(tempSessionId)}/${encodeURIComponent(moleculeName)}`
+    );
+  }
+
+  /**
+   * Promotes a temporary molecule into the permanent Personal (or System) Molecules catalog.
+   */
+  public promoteTempMolecule(payload: {
+    tempSessionId?: string;
+    tempName?: string;
+    permanentName: string;
+    sdfContent?: string;
+    targetScope?: 'personal' | 'system';
+  }): Observable<{ ok: boolean; permanentName: string; scope: string; removedTempName?: string | null; error?: string }> {
+    return this.http.post<any>(`${this.baseUrl}/api/temp-molecules/promote`, payload);
+  }
+
+  /**
+   * Lists active/expired temporary sessions (all users for Admin, or caller's own sessions).
+   */
+  public listAdminTempSessions(allUsers: boolean = true): Observable<{
+    ok: boolean;
+    count: number;
+    expiredCount: number;
+    sessions: Array<{
+      sessionId: string;
+      personalUid: string;
+      source: string;
+      label: string;
+      moleculeCount: number;
+      createdAt: string | null;
+      lastUsedAt: string | null;
+      expiresAtIso: string | null;
+      isExpired: boolean;
+    }>;
+  }> {
+    return this.http.get<any>(`${this.baseUrl}/api/admin/temp-sessions?allUsers=${allUsers ? 'true' : 'false'}`);
+  }
+
+  /**
+   * Triggers the unified broken-session housekeeping sweep (Admin only).
+   */
+  public runHousekeepingSweep(forceAllTemp: boolean = false, reason: string = 'manual'): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/api/admin/housekeeping/sweep`, {
+      forceAllTemp,
+      reason
+    });
+  }
+
+  /**
    * In-memory cache for downloaded ASCII artifact contents (URL -> text)
    */
   private asciiContentCache: Map<string, string> = new Map();
@@ -832,10 +982,10 @@ export class ReactCloudApiService {
    * Lists database records (ID, Name, scope) for a given REACTCLOUD database collection
    * (e.g., 'Molecules', 'Substructures', 'ReactionPatterns', 'Reactions').
    */
-  public listDbSummary(dbName: string): Observable<{ count: number; items: DbSummaryItem[] }> {
+  public listDbSummary(dbName: string, forceRefresh: boolean = false): Observable<{ count: number; items: DbSummaryItem[] }> {
     return this.http.post<{ count: number; items: DbSummaryItem[] }>(
       `${this.baseUrl}/api/db/listSummary`,
-      { dbName, fields: ['ID', 'Name'] }
+      { dbName, fields: ['ID', 'Name'], forceRefresh }
     ).pipe(
       map((res: any) => ({
         count: res?.count ?? (Array.isArray(res?.items) ? res.items.length : (Array.isArray(res?.records) ? res.records.length : 0)),

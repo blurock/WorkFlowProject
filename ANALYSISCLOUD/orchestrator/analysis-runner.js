@@ -146,13 +146,38 @@ function createAnalysisRunner({
     prgScript,
     files = {},
     timeoutMs = defaultTimeoutMs,
-    useIpc = true
+    useIpc = true,
+    jobHandle = null
   }) {
     return new Promise((resolve, reject) => {
       if (!VALID_RUN_MODES.has(mode)) {
         const err = new Error(`Invalid Reaction.exe mode '${mode}'. Expected Initial, Operate, Change, or Experiment.`);
         err.statusCode = 400;
         return reject(err);
+      }
+
+      if (jobHandle && jobHandle.isTerminated()) {
+        const term = jobHandle.getTermination();
+        return resolve({
+          exitCode: 130,
+          signal: 'SIGTERM',
+          timedOut: term.reason === 'HARD_TIMEOUT',
+          terminated: true,
+          terminationReason: term.reason,
+          terminationMessage: term.message,
+          peakMemoryMB: term.peakMemoryMB,
+          durationMs: 0,
+          mode,
+          saveRoot,
+          inputVersion: Number(saveVersion),
+          outputVersion: null,
+          outputSavePath: null,
+          prgScript: String(prgScript || ''),
+          writtenInputs: [],
+          stdout: '',
+          stderr: term.message || 'Job cancelled before execution.',
+          combinedLog: term.message || 'Job cancelled before execution.'
+        });
       }
 
       const envVars = {
@@ -189,29 +214,56 @@ function createAnalysisRunner({
       const child = spawn(reactionBin, args, {
         cwd: workspaceDir,
         env: envVars,
+        detached: true,
         stdio: ['pipe', 'pipe', 'pipe']
       });
 
-      const timer = setTimeout(() => {
-        timedOut = true;
-        child.kill('SIGKILL');
-      }, timeoutMs);
+      if (jobHandle) {
+        jobHandle.attachChild(child);
+      }
 
+      // Fallback hard timer if no external jobHandle watchdog is managing timeouts
+      const timer = jobHandle
+        ? null
+        : setTimeout(() => {
+            timedOut = true;
+            try {
+              process.kill(-child.pid, 'SIGKILL');
+            } catch (_) {
+              child.kill('SIGKILL');
+            }
+          }, timeoutMs);
+
+      const MAX_MEM_LOG_BYTES = 10 * 1024 * 1024;
       child.stdout.on('data', (chunk) => {
-        stdout += chunk.toString('utf8');
+        if (jobHandle) jobHandle.recordOutput(chunk.length);
+        const s = chunk.toString('utf8');
+        if (stdout.length < MAX_MEM_LOG_BYTES) {
+          stdout += s.slice(0, MAX_MEM_LOG_BYTES - stdout.length);
+        }
       });
       child.stderr.on('data', (chunk) => {
-        stderr += chunk.toString('utf8');
+        if (jobHandle) jobHandle.recordOutput(chunk.length);
+        const s = chunk.toString('utf8');
+        if (stderr.length < MAX_MEM_LOG_BYTES) {
+          stderr += s.slice(0, MAX_MEM_LOG_BYTES - stderr.length);
+        }
       });
 
       child.on('error', (err) => {
-        clearTimeout(timer);
+        if (timer) clearTimeout(timer);
         reject(err);
       });
 
       child.on('close', (code, signal) => {
-        clearTimeout(timer);
+        if (timer) clearTimeout(timer);
         const durationMs = Date.now() - startedAt;
+        const term = jobHandle ? jobHandle.getTermination() : { terminated: false, reason: null, message: null, peakMemoryMB: 0 };
+        const effectiveTimedOut = timedOut || term.reason === 'HARD_TIMEOUT';
+        if (term.terminated && term.message) {
+          stderr = (stderr ? `${stderr}\n` : '') + `[JobControl] ${term.message}`;
+        }
+
         const expectedVersion =
           mode === 'Initial'
             ? 0
@@ -225,12 +277,16 @@ function createAnalysisRunner({
           expectedVersion !== null
             ? path.join(workspaceDir, 'saves', `${saveRoot}.${expectedVersion}.save`)
             : null;
-        const saveExists = Boolean(expectedSavePath && fs.existsSync(expectedSavePath));
+        const saveExists = Boolean(!term.terminated && expectedSavePath && fs.existsSync(expectedSavePath));
 
         resolve({
-          exitCode: code === null ? (timedOut ? 124 : 1) : code,
+          exitCode: term.terminated ? (effectiveTimedOut ? 124 : 130) : (code === null ? (effectiveTimedOut ? 124 : 1) : code),
           signal: signal || null,
-          timedOut,
+          timedOut: effectiveTimedOut,
+          terminated: term.terminated,
+          terminationReason: term.reason,
+          terminationMessage: term.message,
+          peakMemoryMB: term.peakMemoryMB,
           durationMs,
           mode,
           saveRoot,

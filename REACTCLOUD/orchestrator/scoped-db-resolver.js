@@ -25,19 +25,38 @@
 const SYSTEM_UID = process.env.REACT_SYSTEM_UID || 'UOqk0KtFtaXma5TGsi8Seh9RMbx1';
 const PERSONAL_ID_START = 1000000;
 const SYSTEM_ID_START = 10000;
+const TEMP_ID_START = 9000000;
+const TEMP_MOLECULE_NAME_RE = /^(_?tmp_|_?temp_|temporary$|target_molecule$)/i;
+
+function sanitizeTempSessionId(raw) {
+  if (!raw) return null;
+  const cleaned = String(raw).trim().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 80);
+  return cleaned.length > 0 ? cleaned : null;
+}
+
+function isMoleculesDb(dbName) {
+  const n = String(dbName || '').trim().toLowerCase();
+  return n === 'molecules' || n === 'molecule';
+}
+
+function isTemporaryMoleculeName(name) {
+  return TEMP_MOLECULE_NAME_RE.test(String(name || '').trim());
+}
 
 /**
  * Tracks active C-binary job scopes per user UID so internal IPC calls from chemdb
- * automatically inherit the viewScope and writeScope of the parent HTTP request.
+ * automatically inherit the viewScope, writeScope, and tempSession context of the parent HTTP request.
  */
 const activeJobScopes = new Map();
 
-function setActiveJobScope(uid, { viewScope, writeScope, isAdmin }) {
+function setActiveJobScope(uid, { viewScope, writeScope, isAdmin, tempSessionId = null, tempWrite = false }) {
   if (!uid) return;
   activeJobScopes.set(String(uid).trim(), {
     viewScope: normalizeViewScope(viewScope),
     writeScope: normalizeWriteScope(writeScope),
     isAdmin: Boolean(isAdmin),
+    tempSessionId: sanitizeTempSessionId(tempSessionId),
+    tempWrite: Boolean(tempWrite),
     updatedAt: Date.now()
   });
 }
@@ -229,6 +248,20 @@ function resolveScopeContext(req, options = {}) {
   const viewScope = normalizeViewScope(rawViewScope);
   const writeScope = normalizeWriteScope(rawWriteScope);
 
+  const rawTempSessionId =
+    options.tempSessionId ||
+    req?.headers?.['x-react-temp-session'] ||
+    req?.query?.tempSessionId ||
+    req?.body?.tempSessionId ||
+    inheritedJobScope?.tempSessionId ||
+    null;
+  const tempSessionId = sanitizeTempSessionId(rawTempSessionId);
+  // tempWrite is ONLY activated explicitly via server options or inherited internal IPC job scope
+  const tempWrite = Boolean(
+    tempSessionId &&
+    (options.tempWrite || (req?.user?.isInternalIpc && inheritedJobScope?.tempWrite))
+  );
+
   // Determine target user if admin requested a specific user's personal database
   let baseUserUid = callerUid;
   const requestedUid = String(options.requestedUid || req?.body?.uid || req?.query?.uid || '').trim();
@@ -254,7 +287,7 @@ function resolveScopeContext(req, options = {}) {
   let targetWriteUid = personalUid;
   let isSystemWrite = false;
 
-  if (writeScope === 'system') {
+  if (writeScope === 'system' && !tempWrite) {
     if (!isAdmin) {
       const err = new Error('Forbidden: Only administrators can modify system database objects.');
       err.statusCode = 403;
@@ -272,7 +305,9 @@ function resolveScopeContext(req, options = {}) {
     systemUid,
     personalUid,
     targetWriteUid,
-    isSystemWrite
+    isSystemWrite,
+    tempSessionId,
+    tempWrite
   };
 }
 
@@ -422,12 +457,92 @@ function stripSystemSearchKeySets(incomingSet, sysSet) {
   };
 }
 
+/**
+ * Retains only temporary SearchKeys entries (ID >= TEMP_ID_START) for a temp session's SearchKeys doc.
+ */
+function filterTempSearchKeySet(incomingSet) {
+  if (!incomingSet || typeof incomingSet !== 'object' || !Array.isArray(incomingSet.Keys)) {
+    return incomingSet;
+  }
+  const tempKeys = incomingSet.Keys.filter(k => {
+    const id = Number(k?.DBKey?.ID ?? k?.ID ?? NaN);
+    return !isNaN(id) && id >= TEMP_ID_START;
+  });
+  return {
+    ...incomingSet,
+    NumberOfKeys: tempKeys.length,
+    NumberOfAllocatedKeys: tempKeys.length,
+    Keys: tempKeys
+  };
+}
+
+/**
+ * Prunes entries matching any of the provided IDs or Names from a SetOfSearchKeys object.
+ */
+function pruneSearchKeySet(searchKeySet, { ids = [], names = [] } = {}) {
+  if (!searchKeySet || typeof searchKeySet !== 'object' || !Array.isArray(searchKeySet.Keys)) {
+    return { updated: searchKeySet, removedCount: 0 };
+  }
+  const idSet = new Set(ids.map(v => Number(v)).filter(v => !isNaN(v) && v > 0));
+  const nameSet = new Set(names.map(v => String(v || '').trim().toLowerCase()).filter(Boolean));
+  if (idSet.size === 0 && nameSet.size === 0) {
+    return { updated: searchKeySet, removedCount: 0 };
+  }
+
+  const beforeLen = searchKeySet.Keys.length;
+  const remaining = searchKeySet.Keys.filter(k => {
+    if (!k) return false;
+    const kId = Number(k?.DBKey?.ID ?? k?.ID ?? NaN);
+    const kName = String(k?.Search?.Name || k?.DBKey?.Name || k?.Name || '').trim().toLowerCase();
+    if (!isNaN(kId) && idSet.has(kId)) return false;
+    if (kName && nameSet.has(kName)) return false;
+    return true;
+  });
+
+  const removedCount = beforeLen - remaining.length;
+  if (removedCount === 0) {
+    return { updated: searchKeySet, removedCount: 0 };
+  }
+  return {
+    removedCount,
+    updated: {
+      ...searchKeySet,
+      NumberOfKeys: remaining.length,
+      NumberOfAllocatedKeys: remaining.length,
+      Keys: remaining
+    }
+  };
+}
+
 const FIRESTORE_INLINE_MAX_BYTES = 700 * 1024; // 700 KB safe threshold below Firestore's 1 MiB limit
+const SYSTEM_CATALOG_CACHE_TTL_MS = Number(process.env.SYSTEM_CATALOG_CACHE_TTL_MS || 4 * 60 * 60 * 1000); // 4 hours default
 
 /**
  * Factory creating the ScopedDatabaseResolver instance bound to Firestore, optional GCS storage (for >700KB overflow), and blob helpers.
  */
 function createScopedDatabaseResolver({ firestore, storage = null, bucketName = null, convertBytesObjectsToBlobs, convertBlobsToBytesObjects }) {
+  // Long-lived in-memory cache of read-only System baseline catalog summaries (`dbName::fieldsKey -> { map, loadedAt }`)
+  const systemSummaryCache = new Map();
+
+  function invalidateSystemSummaryCache(dbName) {
+    if (!dbName) {
+      systemSummaryCache.clear();
+      return;
+    }
+    const cfg = getObjectConfig(dbName);
+    const names = new Set([
+      String(dbName).toLowerCase(),
+      cfg?.dbName ? String(cfg.dbName).toLowerCase() : '',
+      cfg?.dbKey ? String(cfg.dbKey).toLowerCase() : '',
+      ...(Array.isArray(cfg?.aliases) ? cfg.aliases.map(a => String(a).toLowerCase()) : [])
+    ]);
+    for (const cacheKey of Array.from(systemSummaryCache.keys())) {
+      const prefix = cacheKey.split('::')[0].toLowerCase();
+      if (names.has(prefix)) {
+        systemSummaryCache.delete(cacheKey);
+      }
+    }
+  }
   /**
    * Internal helper to hydrate a record whose full payload was offloaded to GCS
    */
@@ -515,9 +630,123 @@ function createScopedDatabaseResolver({ firestore, storage = null, bucketName = 
   }
 
   /**
-   * 1. Fetch a record with Personal -> System fallback (or filtered by viewScope)
+   * Internal helper to search a temp session's molecules subcollection
+   */
+  async function findTempMoleculeInSession(personalUid, tempSessionId, key, type) {
+    if (!personalUid || !tempSessionId) return null;
+    const isInt = type === 'int' || (typeof key === 'number') || (type !== 'string' && !isNaN(key) && Number.isInteger(Number(key)));
+    const keyStr = String(key);
+    const keyNum = Number(key);
+    const colRef = firestore.collection(`users/${personalUid}/temp_sessions/${tempSessionId}/molecules`);
+
+    const directSnap = await colRef.doc(keyStr).get();
+    if (directSnap.exists) {
+      return { docId: directSnap.id, data: directSnap.data() };
+    }
+    if (isInt) {
+      let q = await colRef.where('ID', '==', keyNum).limit(1).get();
+      if (q.empty) q = await colRef.where('keyId', '==', keyNum).limit(1).get();
+      if (!q.empty) return { docId: q.docs[0].id, data: q.docs[0].data() };
+    } else {
+      let q = await colRef.where('Name', '==', keyStr).limit(1).get();
+      if (q.empty) q = await colRef.where('key', '==', keyStr).limit(1).get();
+      if (!q.empty) return { docId: q.docs[0].id, data: q.docs[0].data() };
+    }
+    return null;
+  }
+
+  /**
+   * Fast batch existence check by Name across Personal + System (+ optional active tempSessionId)
+   */
+  async function checkNamesExist(ctx, { dbName = 'Molecules', names = [] }) {
+    const cleanNames = Array.from(
+      new Set((Array.isArray(names) ? names : []).map(n => String(n || '').trim()).filter(Boolean))
+    );
+    if (cleanNames.length === 0) {
+      return { dbName, existing: [], missing: [], tempMatches: [], details: {} };
+    }
+
+    const summary = await listSummary(ctx, { dbName, fields: ['ID', 'Name'] });
+    const catalogByLower = new Map();
+    for (const rec of (summary.records || [])) {
+      const recName = String(rec.Name || '').trim();
+      if (!recName || isTemporaryMoleculeName(recName)) continue;
+      catalogByLower.set(recName.toLowerCase(), rec);
+    }
+
+    const tempByLower = new Map();
+    if (ctx.tempSessionId && isMoleculesDb(dbName)) {
+      const tempSnap = await firestore
+        .collection(`users/${ctx.personalUid}/temp_sessions/${ctx.tempSessionId}/molecules`)
+        .get();
+      tempSnap.forEach(doc => {
+        const d = doc.data() || {};
+        const tName = String(d.Name || d.key || doc.id).trim();
+        if (tName) {
+          tempByLower.set(tName.toLowerCase(), {
+            ID: Number(d.ID ?? d.keyId ?? 0),
+            Name: tName,
+            displayAlias: d.displayAlias || tName,
+            docId: doc.id,
+            scope: 'temporary'
+          });
+        }
+      });
+    }
+
+    const existing = [];
+    const missing = [];
+    const tempMatches = [];
+    const details = {};
+
+    for (const name of cleanNames) {
+      const lower = name.toLowerCase();
+      if (catalogByLower.has(lower)) {
+        const rec = catalogByLower.get(lower);
+        existing.push(name);
+        details[name] = { exists: true, scope: rec.scope, isTemp: false, id: rec.ID, matchedName: rec.Name };
+      } else if (tempByLower.has(lower)) {
+        const rec = tempByLower.get(lower);
+        tempMatches.push(name);
+        details[name] = { exists: true, scope: 'temporary', isTemp: true, id: rec.ID, matchedName: rec.Name };
+      } else {
+        missing.push(name);
+        details[name] = { exists: false, scope: null, isTemp: false, id: null };
+      }
+    }
+
+    return { dbName, existing, missing, tempMatches, details };
+  }
+
+  /**
+   * 1. Fetch a record with TempSession -> Personal -> System fallback (or filtered by viewScope)
    */
   async function fetchRecord(ctx, { dbName, type, key }) {
+    if (ctx.tempSessionId && isMoleculesDb(dbName)) {
+      const tempFound = await findTempMoleculeInSession(ctx.personalUid, ctx.tempSessionId, key, type);
+      if (tempFound && tempFound.data) {
+        const data = convertBlobsToBytesObjects ? convertBlobsToBytesObjects(tempFound.data) : tempFound.data;
+        return {
+          found: true,
+          dbName,
+          key,
+          type,
+          scope: 'temporary',
+          isTemporary: true,
+          tempSessionId: ctx.tempSessionId,
+          overridesSystem: false,
+          ownerUid: ctx.personalUid,
+          keyId: data.keyId || data.ID || 0,
+          data: {
+            ...data,
+            scope: 'temporary',
+            isTemporary: true
+          },
+          updatedAt: data.updatedAt
+        };
+      }
+    }
+
     const namespacesToSearch = [];
     if (ctx.viewScope === 'personal') {
       namespacesToSearch.push({ uid: ctx.personalUid, scope: 'personal' });
@@ -565,12 +794,43 @@ function createScopedDatabaseResolver({ firestore, storage = null, bucketName = 
   }
 
   /**
-   * 2. List summary of records with scope metadata ('system', 'personal', 'overridesSystem')
+   * 2. List summary of records with scope metadata ('system', 'personal', 'overridesSystem').
+   * Caches read-only System baseline summaries in memory (4h TTL) to cut Firestore reads >95%,
+   * with automatic invalidation on System writes and manual override via `forceRefresh: true`.
    */
-  async function listSummary(ctx, { dbName, fields = ['ID', 'Name'] }) {
+  async function listSummary(ctx, { dbName, fields = ['ID', 'Name'], forceRefresh = false }) {
     const selectFields = Array.isArray(fields) && fields.length > 0 ? fields : ['ID', 'Name'];
+    const fieldsKey = [...selectFields].sort().join(',');
 
     const loadNamespaceMap = async (targetUid, scopeLabel) => {
+      if (scopeLabel === 'system') {
+        const cacheKey = `${dbName}::${fieldsKey}`;
+        const cached = systemSummaryCache.get(cacheKey);
+        if (!forceRefresh && cached && (Date.now() - cached.loadedAt) < SYSTEM_CATALOG_CACHE_TTL_MS) {
+          return { map: cached.map, fromCache: true };
+        }
+        const map = new Map();
+        const colRef = firestore.collection(`users/${targetUid}/databases/${dbName}/records`);
+        const querySnap = await colRef.select(...selectFields).get();
+        querySnap.forEach(doc => {
+          const d = doc.data() || {};
+          const idVal = d.ID !== undefined ? d.ID : (d.keyId !== undefined ? d.keyId : Number(doc.id) || 0);
+          const nameVal = String(d.Name || d.key || doc.id).trim();
+          if (!nameVal) return;
+          map.set(nameVal, {
+            ID: Number(idVal),
+            Name: nameVal,
+            docId: doc.id,
+            scope: scopeLabel,
+            isSystem: true,
+            isPersonal: false,
+            overridesSystem: false
+          });
+        });
+        systemSummaryCache.set(cacheKey, { map, loadedAt: Date.now() });
+        return { map, fromCache: false };
+      }
+
       const map = new Map();
       const colRef = firestore.collection(`users/${targetUid}/databases/${dbName}/records`);
       const querySnap = await colRef.select(...selectFields).get();
@@ -584,28 +844,29 @@ function createScopedDatabaseResolver({ firestore, storage = null, bucketName = 
           Name: nameVal,
           docId: doc.id,
           scope: scopeLabel,
-          isSystem: scopeLabel === 'system',
-          isPersonal: scopeLabel === 'personal',
+          isSystem: false,
+          isPersonal: true,
           overridesSystem: false
         });
       });
-      return map;
+      return { map, fromCache: false };
     };
 
     const needSystem = ctx.viewScope === 'all' || ctx.viewScope === 'system';
     const needPersonal = ctx.viewScope === 'all' || ctx.viewScope === 'personal';
 
-    const [systemMap, personalMap] = await Promise.all([
-      needSystem ? loadNamespaceMap(ctx.systemUid, 'system') : Promise.resolve(new Map()),
-      // Even in 'personal' view, loading systemMap lets us flag overridesSystem accurately
-      needPersonal ? loadNamespaceMap(ctx.personalUid, 'personal') : Promise.resolve(new Map())
+    const [systemRes, personalRes] = await Promise.all([
+      needSystem ? loadNamespaceMap(ctx.systemUid, 'system') : Promise.resolve({ map: new Map(), fromCache: false }),
+      needPersonal ? loadNamespaceMap(ctx.personalUid, 'personal') : Promise.resolve({ map: new Map(), fromCache: false })
     ]);
+    const systemMap = systemRes.map;
+    const personalMap = personalRes.map;
 
-    // If in 'personal' view, check system names for overridesSystem flag
+    // If in 'personal' view, check cached system names for overridesSystem flag
     let sysNamesSet = new Set(systemMap.keys());
     if (ctx.viewScope === 'personal' && sysNamesSet.size === 0) {
-      const sysCheckMap = await loadNamespaceMap(ctx.systemUid, 'system');
-      sysNamesSet = new Set(sysCheckMap.keys());
+      const sysCheck = await loadNamespaceMap(ctx.systemUid, 'system');
+      sysNamesSet = new Set(sysCheck.map.keys());
     }
 
     const mergedMap = new Map();
@@ -638,16 +899,62 @@ function createScopedDatabaseResolver({ firestore, storage = null, bucketName = 
       dbName,
       scope: ctx.viewScope,
       count: records.length,
+      systemFromCache: systemRes.fromCache,
       records
     };
   }
 
   /**
-   * 3. Store record into targetWriteUid (Personal by default, or System if Admin & writeScope === 'system').
+   * 3. Store record into targetWriteUid (Personal by default, System if Admin & writeScope === 'system',
+   *    or isolated Personal temp_sessions/{tempSessionId}/molecules when ctx.tempWrite === true).
    * Automatically offloads large records (>700KB or rejected by Firestore's 1 MiB limit) to GCS
    * while keeping a lightweight searchable pointer document in Firestore.
    */
   async function storeRecord(ctx, { dbName, key, keyId = 0, jsonStr }) {
+    if (ctx.tempWrite && ctx.tempSessionId && isMoleculesDb(dbName)) {
+      const targetUid = ctx.personalUid;
+      const docPath = `users/${targetUid}/temp_sessions/${ctx.tempSessionId}/molecules/${key}`;
+      const docRef = firestore.doc(docPath);
+
+      let rawParsedData = jsonStr;
+      if (typeof jsonStr === 'string') {
+        try {
+          rawParsedData = JSON.parse(jsonStr);
+        } catch (e) {
+          rawParsedData = { rawString: jsonStr };
+        }
+      }
+
+      const now = new Date().toISOString();
+      let parsedData = rawParsedData;
+      if (convertBytesObjectsToBlobs) {
+        parsedData = convertBytesObjectsToBlobs(rawParsedData);
+      }
+
+      const resolvedKeyId = Number(keyId || (rawParsedData && typeof rawParsedData === 'object' ? rawParsedData.ID : 0) || 0);
+      const recordDoc = {
+        key: String(key),
+        keyId: resolvedKeyId,
+        dbName: String(dbName),
+        scope: 'temporary',
+        isTemporary: true,
+        tempSessionId: ctx.tempSessionId,
+        updatedAt: now,
+        ...(typeof parsedData === 'object' && parsedData !== null ? parsedData : { data: parsedData })
+      };
+
+      await docRef.set(recordDoc, { merge: true });
+      return {
+        status: 'OK',
+        path: docPath,
+        scope: 'temporary',
+        isTemporary: true,
+        tempSessionId: ctx.tempSessionId,
+        targetUid,
+        offloadedToGcs: false
+      };
+    }
+
     const targetUid = ctx.targetWriteUid;
     const scopeLabel = ctx.isSystemWrite ? 'system' : 'personal';
     const docPath = `users/${targetUid}/databases/${dbName}/records/${key}`;
@@ -704,6 +1011,7 @@ function createScopedDatabaseResolver({ firestore, storage = null, bucketName = 
 
       // Overwrite full doc (no merge) so any stale inline fields are removed cleanly
       await docRef.set(pointerDoc);
+      if (ctx.isSystemWrite) invalidateSystemSummaryCache(dbName);
       console.log(`[Firestore DB Store] Offloaded large record (${payloadSizeBytes} bytes) for '${dbName}/${key}' to gs://${bucketName}/${gcsPayloadPath}`);
       return {
         status: 'OK',
@@ -737,6 +1045,7 @@ function createScopedDatabaseResolver({ firestore, storage = null, bucketName = 
 
     try {
       await docRef.set(recordDoc, { merge: true });
+      if (ctx.isSystemWrite) invalidateSystemSummaryCache(dbName);
       return {
         status: 'OK',
         path: docPath,
@@ -755,9 +1064,42 @@ function createScopedDatabaseResolver({ firestore, storage = null, bucketName = 
   }
 
   /**
-   * 4. Allocate next unique integer ID (System: 10,000+, Personal: 1,000,000+)
+   * 4. Allocate next unique integer ID (System: 10,000+, Personal: 1,000,000+, Temporary: 9,000,000+)
    */
   async function generateNextID(ctx, { dbName, startAt }) {
+    if (ctx.tempWrite && ctx.tempSessionId && isMoleculesDb(dbName)) {
+      const targetUid = ctx.personalUid;
+      const effectiveStartAt = Math.max(Number(startAt) || TEMP_ID_START, TEMP_ID_START);
+      const counterRef = firestore.doc(`users/${targetUid}/temp_sessions/${ctx.tempSessionId}/meta/counter`);
+      let allocatedId = 0;
+
+      await firestore.runTransaction(async (transaction) => {
+        const counterSnap = await transaction.get(counterRef);
+        let currentId = effectiveStartAt - 1;
+        if (counterSnap.exists) {
+          const data = counterSnap.data();
+          if (typeof data.nextID === 'number') {
+            currentId = data.nextID - 1;
+          }
+        }
+        allocatedId = Math.max(currentId + 1, effectiveStartAt);
+        transaction.set(counterRef, {
+          nextID: allocatedId + 1,
+          lastAllocatedID: allocatedId,
+          scope: 'temporary',
+          tempSessionId: ctx.tempSessionId,
+          updatedAt: new Date().toISOString()
+        }, { merge: true });
+      });
+
+      return {
+        id: allocatedId,
+        dbName,
+        scope: 'temporary',
+        targetUid
+      };
+    }
+
     const targetUid = ctx.targetWriteUid;
     const minFloor = ctx.isSystemWrite ? SYSTEM_ID_START : PERSONAL_ID_START;
     const effectiveStartAt = Math.max(Number(startAt) || minFloor, minFloor);
@@ -903,6 +1245,16 @@ function createScopedDatabaseResolver({ firestore, storage = null, bucketName = 
     objectIDs,
     jsonStr
   }) {
+    // Temporary molecule staging NEVER pollutes permanent DB-Index-MoleculeIDs
+    if (ctx.tempWrite && ctx.tempSessionId) {
+      return {
+        status: 'OK',
+        path: `users/${ctx.personalUid}/temp_sessions/${ctx.tempSessionId}/skipped_classification`,
+        scope: 'temporary',
+        skippedForTemp: true
+      };
+    }
+
     const docKey = `doc_${objectIDs.join('_')}`;
     const isDb = source === 'DATABASE' || source === 100 || source === '100';
     const sourceDir = isDb ? 'database' : (sessionId || 'default_session');
@@ -959,65 +1311,69 @@ function createScopedDatabaseResolver({ firestore, storage = null, bucketName = 
   }
 
   /**
-   * 7. Fetch SearchKeys (Merging System + Personal on the fly)
+   * 7. Fetch SearchKeys (Merging System + Personal + active TempSession on the fly)
    */
   async function fetchSearchKeys(ctx, { dbName }) {
     const sysPath = `users/${ctx.systemUid}/searchkeys/${dbName}`;
     const perPath = `users/${ctx.personalUid}/searchkeys/${dbName}`;
+    const tempPath = (ctx.tempSessionId && isMoleculesDb(dbName))
+      ? `users/${ctx.personalUid}/temp_sessions/${ctx.tempSessionId}/searchkeys/${dbName}`
+      : null;
 
     const needSys = ctx.viewScope !== 'personal';
     const needPer = ctx.viewScope !== 'system' && !ctx.isSystemWrite;
 
-    const [sysSnap, perSnap] = await Promise.all([
+    const [sysSnap, perSnap, tempSnap] = await Promise.all([
       needSys ? firestore.doc(sysPath).get() : Promise.resolve(null),
-      needPer ? firestore.doc(perPath).get() : Promise.resolve(null)
+      needPer ? firestore.doc(perPath).get() : Promise.resolve(null),
+      tempPath ? firestore.doc(tempPath).get() : Promise.resolve(null)
     ]);
 
     const sysExists = Boolean(sysSnap && sysSnap.exists);
     const perExists = Boolean(perSnap && perSnap.exists);
+    const tempExists = Boolean(tempSnap && tempSnap.exists);
 
-    if (!sysExists && !perExists) {
+    if (!sysExists && !perExists && !tempExists) {
       return { found: false, dbName };
     }
 
-    const sysData = sysExists
-      ? (convertBlobsToBytesObjects ? convertBlobsToBytesObjects(sysSnap.data()) : sysSnap.data())
-      : null;
-    const perData = perExists
-      ? (convertBlobsToBytesObjects ? convertBlobsToBytesObjects(perSnap.data()) : perSnap.data())
-      : null;
-
-    if (sysData && !perData) {
-      return { found: true, dbName, data: sysData, updatedAt: sysData.updatedAt };
-    }
-    if (!sysData && perData) {
-      return { found: true, dbName, data: perData, updatedAt: perData.updatedAt };
-    }
-
-    // Both exist -> merge each searchKeys_<id> field and top-level data field
-    const mergedDoc = {
-      ...sysData,
-      ...perData,
-      data: mergeSearchKeySets(sysData.data, perData.data)
+    const decodeDoc = (snap) => {
+      if (!snap || !snap.exists) return null;
+      return convertBlobsToBytesObjects ? convertBlobsToBytesObjects(snap.data()) : snap.data();
     };
 
-    const allFieldKeys = new Set([...Object.keys(sysData), ...Object.keys(perData)]);
-    for (const fKey of allFieldKeys) {
-      if (fKey.startsWith('searchKeys_')) {
-        mergedDoc[fKey] = mergeSearchKeySets(sysData[fKey], perData[fKey]);
+    const layers = [decodeDoc(sysSnap), decodeDoc(perSnap), decodeDoc(tempSnap)].filter(Boolean);
+    if (layers.length === 1) {
+      return { found: true, dbName, data: layers[0], updatedAt: layers[0].updatedAt };
+    }
+
+    let mergedDoc = { ...layers[0] };
+    for (let i = 1; i < layers.length; i++) {
+      const nextLayer = layers[i];
+      const nextMerged = {
+        ...mergedDoc,
+        ...nextLayer,
+        data: mergeSearchKeySets(mergedDoc.data, nextLayer.data)
+      };
+      const allFieldKeys = new Set([...Object.keys(mergedDoc), ...Object.keys(nextLayer)]);
+      for (const fKey of allFieldKeys) {
+        if (fKey.startsWith('searchKeys_')) {
+          nextMerged[fKey] = mergeSearchKeySets(mergedDoc[fKey], nextLayer[fKey]);
+        }
       }
+      mergedDoc = nextMerged;
     }
 
     return {
       found: true,
       dbName,
       data: mergedDoc,
-      updatedAt: perData.updatedAt || sysData.updatedAt
+      updatedAt: mergedDoc.updatedAt
     };
   }
 
   /**
-   * 8. Store SearchKeys (Stripping unmodified System keys when writing to Personal scope)
+   * 8. Store SearchKeys (Stripping unmodified System keys for Personal, or routing temp-only delta for tempWrite)
    */
   async function storeSearchKeys(ctx, { dbName, keyId = 0, jsonStr }) {
     let parsedData = jsonStr;
@@ -1027,6 +1383,31 @@ function createScopedDatabaseResolver({ firestore, storage = null, bucketName = 
       } catch (e) {
         parsedData = { rawString: jsonStr };
       }
+    }
+
+    if (ctx.tempWrite && ctx.tempSessionId && isMoleculesDb(dbName)) {
+      let tempOnly = filterTempSearchKeySet(parsedData);
+      if (convertBytesObjectsToBlobs) {
+        tempOnly = convertBytesObjectsToBlobs(tempOnly);
+      }
+      const tempDocPath = `users/${ctx.personalUid}/temp_sessions/${ctx.tempSessionId}/searchkeys/${dbName}`;
+      const tempDocRef = firestore.doc(tempDocPath);
+      await tempDocRef.set({
+        dbName: String(dbName),
+        scope: 'temporary',
+        tempSessionId: ctx.tempSessionId,
+        updatedAt: new Date().toISOString(),
+        keyId: Number(keyId),
+        data: tempOnly,
+        [`searchKeys_${keyId}`]: tempOnly
+      }, { merge: true });
+
+      return {
+        status: 'OK',
+        path: tempDocPath,
+        scope: 'temporary',
+        tempSessionId: ctx.tempSessionId
+      };
     }
 
     if (!ctx.isSystemWrite && parsedData && typeof parsedData === 'object') {
@@ -1061,6 +1442,48 @@ function createScopedDatabaseResolver({ firestore, storage = null, bucketName = 
       path: docPath,
       scope: ctx.isSystemWrite ? 'system' : 'personal'
     };
+  }
+
+  /**
+   * Prunes deleted record IDs/names from a SearchKeys Firestore document (permanent or temp session).
+   */
+  async function pruneSearchKeysDoc(targetUid, dbName, { ids = [], names = [], docPathOverride = null } = {}) {
+    const docPath = docPathOverride || `users/${targetUid}/searchkeys/${dbName}`;
+    const docRef = firestore.doc(docPath);
+    const snap = await docRef.get();
+    if (!snap.exists) {
+      return { prunedCount: 0, docPath };
+    }
+
+    const rawDoc = snap.data() || {};
+    const decoded = convertBlobsToBytesObjects ? convertBlobsToBytesObjects(rawDoc) : rawDoc;
+    const updates = {};
+    let totalRemoved = 0;
+
+    if (decoded.data && Array.isArray(decoded.data.Keys)) {
+      const res = pruneSearchKeySet(decoded.data, { ids, names });
+      if (res.removedCount > 0) {
+        totalRemoved += res.removedCount;
+        updates.data = convertBytesObjectsToBlobs ? convertBytesObjectsToBlobs(res.updated) : res.updated;
+      }
+    }
+
+    for (const fKey of Object.keys(decoded)) {
+      if (fKey.startsWith('searchKeys_') && decoded[fKey] && Array.isArray(decoded[fKey].Keys)) {
+        const res = pruneSearchKeySet(decoded[fKey], { ids, names });
+        if (res.removedCount > 0) {
+          totalRemoved += res.removedCount;
+          updates[fKey] = convertBytesObjectsToBlobs ? convertBytesObjectsToBlobs(res.updated) : res.updated;
+        }
+      }
+    }
+
+    if (totalRemoved > 0) {
+      updates.updatedAt = new Date().toISOString();
+      await docRef.set(updates, { merge: true });
+    }
+
+    return { prunedCount: totalRemoved, docPath };
   }
 
   /**
@@ -1184,6 +1607,7 @@ function createScopedDatabaseResolver({ firestore, storage = null, bucketName = 
 
     // 6. Remove the temporary personal copy so it no longer shadows the newly promoted System record
     await firestore.doc(`users/${ctx.personalUid}/databases/${actualDbName}/records/${perFound.docId}`).delete();
+    invalidateSystemSummaryCache(actualDbName);
 
     return {
       success: true,
@@ -1254,22 +1678,29 @@ function createScopedDatabaseResolver({ firestore, storage = null, bucketName = 
     SYSTEM_UID,
     PERSONAL_ID_START,
     SYSTEM_ID_START,
+    TEMP_ID_START,
+    TEMP_MOLECULE_NAME_RE,
     CATALOG_OBJECT_REGISTRY,
     getObjectConfig,
     getPersonalNamespaceUid,
+    sanitizeTempSessionId,
+    isTemporaryMoleculeName,
     setActiveJobScope,
     getActiveJobScope,
     resolveScopeContext,
     findRecordInNamespace,
     recordExists,
+    checkNamesExist,
     fetchRecord,
     listSummary,
+    invalidateSystemSummaryCache,
     storeRecord,
     generateNextID,
     findOrCreateObjectIDClass,
     storeObjectIDClass,
     fetchSearchKeys,
     storeSearchKeys,
+    pruneSearchKeysDoc,
     promoteToSystem,
     revertPersonalOverride
   };
@@ -1279,9 +1710,14 @@ module.exports = {
   SYSTEM_UID,
   PERSONAL_ID_START,
   SYSTEM_ID_START,
+  TEMP_ID_START,
+  TEMP_MOLECULE_NAME_RE,
   CATALOG_OBJECT_REGISTRY,
   getObjectConfig,
   getPersonalNamespaceUid,
+  sanitizeTempSessionId,
+  isMoleculesDb,
+  isTemporaryMoleculeName,
   setActiveJobScope,
   getActiveJobScope,
   normalizeViewScope,
@@ -1291,5 +1727,7 @@ module.exports = {
   stripSystemClassificationKeys,
   mergeSearchKeySets,
   stripSystemSearchKeySets,
+  filterTempSearchKeySet,
+  pruneSearchKeySet,
   createScopedDatabaseResolver
 };

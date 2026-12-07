@@ -15,6 +15,18 @@ export interface TargetMoleculeCheckResult {
   isTemporary?: boolean;
 }
 
+export interface StagedTempMolecule {
+  id: number;
+  name: string;
+  displayAlias: string;
+  stepIndex: number;
+  sdfContent: string;
+  updatedAt: string | null;
+  tempSessionId: string;
+}
+
+export const TEMP_MOLECULE_NAME_REGEX = /^(_?tmp(_.*)?|_?temp(_.*)?|temporary|target_molecule)$/i;
+
 @Injectable({
   providedIn: 'root'
 })
@@ -71,7 +83,7 @@ export class TargetMoleculeService {
       for (const item of result.items) {
         if (item.inDatabase || (item.exactMatch && item.exactMatch !== 'NONE' && item.exactMatch !== 'NOT_FOUND')) {
           const candidate = (item.exactMatch || item.dbId || '').trim();
-          if (candidate && !/^(_?temp(_.*)?|temporary|target_molecule)$/i.test(candidate) && !/^\d+$/.test(candidate)) {
+          if (candidate && !TEMP_MOLECULE_NAME_REGEX.test(candidate) && !/^\d+$/.test(candidate)) {
             isExisting = true;
             matchedDbName = candidate;
             break;
@@ -187,5 +199,103 @@ export class TargetMoleculeService {
     }
 
     return { success: true };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Session-Scoped Temporary Molecule Management (Zero-Pollution Overlay)
+  // ---------------------------------------------------------------------------
+
+  public createTempSessionId(prefix: string = 'pw'): string {
+    const cleanPrefix = (prefix || 'pw').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 16) || 'pw';
+    return `${cleanPrefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+  }
+
+  /**
+   * Builds a clear, step-scoped temporary name for Mechanism Pathway intermediates:
+   *   Tmp_<PathwayShort>_S<stepNumber>_<rawMolName>
+   * Example: Tmp_OlefinDecomp_S1_PP2
+   */
+  public buildPathwayTempName(pathwayName: string, stepNumber: number, rawMolName: string): string {
+    const cleanMol = (rawMolName || 'Mol').trim().replace(/\s+/g, '-').replace(/[^A-Za-z0-9_-]/g, '');
+    if (/^tmp_/i.test(cleanMol)) {
+      return cleanMol.slice(0, 64);
+    }
+    const cleanPath = (pathwayName || 'Pathway')
+      .trim()
+      .replace(/\s+/g, '-')
+      .replace(/[^A-Za-z0-9_-]/g, '')
+      .slice(0, 28) || 'Pathway';
+    return `Tmp_${cleanPath}_S${Math.max(1, stepNumber)}_${cleanMol}`.slice(0, 64);
+  }
+
+  /**
+   * Builds a clean temporary name for drawn Test Reaction Pattern target molecules:
+   *   Tmp_<alias> (or Tmp_Target if blank/default)
+   */
+  public buildPatternTestTempName(userAlias?: string): string {
+    const raw = (userAlias || '').trim();
+    if (!raw || TEMP_MOLECULE_NAME_REGEX.test(raw)) {
+      return 'Tmp_Target';
+    }
+    const clean = raw.replace(/\s+/g, '-').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32);
+    if (!clean) return 'Tmp_Target';
+    return /^tmp_/i.test(clean) ? clean : `Tmp_${clean}`;
+  }
+
+  public isTemporaryName(name: string): boolean {
+    return TEMP_MOLECULE_NAME_REGEX.test((name || '').trim());
+  }
+
+  public async checkNamesExist(names: string[], tempSessionId?: string) {
+    return firstValueFrom(this.reactCloudApi.checkNamesExist(names, 'Molecules', tempSessionId));
+  }
+
+  public async stageTempMolecules(payload: {
+    tempSessionId: string;
+    source?: string;
+    label?: string;
+    forceRestage?: boolean;
+    molecules: Array<{ name: string; displayAlias?: string; stepIndex?: number; sdfContent: string }>;
+  }): Promise<{ ok: boolean; stagedCount: number; skippedCount: number; stagedNames: string[]; molecules: StagedTempMolecule[]; error?: string }> {
+    return firstValueFrom(this.reactCloudApi.stageTempMolecules(payload));
+  }
+
+  public async clearTempSession(tempSessionId: string): Promise<void> {
+    if (!tempSessionId) return;
+    try {
+      await firstValueFrom(this.reactCloudApi.deleteTempSession(tempSessionId));
+    } catch (err) {
+      console.warn(`[TargetMoleculeService] Failed to clear temp session '${tempSessionId}':`, err);
+    }
+  }
+
+  public async clearTempFromStep(tempSessionId: string, fromStepIndex: number): Promise<void> {
+    if (!tempSessionId) return;
+    try {
+      await firstValueFrom(this.reactCloudApi.deleteTempSession(tempSessionId, fromStepIndex));
+    } catch (err) {
+      console.warn(`[TargetMoleculeService] Failed to clear temp session '${tempSessionId}' from step ${fromStepIndex}:`, err);
+    }
+  }
+
+  public async deleteSingleTempMolecule(tempSessionId: string, moleculeName: string): Promise<boolean> {
+    if (!tempSessionId || !moleculeName) return false;
+    try {
+      const res = await firstValueFrom(this.reactCloudApi.deleteSingleTempMolecule(tempSessionId, moleculeName));
+      return Boolean(res?.ok);
+    } catch (err) {
+      console.warn(`[TargetMoleculeService] Failed to delete temp molecule '${moleculeName}':`, err);
+      return false;
+    }
+  }
+
+  public async promoteFromTempSession(payload: {
+    tempSessionId?: string;
+    tempName?: string;
+    permanentName: string;
+    sdfContent?: string;
+    targetScope?: 'personal' | 'system';
+  }): Promise<{ ok: boolean; permanentName: string; scope: string; error?: string }> {
+    return firstValueFrom(this.reactCloudApi.promoteTempMolecule(payload));
   }
 }

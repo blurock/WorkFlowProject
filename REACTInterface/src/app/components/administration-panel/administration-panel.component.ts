@@ -217,6 +217,11 @@ export class AdministrationPanelComponent implements OnInit {
   public auditIssueFilter = signal<string>('all');
   public statusMessage = signal<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
 
+  // Unified Broken-Session Housekeeping & Active Temp Sessions
+  public activeTempSessions = signal<any[]>([]);
+  public isLoadingTempSessions = signal<boolean>(false);
+  public isRunningHousekeeping = signal<boolean>(false);
+
   // Lists state
   public isLoadingLists = signal<boolean>(false);
   public catalogLists = signal<CatalogListsPayload | null>(null);
@@ -524,6 +529,7 @@ export class AdministrationPanelComponent implements OnInit {
     this.adminService.runAudit(db).subscribe({
       next: (res: any) => {
         this.isAuditing.set(false);
+        this.loadActiveTempSessions();
         const results = res.results || (res.result ? { [res.result.database]: res.result } : {});
 
         // Normalize each issue to guarantee database and classIndex are populated
@@ -587,7 +593,7 @@ export class AdministrationPanelComponent implements OnInit {
         const r = res.result;
         this.statusMessage.set({
           type: 'success',
-          text: `Purge complete: Removed ${r?.purgedCount ?? 0} temporary record(s) and pruned ${r?.prunedKeysTotal ?? 0} index key(s).`
+          text: `Purge complete: Removed ${r?.purgedCount ?? 0} temporary record(s), pruned ${r?.prunedKeysTotal ?? 0} index key(s) and ${r?.prunedSearchKeysTotal ?? 0} search key(s).`
         });
         this.runAudit(false);
       },
@@ -596,6 +602,48 @@ export class AdministrationPanelComponent implements OnInit {
         this.statusMessage.set({
           type: 'error',
           text: `Failed to purge temporary records: ${err.message || 'Unknown error'}`
+        });
+      }
+    });
+  }
+
+  loadActiveTempSessions(): void {
+    this.isLoadingTempSessions.set(true);
+    this.apiService.listAdminTempSessions(true).subscribe({
+      next: (res) => {
+        this.isLoadingTempSessions.set(false);
+        this.activeTempSessions.set(res?.sessions || []);
+      },
+      error: () => {
+        this.isLoadingTempSessions.set(false);
+      }
+    });
+  }
+
+  runBrokenSessionHousekeeping(forceAllTemp: boolean = false): void {
+    if (forceAllTemp && !window.confirm('Purge ALL active temporary molecule sessions across all users (including unexpired sessions)?')) {
+      return;
+    }
+    this.isRunningHousekeeping.set(true);
+    this.statusMessage.set(null);
+
+    this.apiService.runHousekeepingSweep(forceAllTemp, forceAllTemp ? 'manual_force_all' : 'manual').subscribe({
+      next: (report: any) => {
+        this.isRunningHousekeeping.set(false);
+        const sweptSess = report?.tempSessions?.sweptSessions ?? 0;
+        const sweptMols = report?.tempSessions?.deletedMolecules ?? 0;
+        const sweptDirs = report?.tmpOrphans?.purgedCount ?? 0;
+        this.statusMessage.set({
+          type: 'success',
+          text: `Housekeeping sweep complete: Cleared ${sweptSess} temp session(s) (${sweptMols} molecule(s)) and ${sweptDirs} orphaned /tmp workspace(s).`
+        });
+        this.loadActiveTempSessions();
+      },
+      error: (err: any) => {
+        this.isRunningHousekeeping.set(false);
+        this.statusMessage.set({
+          type: 'error',
+          text: `Housekeeping sweep failed: ${err?.error?.error || err?.message || 'Unknown error'}`
         });
       }
     });

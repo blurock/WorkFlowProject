@@ -21,6 +21,10 @@ const {
   resolveScopeContext,
   createScopedDatabaseResolver
 } = require('./scoped-db-resolver');
+const { createJobControlManager, sanitizeClientJobId } = require('./job-control');
+const { createTempMoleculeStore } = require('./temp-molecule-store');
+const { createSessionHousekeeping } = require('./session-housekeeping');
+const { setupTempMoleculeRoutes } = require('./temp-molecule-routes');
 
 const PORT = process.env.PORT || 8085;
 // Ensure spawned C binaries (chemdb) connect back to the exact port this Orchestrator listens on
@@ -66,6 +70,23 @@ try {
 
 const storage = new Storage({ projectId: PROJECT_ID });
 const firestore = new Firestore({ projectId: PROJECT_ID });
+const jobControl = createJobControlManager({ serviceName: 'reactcloud' });
+
+const ENABLE_TMP_DISK_CACHE = process.env.ENABLE_TMP_DISK_CACHE !== undefined
+  ? process.env.ENABLE_TMP_DISK_CACHE === 'true'
+  : !IS_CLOUD_RUN;
+
+jobControl.startTmpSweeper({
+  roots: [path.join('/tmp', 'reactcloud', 'users')],
+  maxAgeMs: 20 * 60 * 1000,
+  intervalMs: 5 * 60 * 1000,
+  purgeCacheDirs: !ENABLE_TMP_DISK_CACHE
+});
+
+function resolveJobId(req, prefix = 'job') {
+  return sanitizeClientJobId(req.headers['x-client-job-id'] || req.body?.clientJobId) ||
+    `${prefix}_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+}
 
 const app = express();
 
@@ -112,10 +133,13 @@ app.use(cors({
     'X-React-Data-Scope',
     'X-React-View-Scope',
     'X-React-Write-Scope',
+    'X-React-Temp-Session',
     'X-Analysis-Db-Scope',
     'X-Session-Id',
+    'X-Client-Job-Id',
     'X-Firebase-AppCheck',
-    'X-React-Retry-Auth'
+    'X-React-Retry-Auth',
+    'X-Housekeeping-Secret'
   ],
   credentials: true
 }));
@@ -749,7 +773,11 @@ async function hydrateUserWorkspace(uid, workspaceDir) {
     }
   }
 
-  // 2. User session cache directory: /tmp/reactcloud/users/{uid}/cache/
+  // 2. Optional user session disk cache (/tmp/reactcloud/users/{uid}/cache/)
+  // Disabled by default on Cloud Run because /tmp is in-memory tmpfs RAM.
+  if (!ENABLE_TMP_DISK_CACHE) {
+    return;
+  }
   const userCacheDir = path.join('/tmp', 'reactcloud', 'users', uid, 'cache');
   fs.mkdirSync(userCacheDir, { recursive: true });
 
@@ -2909,6 +2937,7 @@ app.post('/api/run-input', authenticateUser, async (req, res) => {
 
     const child = spawn(CHEMDB_BIN, [root || 'test', '0', commandDir, staticFile], {
       cwd: workspaceDir,
+      detached: true,
       env: {
         ...process.env,
         REACTROOT,
@@ -2920,12 +2949,14 @@ app.post('/api/run-input', authenticateUser, async (req, res) => {
         GCS_BUCKET: BUCKET_NAME
       }
     });
+    jobHandle.attachChild(child);
 
     child.stdin.write(inpContent);
     child.stdin.end();
 
     const MAX_MEM_LOG_BYTES = 5 * 1024 * 1024;
     child.stdout.on('data', data => {
+      jobHandle.recordOutput(data.length);
       const str = data.toString();
       if (stdout.length < MAX_MEM_LOG_BYTES) {
         stdout += str.slice(0, MAX_MEM_LOG_BYTES - stdout.length);
@@ -2933,6 +2964,7 @@ app.post('/api/run-input', authenticateUser, async (req, res) => {
       logStream.write(str);
     });
     child.stderr.on('data', data => {
+      jobHandle.recordOutput(data.length);
       const str = data.toString();
       if (stderr.length < MAX_MEM_LOG_BYTES) {
         stderr += str.slice(0, MAX_MEM_LOG_BYTES - stderr.length);
@@ -2942,10 +2974,15 @@ app.post('/api/run-input', authenticateUser, async (req, res) => {
 
     child.on('close', (exitCode, signal) => {
       logStream.end();
+      const term = jobHandle.getTermination();
+      jobHandle.finish(term.terminated ? undefined : 'completed');
       const elapsed = Date.now() - startTime;
-      const effectiveExitCode = (exitCode !== null) ? exitCode : (signal ? 139 : 1);
-      console.log(`[Job Complete] ${jobId} finished in ${elapsed}ms with exit code ${exitCode}, signal: ${signal} (effective: ${effectiveExitCode})`);
-      if (signal) {
+      const effectiveExitCode = term.terminated ? (term.reason === 'HARD_TIMEOUT' ? 124 : 130) : ((exitCode !== null) ? exitCode : (signal ? 139 : 1));
+      console.log(`[Job Complete] ${jobId} finished in ${elapsed}ms with exit code ${exitCode}, signal: ${signal} (effective: ${effectiveExitCode}, peakRAM: ${term.peakMemoryMB}MB)`);
+      if (term.terminated && term.message) {
+        stderr += `\n[JobControl] ${term.message}\n`;
+        stdout += `\n[JobControl] ${term.message}\n`;
+      } else if (signal) {
         const sigMsg = `\n[Process Error] chemdb terminated by signal: ${signal}\n`;
         stderr += sigMsg;
         stdout += sigMsg;
@@ -3011,6 +3048,7 @@ app.post('/api/run-input', authenticateUser, async (req, res) => {
         .finally(() => cleanupWorkspace(workspaceDir));
     });
   } catch (err) {
+    jobHandle.finish('error');
     cleanupWorkspace(workspaceDir);
     console.error(`[Job Error] ${err.message}`);
     return res.status(500).json({ error: err.message });
@@ -3021,8 +3059,15 @@ app.post('/api/run-commands', authenticateUser, async (req, res) => {
   const { commands, root } = req.body;
   const uid = resolveEffectiveJobUid(req);
   const sessionId = req.body.sessionId || req.headers['x-session-id'] || req.headers['session-id'] || 'default_session';
-  const jobId = `job_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+  const jobId = resolveJobId(req, 'job');
   const workspaceDir = path.join('/tmp', 'reactcloud', 'users', uid, jobId);
+  const jobHandle = jobControl.registerJob({
+    jobId,
+    uid,
+    label: `REACT Command: ${req.body.targetItem || root || 'chemdb'}`,
+    isAdmin: Boolean(req.user?.isAdmin)
+  });
+  jobHandle.attachHttpDisconnect(res);
 
   const startTime = Date.now();
 
@@ -3112,6 +3157,7 @@ app.post('/api/run-commands', authenticateUser, async (req, res) => {
 
     const child = spawn(CHEMDB_BIN, [root || 'test', '0', commandDir, staticFile], {
       cwd: workspaceDir,
+      detached: true,
       env: {
         ...process.env,
         REACTROOT,
@@ -3123,12 +3169,14 @@ app.post('/api/run-commands', authenticateUser, async (req, res) => {
         GCS_BUCKET: BUCKET_NAME
       }
     });
+    jobHandle.attachChild(child);
 
     child.stdin.write(commandText);
     child.stdin.end();
 
     const MAX_MEM_LOG_BYTES = 5 * 1024 * 1024;
     child.stdout.on('data', data => {
+      jobHandle.recordOutput(data.length);
       const str = data.toString();
       if (stdout.length < MAX_MEM_LOG_BYTES) {
         stdout += str.slice(0, MAX_MEM_LOG_BYTES - stdout.length);
@@ -3136,6 +3184,7 @@ app.post('/api/run-commands', authenticateUser, async (req, res) => {
       logStream.write(str);
     });
     child.stderr.on('data', data => {
+      jobHandle.recordOutput(data.length);
       const str = data.toString();
       if (stderr.length < MAX_MEM_LOG_BYTES) {
         stderr += str.slice(0, MAX_MEM_LOG_BYTES - stderr.length);
@@ -3145,10 +3194,15 @@ app.post('/api/run-commands', authenticateUser, async (req, res) => {
 
     child.on('close', (exitCode, signal) => {
       logStream.end();
+      const term = jobHandle.getTermination();
+      jobHandle.finish(term.terminated ? undefined : 'completed');
       const elapsed = Date.now() - startTime;
-      const effectiveExitCode = (exitCode !== null) ? exitCode : (signal ? 139 : 1);
-      console.log(`[Job Complete] ${jobId} finished in ${elapsed}ms (exitCode: ${exitCode}, signal: ${signal}, effective: ${effectiveExitCode})`);
-      if (signal) {
+      const effectiveExitCode = term.terminated ? (term.reason === 'HARD_TIMEOUT' ? 124 : 130) : ((exitCode !== null) ? exitCode : (signal ? 139 : 1));
+      console.log(`[Job Complete] ${jobId} finished in ${elapsed}ms (exitCode: ${exitCode}, signal: ${signal}, effective: ${effectiveExitCode}, peakRAM: ${term.peakMemoryMB}MB)`);
+      if (term.terminated && term.message) {
+        stderr += `\n[JobControl] ${term.message}\n`;
+        stdout += `\n[JobControl] ${term.message}\n`;
+      } else if (signal) {
         const sigMsg = `\n[Process Error] chemdb terminated by signal: ${signal}\n`;
         stderr += sigMsg;
         stdout += sigMsg;
@@ -3229,6 +3283,7 @@ app.post('/api/run-commands', authenticateUser, async (req, res) => {
         .finally(() => cleanupWorkspace(workspaceDir));
     });
   } catch (err) {
+    jobHandle.finish('error');
     cleanupWorkspace(workspaceDir);
     return res.status(500).json({ error: err.message });
   }
@@ -3587,20 +3642,30 @@ async function registerStoredMechanism(uid, {
   };
 
   await docRef.set(mechDoc, { merge: true });
+  if (uid === SYSTEM_UID) invalidateSystemMechanismsCache();
   console.log(`[Firestore Mechanism Registry] Registered '${mechName}' (type: ${mechanismType}, molecule: ${targetMolecule}, rxns: ${reactionCount}, mols: ${moleculeCount}) for user ${uid}`);
   return mechDoc;
+}
+
+// In-memory 4-hour cache of System baseline stored mechanisms + RxnMechanism record names
+const SYSTEM_MECH_CACHE_TTL_MS = Number(process.env.SYSTEM_CATALOG_CACHE_TTL_MS || 4 * 60 * 60 * 1000);
+let systemMechanismsCache = null; // { mechMap, dbNames, loadedAt }
+
+function invalidateSystemMechanismsCache() {
+  systemMechanismsCache = null;
 }
 
 /**
  * GET /api/mechanisms/list
  * Returns list of stored production mechanisms for a user, optionally filtered by type or molecule.
- * Excludes scratch test runs.
+ * Caches System baseline mechanisms (4h TTL) with automatic invalidation on System writes and `?forceRefresh=true`.
  */
 app.get('/api/mechanisms/list', authenticateUser, async (req, res) => {
   try {
     const ctx = resolveScopeContext(req);
     const { type, targetMolecule } = req.query;
-    console.log(`[GET /api/mechanisms/list] uid='${ctx.callerUid}', scope='${ctx.viewScope}', type='${type || "all"}', targetMolecule='${targetMolecule || "all"}'`);
+    const forceRefresh = String(req.query.forceRefresh || '').toLowerCase() === 'true';
+    console.log(`[GET /api/mechanisms/list] uid='${ctx.callerUid}', scope='${ctx.viewScope}', type='${type || "all"}', targetMolecule='${targetMolecule || "all"}', forceRefresh=${forceRefresh}`);
 
     const fetchForNamespace = async (targetUid, scopeLabel) => {
       let query = firestore.collection('users').doc(targetUid).collection('mechanisms');
@@ -3627,9 +3692,6 @@ app.get('/api/mechanisms/list', authenticateUser, async (req, res) => {
       return map;
     };
 
-    const needSystem = ctx.viewScope === 'all' || ctx.viewScope === 'system';
-    const needPersonal = ctx.viewScope === 'all' || ctx.viewScope === 'personal';
-
     const loadDbRecordNames = async (targetUid) => {
       const names = new Set();
       try {
@@ -3648,12 +3710,30 @@ app.get('/api/mechanisms/list', authenticateUser, async (req, res) => {
       return names;
     };
 
-    const [sysMap, perMap, sysDbNames, perDbNames] = await Promise.all([
-      needSystem ? fetchForNamespace(ctx.systemUid, 'system') : Promise.resolve(new Map()),
+    const needSystem = ctx.viewScope === 'all' || ctx.viewScope === 'system';
+    const needPersonal = ctx.viewScope === 'all' || ctx.viewScope === 'personal';
+
+    const loadSystemCached = async () => {
+      const useCache = (!type || type === 'all') && !targetMolecule;
+      if (useCache && !forceRefresh && systemMechanismsCache && (Date.now() - systemMechanismsCache.loadedAt) < SYSTEM_MECH_CACHE_TTL_MS) {
+        return { sysMap: systemMechanismsCache.mechMap, sysDbNames: systemMechanismsCache.dbNames };
+      }
+      const [mechMap, dbNames] = await Promise.all([
+        fetchForNamespace(ctx.systemUid, 'system'),
+        loadDbRecordNames(ctx.systemUid)
+      ]);
+      if (useCache) {
+        systemMechanismsCache = { mechMap, dbNames, loadedAt: Date.now() };
+      }
+      return { sysMap: mechMap, sysDbNames: dbNames };
+    };
+
+    const [sysBundle, perMap, perDbNames] = await Promise.all([
+      needSystem ? loadSystemCached() : Promise.resolve({ sysMap: new Map(), sysDbNames: new Set() }),
       needPersonal ? fetchForNamespace(ctx.personalUid, 'personal') : Promise.resolve(new Map()),
-      needSystem ? loadDbRecordNames(ctx.systemUid) : Promise.resolve(new Set()),
       needPersonal ? loadDbRecordNames(ctx.personalUid) : Promise.resolve(new Set())
     ]);
+    const { sysMap, sysDbNames } = sysBundle;
 
     const merged = new Map();
     if (ctx.viewScope === 'system') {
@@ -3746,6 +3826,10 @@ app.delete('/api/mechanisms', authenticateUser, async (req, res) => {
         });
       }
       await docRef.delete();
+      if (ctx.isSystemWrite || uid === SYSTEM_UID) {
+        invalidateSystemMechanismsCache();
+        scopedResolver.invalidateSystemSummaryCache('RxnMechanism');
+      }
       console.log(`[Delete Mechanism] Deleted Firestore document: users/${uid}/mechanisms/${mechName}`);
     }
 
@@ -3791,7 +3875,14 @@ app.post('/api/run-submechanism', authenticateUser, async (req, res) => {
     : 'mechanisms';
   const uid = resolveEffectiveJobUid(req);
   const sessionId = req.body.sessionId || req.headers['x-session-id'] || 'default_session';
-  const jobId = `job_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+  const activeTempSessionId = req.body.tempSessionId || req.headers['x-react-temp-session'] || null;
+  if (activeTempSessionId && tempMoleculeStore) {
+    try {
+      const touchCtx = resolveScopeContext(req);
+      tempMoleculeStore.touchSession(touchCtx.personalUid, activeTempSessionId).catch(() => {});
+    } catch (_) {}
+  }
+  const jobId = resolveJobId(req, 'job');
   const workspaceDir = path.join('/tmp', 'reactcloud', 'users', uid, jobId);
 
   console.log(`\n================================================================================`);
@@ -4003,8 +4094,17 @@ app.post('/api/run-submechanism', authenticateUser, async (req, res) => {
     console.log(`  Args: [${actualRunRoot}, 0, ${commandDir}, ${staticFile}]`);
     console.log(`  Working directory: ${workspaceDir}`);
 
+    const jobHandle = jobControl.registerJob({
+      jobId,
+      uid,
+      label: `Submechanism: ${mechName}`,
+      isAdmin: Boolean(req.user?.isAdmin)
+    });
+    jobHandle.attachHttpDisconnect(res);
+
     const child = spawn(CHEMDB_BIN, [actualRunRoot, '0', commandDir, staticFile], {
       cwd: workspaceDir,
+      detached: true,
       env: {
         ...process.env,
         REACTROOT,
@@ -4016,6 +4116,7 @@ app.post('/api/run-submechanism', authenticateUser, async (req, res) => {
         GCS_BUCKET: BUCKET_NAME
       }
     });
+    jobHandle.attachChild(child);
 
     console.log(`  -> chemdb child process spawned with PID: ${child.pid}`);
 
@@ -4028,6 +4129,7 @@ app.post('/api/run-submechanism', authenticateUser, async (req, res) => {
 
     const MAX_MEM_LOG_BYTES = 5 * 1024 * 1024;
     child.stdout.on('data', data => {
+      jobHandle.recordOutput(data.length);
       const str = data.toString();
       if (stdout.length < MAX_MEM_LOG_BYTES) {
         stdout += str.slice(0, MAX_MEM_LOG_BYTES - stdout.length);
@@ -4035,6 +4137,7 @@ app.post('/api/run-submechanism', authenticateUser, async (req, res) => {
       logStream.write(str);
     });
     child.stderr.on('data', data => {
+      jobHandle.recordOutput(data.length);
       const str = data.toString();
       if (stderr.length < MAX_MEM_LOG_BYTES) {
         stderr += str.slice(0, MAX_MEM_LOG_BYTES - stderr.length);
@@ -4044,10 +4147,15 @@ app.post('/api/run-submechanism', authenticateUser, async (req, res) => {
 
     child.on('close', async (exitCode, signal) => {
       await new Promise(resolve => logStream.end(resolve));
+      const term = jobHandle.getTermination();
+      jobHandle.finish(term.terminated ? undefined : 'completed');
       const elapsed = Date.now() - startTime;
-      const effectiveExitCode = (exitCode !== null) ? exitCode : (signal ? 139 : 1);
-      console.log(`[RunSubmechanism 5/5] chemdb process (PID ${child.pid}) finished in ${elapsed}ms with exitCode: ${exitCode}, signal: ${signal} (effectiveExitCode: ${effectiveExitCode})`);
-      if (signal) {
+      const effectiveExitCode = term.terminated ? (term.reason === 'HARD_TIMEOUT' ? 124 : 130) : ((exitCode !== null) ? exitCode : (signal ? 139 : 1));
+      console.log(`[RunSubmechanism 5/5] chemdb process (PID ${child.pid}) finished in ${elapsed}ms with exitCode: ${exitCode}, signal: ${signal} (effectiveExitCode: ${effectiveExitCode}, peakRAM: ${term.peakMemoryMB}MB)`);
+      if (term.terminated && term.message) {
+        stderr += `\n[JobControl] ${term.message}\n`;
+        stdout += `\n[JobControl] ${term.message}\n`;
+      } else if (signal) {
         const sigMsg = `\n[Process Error] chemdb terminated by signal: ${signal}\n`;
         stderr += sigMsg;
         stdout += sigMsg;
@@ -4168,14 +4276,29 @@ app.post('/api/run-combine-submechanisms', authenticateUser, async (req, res) =>
 
   const uid = resolveEffectiveJobUid(req);
   const sessionId = req.body.sessionId || req.headers['x-session-id'] || 'default_session';
-  const jobId = `job_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+  const activeTempSessionId = req.body.tempSessionId || req.headers['x-react-temp-session'] || null;
+  if (activeTempSessionId && tempMoleculeStore) {
+    try {
+      const touchCtx = resolveScopeContext(req);
+      tempMoleculeStore.touchSession(touchCtx.personalUid, activeTempSessionId).catch(() => {});
+    } catch (_) {}
+  }
+  const jobId = resolveJobId(req, 'job');
   const workspaceDir = path.join('/tmp', 'reactcloud', 'users', uid, jobId);
+  const jobHandle = jobControl.registerJob({
+    jobId,
+    uid,
+    label: `Combine Mechanisms: ${mechName}`,
+    isAdmin: Boolean(req.user?.isAdmin)
+  });
+  jobHandle.attachHttpDisconnect(res);
 
   try {
     await hydrateUserWorkspace(uid, workspaceDir);
 
     const cleanSubmechs = submechanisms.map(s => String(s || '').trim()).filter(Boolean);
     if (cleanSubmechs.length === 0) {
+      jobHandle.finish('error');
       cleanupWorkspace(workspaceDir);
       return res.status(400).json({ error: "No valid non-empty mechanism names in 'submechanisms'." });
     }
@@ -4192,6 +4315,7 @@ app.post('/api/run-combine-submechanisms', authenticateUser, async (req, res) =>
     );
     const missingFromDb = existenceChecks.filter(c => !c.exists).map(c => c.name);
     if (missingFromDb.length > 0) {
+      jobHandle.finish('error');
       cleanupWorkspace(workspaceDir);
       return res.status(400).json({
         error: `Cannot combine: ${missingFromDb.length} mechanism(s) are missing their RxnMechanism database record (${missingFromDb.join(', ')}). Regenerate them via 'Generate Missing Mechanisms' or 'Submechanism from Path' first so their full database records are stored.`,
@@ -4236,18 +4360,24 @@ app.post('/api/run-combine-submechanisms', authenticateUser, async (req, res) =>
     };
 
     const runChemdbStep = (stepName, stdinText) => new Promise((resolve) => {
+      if (jobHandle.isTerminated()) {
+        return resolve({ exitCode: 130, signal: 'SIGTERM' });
+      }
       const banner = `\n=== [CombineMechanisms Step: ${stepName}] ===\n`;
       if (stdout.length < MAX_MEM_LOG_BYTES) stdout += banner;
       logStream.write(banner);
 
       const child = spawn(CHEMDB_BIN, ['read', '0', commandDir, staticFile], {
         cwd: workspaceDir,
+        detached: true,
         env: chemdbEnv
       });
+      jobHandle.attachChild(child);
       child.stdin.write(stdinText);
       child.stdin.end();
 
       child.stdout.on('data', data => {
+        jobHandle.recordOutput(data.length);
         const str = data.toString();
         if (stdout.length < MAX_MEM_LOG_BYTES) {
           stdout += str.slice(0, MAX_MEM_LOG_BYTES - stdout.length);
@@ -4255,6 +4385,7 @@ app.post('/api/run-combine-submechanisms', authenticateUser, async (req, res) =>
         logStream.write(str);
       });
       child.stderr.on('data', data => {
+        jobHandle.recordOutput(data.length);
         const str = data.toString();
         if (stderr.length < MAX_MEM_LOG_BYTES) {
           stderr += str.slice(0, MAX_MEM_LOG_BYTES - stderr.length);
@@ -4349,6 +4480,13 @@ app.post('/api/run-combine-submechanisms', authenticateUser, async (req, res) =>
     }
 
     await new Promise(resolve => logStream.end(resolve));
+    const term = jobHandle.getTermination();
+    jobHandle.finish(term.terminated ? undefined : 'completed');
+    if (term.terminated && term.message) {
+      effectiveExitCode = term.reason === 'HARD_TIMEOUT' ? 124 : 130;
+      combineFailureReason = term.message;
+      stderr += `\n[JobControl] ${term.message}\n`;
+    }
     const elapsed = Date.now() - startTime;
 
     // Upload generated artifacts to GCS under users/{uid}/mechanisms/combined/{cleanMechName}/
@@ -4392,11 +4530,15 @@ app.post('/api/run-combine-submechanisms', authenticateUser, async (req, res) =>
     }
 
     res.json({
+      jobId,
       rootName: cleanRootName,
       mechName: cleanMechName,
       count: cleanSubmechs.length,
       exitCode: effectiveExitCode,
       signal: signal || null,
+      terminated: term.terminated,
+      terminationReason: term.reason,
+      peakMemoryMB: term.peakMemoryMB,
       storageDirectory: artifactResult.storageDirectory,
       gcsPrefix: artifactResult.gcsPrefix,
       files: artifactResult.files,
@@ -4417,6 +4559,7 @@ app.post('/api/run-combine-submechanisms', authenticateUser, async (req, res) =>
       .catch(e => console.warn(`[GCS Persist Warning] ${e.message}`))
       .finally(() => cleanupWorkspace(workspaceDir));
   } catch (err) {
+    jobHandle.finish('error');
     cleanupWorkspace(workspaceDir);
     return res.status(500).json({ error: err.message });
   }
@@ -4496,6 +4639,19 @@ const scopedResolver = createScopedDatabaseResolver({
   convertBlobsToBytesObjects
 });
 
+// Session-Scoped Temporary Molecule Store & Unified Broken-Session Housekeeping
+const tempMoleculeStore = createTempMoleculeStore({
+  firestore,
+  scopedResolver
+});
+
+const sessionHousekeeping = createSessionHousekeeping({
+  tempMoleculeStore,
+  jobControl,
+  tmpRootDir: path.join('/tmp', 'reactcloud', 'users')
+});
+sessionHousekeeping.startPeriodicTimer();
+
 /**
  * Allows REACT C backend and frontend services to store and retrieve
  * database records directly as JSON documents in Firestore.
@@ -4538,15 +4694,15 @@ app.post('/api/db/fetch', authenticateUser, async (req, res) => {
 
 app.post('/api/db/listSummary', authenticateUser, async (req, res) => {
   try {
-    const { dbName, fields = ['ID', 'Name'] } = req.body;
+    const { dbName, fields = ['ID', 'Name'], forceRefresh = false } = req.body;
     const ctx = resolveScopeContext(req);
 
     if (!dbName) {
       return res.status(400).json({ error: 'Missing required parameter: dbName' });
     }
 
-    const result = await scopedResolver.listSummary(ctx, { dbName, fields });
-    console.log(`[Firestore DB ListSummary] dbName='${dbName}', count=${result.count}, uid='${ctx.callerUid}', scope='${ctx.viewScope}'`);
+    const result = await scopedResolver.listSummary(ctx, { dbName, fields, forceRefresh: Boolean(forceRefresh) });
+    console.log(`[Firestore DB ListSummary] dbName='${dbName}', count=${result.count}, cachedSys=${Boolean(result.systemFromCache)}, uid='${ctx.callerUid}', scope='${ctx.viewScope}'`);
     return res.json(result);
   } catch (err) {
     console.error('[Firestore DB ListSummary Error]', err.message);
@@ -4985,8 +5141,26 @@ async function executeRecordDeletion(req, res) {
     }
 
     await batch.commit();
+    // Prune SearchKeys for the deleted record so stale name/ID search keys never linger
+    let prunedSearchKeysCount = 0;
+    try {
+      const skRes = await scopedResolver.pruneSearchKeysDoc(uid, dbName, {
+        ids: targetId > 0 ? [targetId] : [],
+        names: targetName ? [targetName] : []
+      });
+      prunedSearchKeysCount = skRes.prunedCount || 0;
+    } catch (skErr) {
+      console.warn(`[Firestore DB Delete] SearchKeys prune warning for '${dbName}/${targetName}':`, skErr.message);
+    }
 
-    console.log(`[Firestore DB Delete Success] Deleted '${targetName}' (ID: ${targetId}) from '${dbName}' (scope='${ctx.isSystemWrite ? 'system' : 'personal'}').`);
+    if (ctx.isSystemWrite) {
+      scopedResolver.invalidateSystemSummaryCache(dbName);
+      if (dbName === 'RxnMechanism' || dbName === 'Mechanisms') {
+        invalidateSystemMechanismsCache();
+      }
+    }
+
+    console.log(`[Firestore DB Delete Success] Deleted '${targetName}' (ID: ${targetId}) from '${dbName}' (scope='${ctx.isSystemWrite ? 'system' : 'personal'}', prunedSearchKeys=${prunedSearchKeysCount}).`);
 
     return res.json({
       success: true,
@@ -4995,7 +5169,8 @@ async function executeRecordDeletion(req, res) {
       dbName,
       scope: ctx.isSystemWrite ? 'system' : 'personal',
       classificationUpdated: classOps.filter(o => !o.shouldDelete).map(o => o.docKey),
-      classificationPruned: classOps.filter(o => o.shouldDelete).map(o => o.docKey)
+      classificationPruned: classOps.filter(o => o.shouldDelete).map(o => o.docKey),
+      prunedSearchKeysCount
     });
   } catch (err) {
     console.error('[Firestore DB DeleteRecord Error]', err.message);
@@ -5316,6 +5491,31 @@ app.get('/api/db/scopeInfo', authenticateUser, (req, res) => {
 });
 
 /**
+ * Active Job Control Endpoints (Status, Continue/Extend, Stop/Cancel)
+ */
+app.get('/api/jobs/active', authenticateUser, (req, res) => {
+  return res.json({ ok: true, jobs: jobControl.listActiveJobs(req.user.uid, Boolean(req.user.isAdmin)) });
+});
+
+app.get('/api/jobs/:jobId/status', authenticateUser, (req, res) => {
+  const out = jobControl.getStatus(req.params.jobId, req.user.uid, Boolean(req.user.isAdmin));
+  if (!out.ok) return res.status(out.status || 400).json(out);
+  return res.json(out);
+});
+
+app.post('/api/jobs/:jobId/extend', authenticateUser, (req, res) => {
+  const out = jobControl.extendJob(req.params.jobId, req.user.uid, Boolean(req.user.isAdmin));
+  if (!out.ok) return res.status(out.status || 400).json(out);
+  return res.json(out);
+});
+
+app.post('/api/jobs/:jobId/cancel', authenticateUser, (req, res) => {
+  const out = jobControl.cancelJob(req.params.jobId, req.user.uid, Boolean(req.user.isAdmin));
+  if (!out.ok) return res.status(out.status || 400).json(out);
+  return res.json(out);
+});
+
+/**
  * GET /api/billing/status & POST /api/admin/billing/mode
  * Expose and manage graceful read-only budget safety pause (system_config/billing).
  */
@@ -5358,7 +5558,27 @@ setupAdminIntegrityRoutes(app, {
   authenticateUser,
   requireAdmin,
   scopedResolver,
-  resolveScopeContext
+  resolveScopeContext,
+  tempMoleculeStore,
+  sessionHousekeeping
+});
+
+// Session-Scoped Temporary Molecule & Unified Housekeeping Routes
+setupTempMoleculeRoutes(app, {
+  authenticateUser,
+  requireAdmin,
+  scopedResolver,
+  resolveScopeContext,
+  setActiveJobScope,
+  getActiveJobScope,
+  tempMoleculeStore,
+  sessionHousekeeping,
+  hydrateUserWorkspace,
+  cleanupWorkspace,
+  CHEMDB_BIN,
+  REACTROOT,
+  INTERNAL_IPC_SECRET,
+  BUCKET_NAME
 });
 
 // Database Dump/Recover & Molecule Bundle Routes

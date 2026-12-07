@@ -1,15 +1,20 @@
-ReactionPatternTest: 11 patterns
-hydroxyl-radical,oxygen-radical,oxygen
+Step 6
+oxygen
 %%% ----------------------------------------------------
-AlkoxyDecomp-(hh)(hhh),\
-AlkoxyDecomp-(hh)(rhh),\
-AlkoxyDecomp-(hh)(rrh),\
-AlkoxyDecomp-(hh)(rrr),\
-AlkoxyDecomp-(rh)(hhh),\
-AlkoxyDecomp-(rh)(rhh),\
-AlkoxyDecomp-(rh)(rrh),\
-AlkoxyDecomp-(rh)(rrr),\
-AlkoxyDecomp-(rr)(hhh),\
-AlkoxyDecomp-(rr)(rhh),\
-AlkoxyDecomp-(rr)(rrr),\
-:hydroxyl-radical,oxygen-radical,oxygen
+AlkenylDecompToAlkyne-(h)(h)(hhh),\
+AlkenylDecompToAlkyne-(r)(h)(hhh),\
+AlkenylDecompToAlkyne-(h)(r)(hhh),\
+AlkenylDecompToAlkyne-(r)(r)(hhh),\
+AlkenylDecompToAlkyne-(h)(h)(rhh),\
+AlkenylDecompToAlkyne-(r)(h)(rhh),\
+AlkenylDecompToAlkyne-(h)(r)(rhh),\
+AlkenylDecompToAlkyne-(r)(r)(rhh),\
+AlkenylDecompToAlkyne-(h)(h)(rrh),\
+AlkenylDecompToAlkyne-(r)(h)(rrh),\
+AlkenylDecompToAlkyne-(h)(r)(rrh),\
+AlkenylDecompToAlkyne-(r)(r)(rrh),\
+AlkenylDecompToAlkyne-(h)(h)(rrr),\
+AlkenylDecompToAlkyne-(r)(h)(rrr),\
+AlkenylDecompToAlkyne-(h)(r)(rrr),\
+AlkenylDecompToAlkyne-(r)(r)(rrr),\
+:oxygen
