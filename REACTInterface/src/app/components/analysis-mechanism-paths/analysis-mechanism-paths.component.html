@@ -404,9 +404,11 @@
           </div>
           <div class="pill-wrap" *ngIf="result.endOfPathMolecules.length > 0">
             <span class="end-pill" *ngFor="let m of result.endOfPathMolecules"
-              [class.is-excluded]="m.status === 'excluded'">
+              [class.is-excluded]="m.status === 'excluded'"
+              [matTooltip]="m.status === 'depth-limit' ? 'Still has outgoing reactions in this mechanism — stopped by Max Path Depth or High-Branch pruning (not a dead end)' : ''">
               <code>{{ m.name }}</code>
               <span class="status-tag" *ngIf="m.status === 'excluded'">excluded</span>
+              <span class="status-tag" *ngIf="m.status === 'depth-limit'">depth-limit</span>
             </span>
           </div>
           <p class="empty-bucket" *ngIf="result.endOfPathMolecules.length === 0">None</p>

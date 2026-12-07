@@ -351,10 +351,12 @@ function parseMechanismPathsOutput(stdout) {
 
   const endOfPathMolecules = extractSectionLines(stdout, '=== END OF PATH MOLECULES ===')
     .map((line) => {
-      const [name, status] = line.split('\t');
+      const [name, rawStatus] = line.split('\t');
+      const s = (rawStatus || 'terminal').trim();
+      const status = s === 'excluded' ? 'excluded' : (s === 'depth-limit' ? 'depth-limit' : 'terminal');
       return {
         name: (name || '').trim(),
-        status: (status || 'terminal').trim() === 'excluded' ? 'excluded' : 'terminal'
+        status
       };
     })
     .filter((m) => m.name);

@@ -145,21 +145,22 @@ DetermineNextNode<KeyType,T>::operator()(const KeyType& key)
      if(foundkey == Current.NodesLeft.end())
 	  {
 // 	  cout << "End Of List\n";
-	  if(key == Current.Path.front())
+	  bool isImmediateBacktrack = false;
+	  if(Conditions.IncludeParents && Current.Path.size() >= 2)
 	       {
-	       if(Conditions.Cycles && Current.Path.size() > 2)
+	       typename ObjectList<KeyType>::const_iterator prevIt = Current.Path.end();
+	       --prevIt;
+	       --prevIt;
+	       if(*prevIt == key)
 		    {
-		    // 	       cout << "Add As Cycle\n";
-		    search.Cycle.AddObjectIfNotThere(Current);
+		    isImmediateBacktrack = true;
 		    }
 	       }
-	  else
+	  if(!isImmediateBacktrack && Conditions.Cycles && Current.Path.size() >= 2)
 	       {
-	       if(Conditions.Paths)
-		    {
-		    // 	       cout << "Add As Done\n";
-		    search.Done.AddObjectIfNotThere(Current);
-		    }
+	       PathsSearchNode<KeyType> cycleNode = Current;
+	       cycleNode.Path.push_back(key);
+	       search.Cycle.AddObjectIfNotThere(cycleNode);
 	       }
 	  }
      else

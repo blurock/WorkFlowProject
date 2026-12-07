@@ -235,7 +235,7 @@ export interface MechanismPathsResponse {
   };
   highBranchSpecies: Array<{ name: string; branchCount: number }>;
   excludedSpecies: string[];
-  endOfPathMolecules: Array<{ name: string; status: 'terminal' | 'excluded' }>;
+  endOfPathMolecules: Array<{ name: string; status: 'terminal' | 'excluded' | 'depth-limit' }>;
   filteredEndOfPathMolecules: string[];
   straightPaths: MechanismPathStep[][];
   cycles: MechanismPathStep[][];

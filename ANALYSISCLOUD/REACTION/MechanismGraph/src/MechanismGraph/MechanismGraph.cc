@@ -2735,8 +2735,24 @@ bool RxnDataFindMechanismPaths::Calculate(BaseDataSetOfInstances *instances,
   }
 
   // Pass 2: Build bipartite directed Graph<Identify, Identify>
-  // - HighBranchSpecies: all branches to/from these species are eliminated
-  // - ExcludeSpecies: incoming edges kept (reachable as terminal nodes), outgoing edges skipped (not branched further)
+  // - HighBranchSpecies: all branches to/from these species are eliminated;
+  //   reactions whose products are all in HighBranchSpecies are skipped so no dangling reaction-ending paths form.
+  // - ExcludeSpecies: incoming edges kept (reachable as terminal nodes), outgoing edges skipped (not branched further).
+  // Track which molecules genuinely act as reactants in at least one reaction in the full mechanism
+  // (used in Pass 4 so depth-limited or high-branch-pruned intermediates are never misclassified as dead ends).
+  std::set<std::string> molHasOutRxn;
+  for(size_t i = 0; i < rxnEntries.size(); ++i) {
+    const MechPathParsedRxnEntry& rxn = rxnEntries[i];
+    for(size_t r = 0; r < rxn.reactants.size(); ++r) {
+      molHasOutRxn.insert(rxn.reactants[r]);
+    }
+    if(rxn.hasReverse) {
+      for(size_t p = 0; p < rxn.products.size(); ++p) {
+	molHasOutRxn.insert(rxn.products[p]);
+      }
+    }
+  }
+
   Graph<Identify, Identify> mechGraph;
   int molNodesAdded = 0;
   int rxnNodesAdded = 0;
@@ -2752,47 +2768,65 @@ bool RxnDataFindMechanismPaths::Calculate(BaseDataSetOfInstances *instances,
 
   for(size_t i = 0; i < rxnEntries.size(); ++i) {
     const MechPathParsedRxnEntry& rxn = rxnEntries[i];
-    String fwdName(rxn.name.c_str());
-    Identify fwdRxnId(MECHANISMGRAPH_REACTION_NODE_ID, fwdName);
-    mechGraph.AddNodeToGraph(fwdRxnId, fwdRxnId);
-    rxnNodesAdded++;
-
-    for(size_t r = 0; r < rxn.reactants.size(); ++r) {
-      const std::string& rName = rxn.reactants[r];
-      if(highBranchSet.count(rName)) continue;
-      if(excludeSet.count(rName) && !(isStartMolecule && rName == startNodeStr)) continue;
-      Identify rId(MECHANISMGRAPH_MOLECULE_NODE_ID, String(rName.c_str()));
-      mechGraph.AddBondToGraph(rId, fwdRxnId);
-      edgeCount++;
-    }
+    bool hasSurvivingFwdProduct = false;
     for(size_t p = 0; p < rxn.products.size(); ++p) {
-      const std::string& pName = rxn.products[p];
-      if(highBranchSet.count(pName)) continue;
-      Identify pId(MECHANISMGRAPH_MOLECULE_NODE_ID, String(pName.c_str()));
-      mechGraph.AddBondToGraph(fwdRxnId, pId);
-      edgeCount++;
+      if(!highBranchSet.count(rxn.products[p])) {
+	hasSurvivingFwdProduct = true;
+	break;
+      }
     }
-
-    if(rxn.hasReverse) {
-      std::string revLabel = std::string("Rev:") + rxn.name;
-      Identify revRxnId(MECHANISMGRAPH_REACTION_NODE_ID, String(revLabel.c_str()));
-      mechGraph.AddNodeToGraph(revRxnId, revRxnId);
+    if(hasSurvivingFwdProduct) {
+      String fwdName(rxn.name.c_str());
+      Identify fwdRxnId(MECHANISMGRAPH_REACTION_NODE_ID, fwdName);
+      mechGraph.AddNodeToGraph(fwdRxnId, fwdRxnId);
       rxnNodesAdded++;
 
-      for(size_t p = 0; p < rxn.products.size(); ++p) {
-	const std::string& pName = rxn.products[p];
-	if(highBranchSet.count(pName)) continue;
-	if(excludeSet.count(pName) && !(isStartMolecule && pName == startNodeStr)) continue;
-	Identify pId(MECHANISMGRAPH_MOLECULE_NODE_ID, String(pName.c_str()));
-	mechGraph.AddBondToGraph(pId, revRxnId);
-	edgeCount++;
-      }
       for(size_t r = 0; r < rxn.reactants.size(); ++r) {
 	const std::string& rName = rxn.reactants[r];
 	if(highBranchSet.count(rName)) continue;
+	if(excludeSet.count(rName) && !(isStartMolecule && rName == startNodeStr)) continue;
 	Identify rId(MECHANISMGRAPH_MOLECULE_NODE_ID, String(rName.c_str()));
-	mechGraph.AddBondToGraph(revRxnId, rId);
+	mechGraph.AddBondToGraph(rId, fwdRxnId);
 	edgeCount++;
+      }
+      for(size_t p = 0; p < rxn.products.size(); ++p) {
+	const std::string& pName = rxn.products[p];
+	if(highBranchSet.count(pName)) continue;
+	Identify pId(MECHANISMGRAPH_MOLECULE_NODE_ID, String(pName.c_str()));
+	mechGraph.AddBondToGraph(fwdRxnId, pId);
+	edgeCount++;
+      }
+    }
+
+    if(rxn.hasReverse) {
+      bool hasSurvivingRevProduct = false;
+      for(size_t r = 0; r < rxn.reactants.size(); ++r) {
+	if(!highBranchSet.count(rxn.reactants[r])) {
+	  hasSurvivingRevProduct = true;
+	  break;
+	}
+      }
+      if(hasSurvivingRevProduct) {
+	std::string revLabel = std::string("Rev:") + rxn.name;
+	Identify revRxnId(MECHANISMGRAPH_REACTION_NODE_ID, String(revLabel.c_str()));
+	mechGraph.AddNodeToGraph(revRxnId, revRxnId);
+	rxnNodesAdded++;
+
+	for(size_t p = 0; p < rxn.products.size(); ++p) {
+	  const std::string& pName = rxn.products[p];
+	  if(highBranchSet.count(pName)) continue;
+	  if(excludeSet.count(pName) && !(isStartMolecule && pName == startNodeStr)) continue;
+	  Identify pId(MECHANISMGRAPH_MOLECULE_NODE_ID, String(pName.c_str()));
+	  mechGraph.AddBondToGraph(pId, revRxnId);
+	  edgeCount++;
+	}
+	for(size_t r = 0; r < rxn.reactants.size(); ++r) {
+	  const std::string& rName = rxn.reactants[r];
+	  if(highBranchSet.count(rName)) continue;
+	  Identify rId(MECHANISMGRAPH_MOLECULE_NODE_ID, String(rName.c_str()));
+	  mechGraph.AddBondToGraph(revRxnId, rId);
+	  edgeCount++;
+	}
       }
     }
   }
@@ -2839,20 +2873,21 @@ bool RxnDataFindMechanismPaths::Calculate(BaseDataSetOfInstances *instances,
   FindPathsInGraph<Identify, Identify> pathSearch(startId, mechGraph, cond);
   bool truncated = (pathSearch.NotFinished.size() > 0);
 
-  // Pass 4: End-of-Path Molecules analysis (all terminal molecules vs. filtered minus ExcludeSpecies)
+  // Pass 4: End-of-Path Molecules analysis
+  // Only paths actually terminating on a MOLECULE node contribute to EndOfPathMolecules.
+  // FilteredEndOfPathMolecules holds genuine dead-end terminal products (not in ExcludeSpecies,
+  // not in HighBranchSpecies, and having ZERO outgoing reactions in the mechanism).
   std::set<std::string> endOfPathMolecules;
   std::set<std::string> filteredEndOfPathMolecules;
   for(ObjectList<PathsSearchNode<Identify> >::iterator pit = pathSearch.Done.begin();
       pit != pathSearch.Done.end(); ++pit) {
-    std::string lastMol = "";
-    for(ObjectList<Identify>::iterator nit = pit->Path.begin(); nit != pit->Path.end(); ++nit) {
-      if(nit->Identification == MECHANISMGRAPH_MOLECULE_NODE_ID) {
-	lastMol = std::string(nit->NameTag.c_str());
-      }
-    }
+    if(pit->Path.size() == 0) continue;
+    const Identify& tail = pit->Path.back();
+    if(tail.Identification != MECHANISMGRAPH_MOLECULE_NODE_ID) continue;
+    std::string lastMol(tail.NameTag.c_str());
     if(!lastMol.empty()) {
       endOfPathMolecules.insert(lastMol);
-      if(!excludeSet.count(lastMol) && !highBranchSet.count(lastMol)) {
+      if(!excludeSet.count(lastMol) && !highBranchSet.count(lastMol) && !molHasOutRxn.count(lastMol)) {
 	filteredEndOfPathMolecules.insert(lastMol);
       }
     }
@@ -2918,7 +2953,13 @@ bool RxnDataFindMechanismPaths::Calculate(BaseDataSetOfInstances *instances,
 
   cout << "=== END OF PATH MOLECULES ===" << endl;
   for(std::set<std::string>::const_iterator it = endOfPathMolecules.begin(); it != endOfPathMolecules.end(); ++it) {
-    cout << *it << "\t" << (excludeSet.count(*it) ? "excluded" : "terminal") << endl;
+    const char *molStatus = "terminal";
+    if(excludeSet.count(*it)) {
+      molStatus = "excluded";
+    } else if(molHasOutRxn.count(*it)) {
+      molStatus = "depth-limit";
+    }
+    cout << *it << "\t" << molStatus << endl;
   }
 
   cout << "=== FILTERED END OF PATH MOLECULES ===" << endl;
