@@ -1,0 +1,533 @@
+<div class="user-admin-wrap">
+  <div class="status-alert" *ngIf="statusBanner() as b" [ngClass]="'alert-' + b.type">
+    <mat-icon>{{ b.type === 'success' ? 'check_circle' : 'error' }}</mat-icon>
+    <span>{{ b.text }}</span>
+  </div>
+
+  <mat-progress-bar *ngIf="isLoading() || isSaving()" mode="indeterminate"></mat-progress-bar>
+
+  <!-- 1. Global Cost & Access Controls -->
+  <mat-card class="panel-card">
+    <div class="card-head">
+      <div class="head-left">
+        <mat-icon color="primary">shield</mat-icon>
+        <div>
+          <h3>Global Cost &amp; Access Controls</h3>
+          <p class="sub" *ngIf="globalUsage() as g">
+            Global Compute ({{ g.monthKey }}): <strong>{{ quotaService.formatDurationSec(g.totalWallSec) }}</strong>
+            wall / <strong>{{ quotaService.formatDurationSec(g.totalCpuSec) }}</strong> CPU
+            &bull; {{ g.jobCount }} job(s) &bull; Peak RAM {{ g.peakMemoryMB | number:'1.0-0' }} MB
+          </p>
+        </div>
+      </div>
+      <button mat-stroked-button type="button" (click)="loadUsers()" [disabled]="isLoading()">
+        <mat-icon>refresh</mat-icon> Refresh
+      </button>
+    </div>
+
+    <mat-progress-bar
+      *ngIf="globalUsage() && globalMonthlyHours > 0"
+      mode="determinate"
+      [value]="globalUsagePercent()"
+      [color]="globalUsagePercent() > 85 ? 'warn' : 'primary'"
+      class="global-bar"
+    ></mat-progress-bar>
+
+    <div class="controls-grid">
+      <mat-form-field appearance="outline" matTooltip="Stops non-Admin compute jobs once total platform wall-time this month reaches this ceiling (0 = unlimited).">
+        <mat-label>Global Monthly Compute Ceiling (hours)</mat-label>
+        <input matInput type="number" min="0" step="1" [(ngModel)]="globalMonthlyHours" />
+      </mat-form-field>
+
+      <mat-form-field appearance="outline" *ngIf="billingReadOnlyMode">
+        <mat-label>Read-Only Pause Notice</mat-label>
+        <input matInput [(ngModel)]="billingPausedReason" />
+      </mat-form-field>
+
+      <div class="toggles-col">
+        <mat-slide-toggle [(ngModel)]="billingReadOnlyMode" color="warn">
+          Read-Only Safety Pause (Budget Ceiling)
+        </mat-slide-toggle>
+        <mat-slide-toggle [(ngModel)]="requireEmailVerification" color="primary">
+          Require Verified Email for Compute Jobs
+        </mat-slide-toggle>
+        <mat-slide-toggle [(ngModel)]="requireAdminApprovalForNewUsers" color="accent">
+          Require Admin Approval for New Signups
+        </mat-slide-toggle>
+      </div>
+    </div>
+
+    <div class="controls-footer">
+      <button mat-raised-button color="primary" type="button" (click)="saveGlobalControls()" [disabled]="isSaving()">
+        <mat-icon>save</mat-icon> Save Global Controls
+      </button>
+    </div>
+  </mat-card>
+
+  <!-- 2. Pending Research / Higher Allocation Requests Queue -->
+  <mat-card class="panel-card pending-card" *ngIf="pendingRequests().length > 0">
+    <div class="card-head">
+      <div class="head-left">
+        <mat-icon style="color:#d97706;">notifications_active</mat-icon>
+        <div>
+          <h3>Pending Research / Higher Allocation Requests ({{ pendingRequests().length }})</h3>
+          <p class="sub">Review user affiliation &amp; justification and approve or deny in one click.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="request-list">
+      <div class="request-item" *ngFor="let u of pendingRequests()">
+        <div class="req-info">
+          <div class="req-title">
+            <strong>{{ u.displayName }}</strong>
+            <code>{{ u.email }}</code>
+            <span class="tier-badge" [ngClass]="'tier-' + (u.allocationRequest?.requestedTier || 'academic')">
+              Wants {{ (u.allocationRequest?.requestedTier || 'academic') | uppercase }}
+            </span>
+          </div>
+          <div class="req-meta">
+            Affiliation: <strong>{{ u.allocationRequest?.affiliation || u.affiliation || '—' }}</strong>
+            <ng-container *ngIf="u.allocationRequest?.purpose"> &bull; Purpose: {{ u.allocationRequest?.purpose }}</ng-container>
+            &bull; Submitted {{ u.allocationRequest?.submittedAt | date:'short' }}
+          </div>
+          <p class="req-reason">{{ u.allocationRequest?.reason }}</p>
+        </div>
+        <div class="req-actions">
+          <button mat-raised-button color="primary" type="button" (click)="decideRequest(u, 'approve', 'academic')" [disabled]="isSaving()">
+            Approve Academic
+          </button>
+          <button mat-stroked-button color="accent" type="button" (click)="decideRequest(u, 'approve', 'contract')" [disabled]="isSaving()">
+            Approve Contract
+          </button>
+          <button mat-stroked-button color="warn" type="button" (click)="decideRequest(u, 'deny')" [disabled]="isSaving()">
+            Deny
+          </button>
+        </div>
+      </div>
+    </div>
+  </mat-card>
+
+  <!-- 3. Per-User Editor Drawer Card -->
+  <mat-card class="panel-card editor-card" *ngIf="editingUser() as eu">
+    <div class="card-head">
+      <div class="head-left">
+        <mat-icon color="accent">manage_accounts</mat-icon>
+        <div>
+          <h3>Manage User: {{ eu.displayName }}</h3>
+          <p class="sub"><code>{{ eu.email }}</code> &bull; UID: <code>{{ eu.uid }}</code></p>
+        </div>
+      </div>
+      <button mat-icon-button type="button" (click)="closeUserEditor()">
+        <mat-icon>close</mat-icon>
+      </button>
+    </div>
+
+    <div class="editor-grid">
+      <mat-form-field appearance="outline">
+        <mat-label>Allocation Tier</mat-label>
+        <mat-select [(ngModel)]="editTier">
+          <mat-option value="free">Free (60m/mo, 15m/day, 5m job, 100 MB)</mat-option>
+          <mat-option value="academic">Academic (5h/mo, 60m/day, 15m job, 500 MB)</mat-option>
+          <mat-option value="contract">Contract (20h/mo, 4h/day, 30m job, 2 GB)</mat-option>
+          <mat-option value="admin">Admin (Unlimited)</mat-option>
+        </mat-select>
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
+        <mat-label>Role</mat-label>
+        <mat-select [(ngModel)]="editRole" [disabled]="editTier === 'admin'">
+          <mat-option value="researcher">Researcher</mat-option>
+          <mat-option value="viewer">Viewer</mat-option>
+          <mat-option value="admin">Admin</mat-option>
+        </mat-select>
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
+        <mat-label>Affiliation</mat-label>
+        <input matInput [(ngModel)]="editAffiliation" />
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
+        <mat-label>Contract Expires (optional)</mat-label>
+        <input matInput type="date" [(ngModel)]="editContractExpiresAt" />
+      </mat-form-field>
+    </div>
+
+    <h4 class="section-sub">Custom Quota Overrides (leave blank to use Tier Defaults)</h4>
+    <div class="editor-grid-5">
+      <mat-form-field appearance="outline">
+        <mat-label>Monthly Compute (min)</mat-label>
+        <input matInput type="number" min="0" [(ngModel)]="editMonthlyComputeMin" />
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>Daily Compute (min)</mat-label>
+        <input matInput type="number" min="0" [(ngModel)]="editDailyComputeMin" />
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>Max Job Timeout (min)</mat-label>
+        <input matInput type="number" min="1" [(ngModel)]="editHardTimeoutMin" />
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>Max Concurrent Jobs</mat-label>
+        <input matInput type="number" min="1" [(ngModel)]="editMaxConcurrentJobs" />
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>Max Storage (MB)</mat-label>
+        <input matInput type="number" min="0" [(ngModel)]="editMaxStorageMB" />
+      </mat-form-field>
+    </div>
+
+    <mat-form-field appearance="outline" class="full-w">
+      <mat-label>Contract / Admin Notes</mat-label>
+      <textarea matInput rows="2" [(ngModel)]="editContractNotes" placeholder="Offline contract reference, lab grant, or special limits..."></textarea>
+    </mat-form-field>
+
+    <div class="editor-footer">
+      <div class="editor-toggles">
+        <mat-slide-toggle [(ngModel)]="editAuthorized" color="primary">Authorized</mat-slide-toggle>
+        <mat-slide-toggle [(ngModel)]="editBlocked" color="warn">Blocked</mat-slide-toggle>
+        <button mat-button type="button" (click)="resetCustomQuotas()">Reset Overrides</button>
+        <button
+          *ngIf="(eu.securityFlags?.length || 0) > 0"
+          mat-stroked-button
+          color="warn"
+          type="button"
+          (click)="saveUserChanges(true)"
+        >
+          Clear {{ eu.securityFlags.length }} Security Flag(s)
+        </button>
+      </div>
+      <div class="editor-btns">
+        <button mat-button type="button" (click)="closeUserEditor()">Cancel</button>
+        <button mat-raised-button color="primary" type="button" (click)="saveUserChanges(false)" [disabled]="isSaving()">
+          <mat-icon>save</mat-icon> Save User
+        </button>
+      </div>
+    </div>
+
+    <!-- Danger Zone: Delete Account & Purge All Data -->
+    <div class="danger-zone">
+      <div class="danger-head">
+        <div>
+          <strong>Danger Zone &mdash; Delete Account &amp; Purge Data</strong>
+          <p class="sub">
+            Cancels running jobs and permanently removes Cloud Storage (<code>users/{{ eu.uid }}/</code>),
+            Firestore subcollections, allocation requests, and Firebase Auth login.
+          </p>
+        </div>
+        <button
+          mat-stroked-button
+          color="warn"
+          type="button"
+          (click)="inspectUserForDeletion(eu.uid)"
+          [disabled]="isLoadingDeletePreview() || isDeletingUser() || isCurrentAdminUid(eu.uid)">
+          <mat-icon>preview</mat-icon>
+          {{ isCurrentAdminUid(eu.uid) ? 'Active Admin Protected' : 'Inspect & Delete Account' }}
+        </button>
+      </div>
+
+      <mat-progress-bar *ngIf="isLoadingDeletePreview() || isDeletingUser()" mode="indeterminate" color="warn"></mat-progress-bar>
+
+      <div class="delete-preview-box" *ngIf="deletePreview() as dp">
+        <div *ngIf="dp.isProtected" class="protected-banner">
+          <mat-icon>shield</mat-icon>
+          <span>{{ dp.protectedReason }}</span>
+        </div>
+        <ng-container *ngIf="!dp.isProtected">
+          <div class="preview-facts">
+            <span><strong>Firebase Auth:</strong> {{ dp.authExists ? ('Present (' + (dp.authUser?.providers?.join(', ') || 'firebase') + ')') : 'Missing (Orphan)' }}</span>
+            <span><strong>Firestore Doc:</strong> {{ dp.firestoreProfileExists ? 'Present' : (dp.firestoreIsPhantom ? 'Phantom (subcollections only)' : 'Absent') }}</span>
+            <span><strong>Subcollections:</strong> {{ dp.firestoreSubcollections.length > 0 ? dp.firestoreSubcollections.join(', ') : 'none' }}</span>
+            <span><strong>Cloud Storage:</strong> {{ dp.storage.fileCount }} file(s) ({{ quotaService.formatBytes(dp.storage.totalBytes) }})</span>
+          </div>
+          <div class="preview-actions">
+            <button
+              mat-raised-button
+              color="warn"
+              type="button"
+              (click)="confirmDeleteUser(eu.uid, eu.email, 'all')"
+              [disabled]="isDeletingUser()">
+              <mat-icon>delete_forever</mat-icon>
+              Permanently Delete Auth + Firestore + Storage
+            </button>
+            <button
+              *ngIf="!dp.authExists"
+              mat-stroked-button
+              color="warn"
+              type="button"
+              (click)="confirmDeleteUser(eu.uid, eu.email, 'orphaned_data')"
+              [disabled]="isDeletingUser()">
+              <mat-icon>cleaning_services</mat-icon>
+              Purge Orphaned Data Only
+            </button>
+          </div>
+        </ng-container>
+      </div>
+    </div>
+  </mat-card>
+
+  <!-- 4. Users Table -->
+  <mat-card class="panel-card">
+    <div class="table-toolbar">
+      <mat-form-field appearance="outline" class="search-field">
+        <mat-label>Search users (email, name, affiliation)</mat-label>
+        <input matInput [ngModel]="searchQuery()" (ngModelChange)="searchQuery.set($event)" />
+        <mat-icon matSuffix>search</mat-icon>
+      </mat-form-field>
+
+      <div class="filter-pills">
+        <button type="button" class="fpill" [class.active]="filterMode() === 'all'" (click)="filterMode.set('all')">
+          All ({{ users().length }})
+        </button>
+        <button type="button" class="fpill" [class.active]="filterMode() === 'pending'" (click)="filterMode.set('pending')">
+          Pending ({{ pendingRequests().length }})
+        </button>
+        <button type="button" class="fpill" [class.active]="filterMode() === 'free'" (click)="filterMode.set('free')">Free</button>
+        <button type="button" class="fpill" [class.active]="filterMode() === 'academic'" (click)="filterMode.set('academic')">Academic</button>
+        <button type="button" class="fpill" [class.active]="filterMode() === 'contract'" (click)="filterMode.set('contract')">Contract</button>
+        <button type="button" class="fpill" [class.active]="filterMode() === 'admin'" (click)="filterMode.set('admin')">Admin</button>
+        <button type="button" class="fpill" [class.active]="filterMode() === 'flagged'" (click)="filterMode.set('flagged')">Blocked/Flagged</button>
+      </div>
+    </div>
+
+    <div class="table-scroll">
+      <table class="users-table">
+        <thead>
+          <tr>
+            <th>User</th>
+            <th>Affiliation</th>
+            <th>Tier</th>
+            <th>Status</th>
+            <th>Month Compute (Wall / CPU)</th>
+            <th>Peak RAM</th>
+            <th>Storage</th>
+            <th>Last Login</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let u of filteredUsers()" [class.row-blocked]="u.blocked">
+            <td>
+              <strong>{{ u.displayName }}</strong>
+              <br />
+              <small><code>{{ u.email }}</code></small>
+            </td>
+            <td>
+              <span>{{ u.affiliation || '—' }}</span>
+              <div *ngIf="u.purpose" class="muted"><small>{{ u.purpose }}</small></div>
+            </td>
+            <td>
+              <span class="tier-badge" [ngClass]="'tier-' + u.tier">{{ u.tier | uppercase }}</span>
+              <span class="pending-dot" *ngIf="u.allocationRequest?.status === 'pending'" matTooltip="Pending higher allocation request">
+                REQ
+              </span>
+            </td>
+            <td>
+              <span class="st-badge blocked" *ngIf="u.blocked">Blocked</span>
+              <span class="st-badge unauth" *ngIf="!u.blocked && !u.authorized">Pending Auth</span>
+              <span class="st-badge verified" *ngIf="!u.blocked && u.authorized && u.emailVerified !== false">Verified</span>
+              <span class="st-badge unverified" *ngIf="!u.blocked && u.authorized && u.emailVerified === false">Unverified</span>
+              <span class="st-badge flag" *ngIf="(u.securityFlags?.length || 0) > 0">{{ u.securityFlags.length }} Flag(s)</span>
+            </td>
+            <td>
+              <strong>{{ quotaService.formatDurationSec(u.usageMonthly?.totalWallSec || 0) }}</strong>
+              <span class="muted">
+                / {{ (u.effectiveQuota?.monthlyComputeSec || 0) > 0 ? quotaService.formatDurationSec(u.effectiveQuota!.monthlyComputeSec) : '∞' }}
+              </span>
+              <br />
+              <small class="muted">
+                CPU: {{ quotaService.formatDurationSec(u.usageMonthly?.totalCpuSec || 0) }} &bull; {{ u.usageMonthly?.jobCount || 0 }} job(s)
+              </small>
+            </td>
+            <td>{{ (u.usageMonthly?.peakMemoryMB || 0) | number:'1.0-0' }} MB</td>
+            <td>{{ quotaService.formatBytes(u.storageUsedBytes || 0) }}</td>
+            <td>{{ u.lastLoginAt ? (u.lastLoginAt | date:'short') : '—' }}</td>
+            <td>
+              <button mat-stroked-button color="primary" type="button" (click)="openUserEditor(u)">
+                <mat-icon>edit</mat-icon> Manage
+              </button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </mat-card>
+
+  <!-- 5. Identity & Storage Sync Audit (Firebase Auth <-> Firestore <-> Cloud Storage) -->
+  <mat-card class="panel-card sync-card">
+    <div class="card-head">
+      <div class="head-left">
+        <mat-icon style="color:#0284c7;">sync_problem</mat-icon>
+        <div>
+          <h3>Identity &amp; Storage Sync Audit (Auth &harr; Firestore &harr; Storage)</h3>
+          <p class="sub">
+            Detects orphaned Firestore subcollections/documents, leftover Cloud Storage <code>users/&lt;uid&gt;/</code> folders,
+            Auth accounts missing Firestore profiles, and duplicate email addresses across multiple UIDs.
+          </p>
+        </div>
+      </div>
+      <div class="sync-head-actions">
+        <button
+          *ngIf="(consistencyAudit()?.totals?.orphanCount || 0) > 0"
+          mat-stroked-button
+          color="warn"
+          type="button"
+          (click)="purgeAllOrphans()"
+          [disabled]="isReconciling() || isAuditingConsistency()">
+          <mat-icon>delete_sweep</mat-icon>
+          Purge All Orphans ({{ consistencyAudit()?.totals?.orphanCount }})
+        </button>
+        <button
+          mat-raised-button
+          color="primary"
+          type="button"
+          (click)="runConsistencyAudit()"
+          [disabled]="isAuditingConsistency() || isReconciling()">
+          <mat-icon>fact_check</mat-icon>
+          {{ isAuditingConsistency() ? 'Scanning...' : 'Scan Sync Discrepancies' }}
+        </button>
+      </div>
+    </div>
+
+    <mat-progress-bar *ngIf="isAuditingConsistency() || isReconciling()" mode="indeterminate"></mat-progress-bar>
+
+    <ng-container *ngIf="consistencyAudit() as audit">
+      <div class="sync-metrics-row">
+        <span class="sync-pill">Auth Users: <strong>{{ audit.totals.authUsers }}</strong></span>
+        <span class="sync-pill">Firestore Namespaces: <strong>{{ audit.totals.firestoreNamespaces }}</strong></span>
+        <span class="sync-pill">Storage Folders: <strong>{{ audit.totals.storageNamespaces }}</strong></span>
+        <span class="sync-pill ok">In Sync: <strong>{{ audit.totals.inSyncCount }}</strong></span>
+        <span class="sync-pill" [class.warn]="audit.totals.orphanCount > 0">
+          Orphaned Data: <strong>{{ audit.totals.orphanCount }}</strong>
+        </span>
+        <span class="sync-pill" [class.warn]="audit.totals.authWithoutFirestoreCount > 0">
+          Auth Without Profile: <strong>{{ audit.totals.authWithoutFirestoreCount }}</strong>
+        </span>
+        <span class="sync-pill" [class.warn]="audit.totals.duplicateEmailGroupCount > 0">
+          Duplicate Emails: <strong>{{ audit.totals.duplicateEmailGroupCount }}</strong>
+        </span>
+      </div>
+
+      <!-- Duplicate Emails Across Multiple Auth UIDs -->
+      <div class="sync-subsection" *ngIf="audit.duplicateEmailGroups.length > 0">
+        <h4>Duplicate Email Accounts ({{ audit.duplicateEmailGroups.length }})</h4>
+        <p class="sub">
+          Multiple Firebase Auth UIDs share the same email (typically caused by signing in with two different providers when
+          <em>"One account per email address"</em> is disabled in Firebase Console). Keep protected/primary UIDs and remove unused duplicates.
+        </p>
+        <div class="dup-group" *ngFor="let grp of audit.duplicateEmailGroups">
+          <div class="dup-email"><strong>{{ grp.email }}</strong> ({{ grp.count }} UIDs)</div>
+          <div class="dup-acct-row" *ngFor="let acct of grp.accounts">
+            <div class="dup-info">
+              <code>{{ acct.uid }}</code>
+              <span class="st-badge verified" *ngIf="acct.isProtected">PROTECTED SYSTEM UID</span>
+              <span class="muted">Providers: {{ acct.providers.join(', ') || 'none' }}</span>
+              <span class="muted">Created: {{ acct.createdAt ? (acct.createdAt | date:'short') : '—' }}</span>
+              <span class="muted">Last Login: {{ acct.lastSignInAt ? (acct.lastSignInAt | date:'short') : 'never' }}</span>
+            </div>
+            <button
+              *ngIf="!acct.isProtected && !isCurrentAdminUid(acct.uid)"
+              mat-stroked-button
+              color="warn"
+              type="button"
+              (click)="reconcileEntry('delete_full_account', acct.uid)"
+              [disabled]="isReconciling()">
+              <mat-icon>delete_forever</mat-icon> Delete Duplicate UID
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Orphaned / Out-of-Sync Entries Table -->
+      <div class="sync-subsection">
+        <h4>Out-of-Sync &amp; Orphaned Entries ({{ audit.inconsistentEntries.length }})</h4>
+        <div *ngIf="audit.inconsistentEntries.length === 0" class="all-clean-box">
+          <mat-icon>verified</mat-icon>
+          <span>Firebase Auth, Firestore, and Cloud Storage are completely in sync (excluding protected system namespaces).</span>
+        </div>
+
+        <div class="table-scroll" *ngIf="audit.inconsistentEntries.length > 0">
+          <table class="users-table">
+            <thead>
+              <tr>
+                <th>UID / Email</th>
+                <th>Discrepancy</th>
+                <th>Auth</th>
+                <th>Firestore</th>
+                <th>Cloud Storage</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let e of audit.inconsistentEntries">
+                <td>
+                  <code>{{ e.uid }}</code>
+                  <div *ngIf="e.email"><small class="muted">{{ e.email }}</small></div>
+                </td>
+                <td>
+                  <span class="st-badge" [ngClass]="e.status.startsWith('orphan_') ? 'blocked' : 'unauth'">
+                    {{ formatConsistencyStatus(e.status) }}
+                  </span>
+                  <div class="muted" style="font-size: 0.76rem; margin-top: 2px;">{{ e.recommendation }}</div>
+                </td>
+                <td>{{ e.inAuth ? 'Present' : 'Missing' }}</td>
+                <td>
+                  <span *ngIf="e.firestoreProfileExists">Doc</span>
+                  <span *ngIf="e.firestoreIsPhantom" class="st-badge flag">Phantom</span>
+                  <span *ngIf="!e.firestoreProfileExists && !e.firestoreIsPhantom && !e.allocationRequestExists">—</span>
+                  <div *ngIf="e.firestoreSubcollections.length > 0" class="muted" style="font-size: 0.74rem;">
+                    {{ e.firestoreSubcollections.join(', ') }}
+                  </div>
+                </td>
+                <td>
+                  <span *ngIf="e.inStorage">{{ e.storageFileCount }} file(s) ({{ quotaService.formatBytes(e.storageTotalBytes) }})</span>
+                  <span *ngIf="!e.inStorage">—</span>
+                </td>
+                <td>
+                  <div class="sync-row-btns">
+                    <button
+                      *ngIf="e.status.startsWith('orphan_')"
+                      mat-stroked-button
+                      color="warn"
+                      type="button"
+                      (click)="reconcileEntry('purge_inconsistent_data', e)"
+                      [disabled]="isReconciling()">
+                      <mat-icon>delete_sweep</mat-icon> Purge Orphan
+                    </button>
+                    <button
+                      *ngIf="e.status === 'auth_without_firestore'"
+                      mat-stroked-button
+                      color="primary"
+                      type="button"
+                      (click)="reconcileEntry('provision_firestore_profile', e)"
+                      [disabled]="isReconciling()">
+                      <mat-icon>sync</mat-icon> Sync Profile
+                    </button>
+                    <button
+                      *ngIf="e.status === 'auth_without_firestore' && !isCurrentAdminUid(e.uid)"
+                      mat-stroked-button
+                      color="warn"
+                      type="button"
+                      (click)="reconcileEntry('delete_full_account', e)"
+                      [disabled]="isReconciling()">
+                      <mat-icon>delete_forever</mat-icon> Delete Account
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Protected System Namespaces -->
+      <div class="protected-footer" *ngIf="audit.protectedNamespaces.length > 0">
+        <strong>Protected System Namespaces (never purged):</strong>
+        <span class="prot-chip" *ngFor="let p of audit.protectedNamespaces" [matTooltip]="p.reason">
+          <mat-icon>shield</mat-icon> <code>{{ p.uid }}</code>
+        </span>
+      </div>
+    </ng-container>
+  </mat-card>
+</div>

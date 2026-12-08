@@ -25,6 +25,7 @@ const { createAnalysisRunner } = require('./analysis-runner');
 const { createAnalysisLogWriter } = require('./analysis-log-writer');
 const { createAnalysisRouter } = require('./analysis-routes');
 const { createJobControlManager } = require('./job-control');
+const { createUsageMeteringManager } = require('./usage-metering');
 
 const PORT = Number(process.env.PORT || 8086);
 process.env.ANALYSIS_ORCHESTRATOR_PORT = String(PORT);
@@ -74,6 +75,20 @@ try {
 
 const firestore = new Firestore({ projectId: PROJECT_ID });
 const storage = new Storage({ projectId: PROJECT_ID });
+const usageMetering = createUsageMeteringManager({ firestore, serviceName: 'analysiscloud' });
+const jobControl = createJobControlManager({
+  serviceName: 'analysiscloud',
+  onJobFinished: (snap) => usageMetering.recordJobUsage({
+    uid: snap.uid,
+    service: 'analysiscloud',
+    jobId: snap.jobId,
+    label: snap.label,
+    wallMs: snap.elapsedMs,
+    cpuSec: snap.cpuSec || 0,
+    peakMemoryMB: snap.peakMemoryMB || 0,
+    terminationReason: snap.terminationReason || null
+  })
+});
 
 function timingSafeCompare(a, b) {
   const bufA = Buffer.from(String(a || ''));
@@ -190,11 +205,12 @@ async function authenticateRequest(req, res, next) {
     req.user = {
       uid: decoded.uid,
       email: decoded.email || null,
+      emailVerified: Boolean(decoded.email_verified),
       isAdmin,
       viaIpc: false
     };
 
-    // Graceful monthly billing safety pause (read-only browsing & Admin jobs remain allowed)
+    // Graceful monthly billing safety pause + Per-User Compute/RAM Tier Quota Gate
     if (isAnalysisComputeRequest(req) && !isAdmin) {
       const billing = await getBillingConfig();
       if (billing.readOnlyMode === true) {
@@ -204,6 +220,24 @@ async function authenticateRequest(req, res, next) {
           code: 'BILLING_PAUSED'
         });
       }
+      const userProfile = await usageMetering.loadUserProfile(decoded.uid, {
+        isAdmin,
+        emailVerified: Boolean(decoded.email_verified)
+      });
+      const quotaCheck = await usageMetering.checkComputeQuota({
+        uid: decoded.uid,
+        userProfile,
+        activeJobsCount: jobControl.countActiveJobsForUser(decoded.uid)
+      });
+      if (!quotaCheck.allowed) {
+        return res.status(quotaCheck.status || 429).json({
+          ok: false,
+          error: quotaCheck.error,
+          code: quotaCheck.code,
+          quota: quotaCheck.quota
+        });
+      }
+      req.effectiveQuota = quotaCheck.quota;
     }
 
     return next();
@@ -312,10 +346,6 @@ const analysisLogWriter = createAnalysisLogWriter({
   firestore,
   storage,
   bucketName: BUCKET_NAME
-});
-
-const jobControl = createJobControlManager({
-  serviceName: 'analysiscloud'
 });
 
 const ANALYSIS_TMP_ROOT = process.env.ANALYSIS_TMP_ROOT || path.join(require('os').tmpdir(), 'analysiscloud');

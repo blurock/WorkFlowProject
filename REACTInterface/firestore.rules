@@ -9,18 +9,35 @@ rules_version = '2';
 // Collection: users
 // Document ID: {uid}
 // Fields:
-//   - uid: string (optional, immutable) - Firebase Auth UID matching {uid}
+//   - uid: string (optional, immutable, <= 128 chars) - Firebase Auth UID matching {uid}
 //   - email: string (optional, <= 320 chars) - User email address (PII)
+//   - name: string (optional, <= 200 chars) - User full/display name
 //   - displayName: string (optional, <= 200 chars) - User display name
 //   - username: string (optional, <= 200 chars) - Application username
 //   - photoURL: string (optional, <= 500 chars) - Profile photo URL
-//   - role: string (privileged, admin-only, 'user' | 'admin') - RBAC role
-//   - authorized: bool (privileged, admin-only) - Account authorization status
-//   - blocked: bool (privileged, admin-only) - Immediate account block flag
-//   - securityFlags: map (privileged, admin-only) - Automated abuse detection metadata
-//   - quotaLimits: map (privileged, admin-only) - Per-user execution/storage limits
-//   - createdAt: timestamp/string (optional, immutable) - Account creation timestamp
-//   - lastLoginAt: timestamp/string (optional) - Last login timestamp
+//   - providerId: string (optional, <= 128 chars) - Firebase Auth sign-in provider ID
+//   - affiliation: string (optional, <= 200 chars) - User institution or organization affiliation
+//   - purpose: string (optional, <= 200 chars) - Research or computational usage purpose
+//   - role: string (privileged, admin-only, 'user' | 'researcher' | 'viewer' | 'admin') - RBAC role
+//   - isAdmin: bool (privileged, server/admin-only) - Synchronized administrator flag
+//   - authorized: bool (privileged, server/admin-only) - Account authorization status
+//   - blocked: bool (privileged, server/admin-only) - Immediate account block flag
+//   - emailVerified: bool (privileged, server/admin-only) - Synchronized email verification status
+//   - securityFlags: list/map (privileged, server/admin-only) - Automated abuse detection metadata
+//   - hasActiveFlags: bool (privileged, server/admin-only) - Active security alert flag
+//   - flaggedAt: timestamp/string | null (privileged, server/admin-only) - Latest security flag timestamp
+//   - quotaLimits: map (privileged, server/admin-only) - Legacy per-user execution/storage limits
+//   - tier: string (privileged, server/admin-only, 'free' | 'academic' | 'contract' | 'admin', default 'free') - Compute/storage allocation tier
+//   - customQuota: map | null (privileged, server/admin-only) - Optional per-user quota overrides
+//   - contractNotes: string (privileged, server/admin-only) - Contract/allocation administrative notes
+//   - contractExpiresAt: string | null (privileged, server/admin-only) - ISO 8601 contract expiration date or null
+//   - allocationRequest: map | null (privileged, server/admin-only) - Higher-allocation request status snapshot
+//   - storageUsedBytes: number (privileged, server/admin-only) - Backend-maintained storage utilization in bytes
+//   - consent: map (privileged, server-managed via Admin SDK POST /api/account/consent) - GDPR consent record { privacyVersion: string, termsVersion: string, acceptedAt: string }
+//   - createdAt: timestamp/string (optional, immutable, <= 64 chars) - Account creation timestamp
+//   - lastLoginAt: timestamp/string (optional, <= 64 chars) - Last login timestamp
+//   - updatedAt: timestamp/string (optional, <= 64 chars) - Last profile update timestamp
+//   - updatedBy: string (privileged, server/admin-only) - Last administrator writer UID
 //
 // Subcollections under /users/{uid}:
 //   - /databases/{dbName}/records/{recordId}: Multi-tenant chemical catalog records
@@ -30,6 +47,22 @@ rules_version = '2';
 //   - /jobs/{jobId}: User-level job execution log metadata (userId == {uid})
 //   - /sessions/{sessionId}/jobs/{jobId}: Session-scoped job execution log metadata
 //   - /logs/{allPaths=**}: Mirrored GCS execution log metadata
+//   - /usage_monthly/{monthKey}: Monthly per-user compute & peak RAM rollup (monthKey = YYYY-MM; server-managed via Admin SDK; client read-only for owner/admin)
+//       Fields:
+//         - uid: string - Owning Firebase Auth UID
+//         - monthKey: string (YYYY-MM) - UTC billing/metering month key
+//         - totalWallSec: number - Cumulative wall-clock compute seconds
+//         - totalCpuSec: number - Cumulative CPU seconds
+//         - jobCount: int - Completed/terminated compute job count
+//         - peakMemoryMB: number - Peak resident memory in MiB
+//         - reactcloudWallSec / analysiscloudWallSec: number - Service-specific compute seconds
+//         - lastJobAt / lastJobId / lastJobLabel / lastExitCode / lastTerminationReason / updatedAt
+//   - /usage_daily/{dayKey}: Daily per-user compute & peak RAM rollup (dayKey = YYYY-MM-DD; server-managed via Admin SDK; client read-only for owner/admin)
+//       Fields:
+//         - uid: string - Owning Firebase Auth UID
+//         - dayKey: string (YYYY-MM-DD) - UTC metering day key
+//         - totalWallSec / totalCpuSec / jobCount / peakMemoryMB / reactcloudWallSec / analysiscloudWallSec
+//         - lastJobAt / lastJobId / lastJobLabel / lastExitCode / lastTerminationReason / updatedAt
 //   - /analysis_db/{dbRoot}/items/{docId}: AnalysisSuite database records (replaces legacy libgdbm)
 //       Fields:
 //         - key: string (required, immutable, 1..256 chars) - Logical database key
@@ -144,6 +177,28 @@ rules_version = '2';
 //         'UOqk0KtFtaXma5TGsi8Seh9RMbx1_personal' is the admin's personal overlay namespace
 //         (also used as the System UID's personal namespace for temp_sessions).
 //
+// Collection: allocation_requests
+// Document ID: {uid} (requesting user's Firebase Auth UID)
+// Fields (server-managed via Admin SDK; client read-only for owner/admin; all client writes denied):
+//   - uid: string - Requesting user's Firebase Auth UID
+//   - email: string - Requesting user's email address (PII)
+//   - displayName: string - Requesting user's display name
+//   - requestedTier: string ('academic' | 'contract') - Requested allocation tier
+//   - affiliation: string (<= 200 chars) - User institution or organization affiliation
+//   - purpose: string (<= 200 chars) - Research or computational usage purpose
+//   - reason: string (<= 1500 chars) - Justification for higher compute/storage allocation
+//   - status: string ('pending' | 'approved' | 'denied') - Review workflow status
+//   - approvedTier: string | null - Approved tier when decided
+//   - submittedAt: string - ISO 8601 submission timestamp
+//   - decidedAt: string | null - ISO 8601 decision timestamp
+//   - decidedBy: string | null - Deciding administrator UID
+//   - adminNote: string | null - Administrator review note
+//
+// Collection: system_config
+// Document ID: {docId} (e.g., 'billing', 'access', 'global_usage_YYYY-MM')
+// Fields (server-managed via Admin SDK; admin-only client read; all client writes denied):
+//   - Global read-only billing pause config, access control settings, and global monthly compute ceiling rollups
+//
 // Collection: system_security
 // Document ID: {docId}
 // Fields:
@@ -237,6 +292,14 @@ service cloud.firestore {
              (data[field] is string && data[field].size() <= maxLen);
     }
 
+    // Validate optional timestamp or bounded ISO 8601 date string field
+    function isValidOptionalTimestampOrString(data, field, maxLen) {
+      return !(field in data) ||
+             data[field] == null ||
+             data[field] is timestamp ||
+             (data[field] is string && data[field].size() <= maxLen);
+    }
+
     // Check whether a tenant UID represents shared/system catalog space
     function isSystemOrSharedTenant(uid) {
       return uid == 'system' || uid == 'user_default_local';
@@ -305,37 +368,81 @@ service cloud.firestore {
 
     // Validate common user profile string attributes and field count limits
     function isValidUserProfileCommon(uid, data) {
-      return data.keys().size() <= 30 &&
+      return data.keys().size() <= 40 &&
              uidUnchanged(uid) &&
              isValidOptionalString(data, 'uid', 128) &&
              isValidOptionalString(data, 'email', 320) &&
+             isValidOptionalString(data, 'name', 200) &&
              isValidOptionalString(data, 'displayName', 200) &&
              isValidOptionalString(data, 'username', 200) &&
-             isValidOptionalString(data, 'photoURL', 500);
+             isValidOptionalString(data, 'photoURL', 500) &&
+             isValidOptionalString(data, 'providerId', 128) &&
+             isValidOptionalString(data, 'affiliation', 200) &&
+             isValidOptionalString(data, 'purpose', 200) &&
+             isValidOptionalTimestampOrString(data, 'createdAt', 64) &&
+             isValidOptionalTimestampOrString(data, 'lastLoginAt', 64) &&
+             isValidOptionalTimestampOrString(data, 'updatedAt', 64);
     }
 
-    // Validate user profile creation by non-admin owner (forbids setting privileged RBAC/security fields)
+    // Validate user profile creation by non-admin owner (forbids setting privileged RBAC, tier/quota, security, or consent fields)
     function isValidUserProfileCreate(uid, data) {
       return isValidUserProfileCommon(uid, data) &&
+             data.keys().hasOnly([
+               'uid',
+               'email',
+               'name',
+               'displayName',
+               'username',
+               'photoURL',
+               'providerId',
+               'affiliation',
+               'purpose',
+               'role',
+               'blocked',
+               'createdAt',
+               'lastLoginAt',
+               'updatedAt'
+             ]) &&
              data.get('role', 'user') == 'user' &&
-             data.get('blocked', false) == false &&
-             data.get('authorized', true) == true &&
-             !('securityFlags' in data) &&
-             !('quotaLimits' in data);
+             data.get('blocked', false) == false;
     }
 
-    // Validate user profile update by non-admin owner (forbids modifying privileged RBAC/security/immutable fields)
+    // Validate user profile update by non-admin owner (forbids modifying privileged RBAC, tier/quota, security, consent, or immutable fields)
     function isValidUserProfileUpdate(uid, data) {
       return isValidUserProfileCommon(uid, data) &&
              uidNotModified() &&
              areImmutableFieldsUnchanged([
                'role',
+               'isAdmin',
                'authorized',
                'blocked',
+               'emailVerified',
                'securityFlags',
+               'hasActiveFlags',
+               'flaggedAt',
                'quotaLimits',
+               'tier',
+               'customQuota',
+               'contractNotes',
+               'contractExpiresAt',
+               'allocationRequest',
+               'storageUsedBytes',
+               'consent',
+               'updatedBy',
                'uid',
                'createdAt'
+             ]) &&
+             request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+               'email',
+               'name',
+               'displayName',
+               'username',
+               'photoURL',
+               'providerId',
+               'affiliation',
+               'purpose',
+               'lastLoginAt',
+               'updatedAt'
              ]);
     }
 
@@ -729,6 +836,18 @@ service cloud.firestore {
         allow delete: if canWriteTenantData(uid);
       }
 
+      // Per-User Monthly Compute & Peak RAM Rollups (Server-Managed via Admin SDK)
+      match /usage_monthly/{monthKey} {
+        allow read: if isOwner(uid) || isAdmin();
+        allow write: if false;
+      }
+
+      // Per-User Daily Compute & Peak RAM Rollups (Server-Managed via Admin SDK)
+      match /usage_daily/{dayKey} {
+        allow read: if isOwner(uid) || isAdmin();
+        allow write: if false;
+      }
+
       // Strictly Private Session-Scoped Temporary Molecule Storage (Server-Managed via Admin SDK)
       // Client-side access is read-only for the owning user (including the System UID's '_personal'
       // namespace) or an Admin. Direct client writes are unconditionally denied to prevent forging
@@ -815,6 +934,24 @@ service cloud.firestore {
     match /{path=**}/jobs/{jobId} {
       allow read: if isAdmin() || (isAuthorized() && resource.data.userId == request.auth.uid);
       allow delete: if isAdmin() || (isAuthorized() && resource.data.userId == request.auth.uid);
+    }
+
+    // ===============================================================
+    // Higher-Allocation Requests (/allocation_requests/{uid})
+    // ===============================================================
+
+    match /allocation_requests/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow write: if false;
+    }
+
+    // ===============================================================
+    // System Configuration & Global Metering (/system_config/{docId})
+    // ===============================================================
+
+    match /system_config/{docId} {
+      allow read: if isAdmin();
+      allow write: if false;
     }
 
     // ===============================================================

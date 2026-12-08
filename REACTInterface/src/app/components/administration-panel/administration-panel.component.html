@@ -97,6 +97,16 @@
         Dump &amp; Recover
       </button>
 
+      <button
+        *ngIf="authService.isAdmin()"
+        type="button"
+        class="nav-tab-btn"
+        [class.active]="activeSection() === 'users'"
+        (click)="setSection('users')">
+        <mat-icon>manage_accounts</mat-icon>
+        Users &amp; Allocations
+      </button>
+
       <!-- Dynamic Tabs (Deduplication & Adjust Pattern) -->
       <button 
         *ngFor="let tab of dynamicTabs()" 
@@ -1345,6 +1355,13 @@
         </span>
       </div>
     </div>
+  </section>
+
+  <!-- ====================================================================== -->
+  <!-- SECTION: USERS, QUOTAS & HIGHER-ALLOCATION ADMINISTRATION              -->
+  <!-- ====================================================================== -->
+  <section *ngIf="activeSection() === 'users' && authService.isAdmin()" class="users-admin-section">
+    <app-user-administration></app-user-administration>
   </section>
 
   <!-- ====================================================================== -->

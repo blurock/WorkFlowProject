@@ -20,8 +20,9 @@ import { AuthService } from '../../services/auth.service';
 import { ReactCloudApiService } from '../../services/react-cloud-api.service';
 import { KetcherViewerComponent } from '../ketcher-viewer/ketcher-viewer.component';
 import { AtomCorrespondencesCardComponent } from '../task-list-view/cards/atom-correspondences-card.component';
+import { UserAdministrationComponent } from '../user-administration/user-administration.component';
 
-export type AdminSection = 'verify' | 'molecules' | 'substructures' | 'reaction-patterns' | 'mechanism-paths' | 'mechanisms' | 'backup' | string;
+export type AdminSection = 'verify' | 'molecules' | 'substructures' | 'reaction-patterns' | 'mechanism-paths' | 'mechanisms' | 'backup' | 'users' | string;
 
 export interface DuplicateSubstructureItem {
   id: string;
@@ -192,7 +193,8 @@ export function compareSubstructureCorrespondences(subA: any, subB: any): { iden
     MatTooltipModule,
     MatProgressSpinnerModule,
     KetcherViewerComponent,
-    AtomCorrespondencesCardComponent
+    AtomCorrespondencesCardComponent,
+    UserAdministrationComponent
   ],
   templateUrl: './administration-panel.component.html',
   styleUrl: './administration-panel.component.scss'
@@ -449,7 +451,7 @@ export class AdministrationPanelComponent implements OnInit {
 
   setSection(section: AdminSection): void {
     this.activeSection.set(section);
-    if (section !== 'verify' && !this.catalogLists() && !this.isLoadingLists()) {
+    if (section !== 'verify' && section !== 'users' && section !== 'backup' && !this.catalogLists() && !this.isLoadingLists()) {
       this.fetchCatalogLists();
     }
   }

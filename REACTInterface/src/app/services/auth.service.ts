@@ -6,7 +6,6 @@ import {
   getAuth,
   GoogleAuthProvider,
   GithubAuthProvider,
-  FacebookAuthProvider,
   signInWithPopup,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
@@ -317,16 +316,7 @@ export class AuthService {
   }
 
   /**
-   * 3. Facebook Sign-In (OAuth Popup)
-   */
-  public async loginWithFacebook(): Promise<UserProfile> {
-    const provider = new FacebookAuthProvider();
-    const result = await signInWithPopup(this.firebaseAuth, provider);
-    return this.hydrateProfileFromFirebaseUser(result.user, true);
-  }
-
-  /**
-   * 4. Email & Password Sign-In
+   * 3. Email & Password Sign-In
    */
   public async loginWithEmailPassword(email: string, password: string): Promise<UserProfile> {
     const result = await signInWithEmailAndPassword(this.firebaseAuth, email.trim(), password);

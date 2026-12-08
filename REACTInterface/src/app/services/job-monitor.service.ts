@@ -1,6 +1,7 @@
 import { Injectable, inject, signal, computed } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../environments/environment';
+import { UserQuotaService } from './user-quota.service';
 
 export type TrackedJobService = 'reactcloud' | 'analysiscloud';
 
@@ -49,6 +50,7 @@ interface JobStatusApiResponse {
 })
 export class JobMonitorService {
   private http = inject(HttpClient);
+  private quotaService = inject(UserQuotaService);
   private readonly reactBaseUrl = environment.apiBaseUrl ?? 'http://localhost:8085';
   private readonly analysisBaseUrl = (environment as { analysisApiBaseUrl?: string }).analysisApiBaseUrl ?? 'http://localhost:8086';
 
@@ -96,6 +98,10 @@ export class JobMonitorService {
     if (this.activeJobs().length === 0) {
       this.stopTimers();
     }
+    // Refresh compute/RAM quota snapshot shortly after job completion so the toolbar pill stays current
+    setTimeout(() => {
+      this.quotaService.refreshMyUsage().subscribe({ error: () => {} });
+    }, 1200);
   }
 
   public cancelJob(jobId: string): void {

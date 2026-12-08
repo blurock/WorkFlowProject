@@ -87,16 +87,6 @@
                 <span>Continue with GitHub</span>
                 <mat-spinner *ngIf="activeProviderLoading === 'github'" diameter="18" class="btn-spinner"></mat-spinner>
               </button>
-
-              <button
-                mat-stroked-button
-                class="provider-btn facebook-btn"
-                (click)="onFacebookLogin()"
-                [disabled]="activeProviderLoading !== null">
-                <mat-icon>facebook</mat-icon>
-                <span>Continue with Facebook</span>
-                <mat-spinner *ngIf="activeProviderLoading === 'facebook'" diameter="18" class="btn-spinner"></mat-spinner>
-              </button>
             </div>
 
             <div *ngIf="authError" class="auth-error-msg" role="alert" aria-live="polite">
@@ -204,6 +194,11 @@
                   <mat-spinner *ngIf="activeProviderLoading === 'email'" diameter="18" class="btn-spinner"></mat-spinner>
                 </button>
               </form>
+              <p class="legal-signin-note" style="margin-top: 12px; font-size: 12px; color: #64748b; text-align: center;">
+                By signing in or creating an account, you agree to our
+                <a routerLink="/terms" style="color: #1976d2;">Terms of Service</a> and
+                <a routerLink="/privacy" style="color: #1976d2;">Privacy Policy</a>.
+              </p>
             </div>
 
             <!-- Local Development Sandbox (Strictly shown on localhost dev builds only; no hardcoded production UIDs) -->
@@ -271,4 +266,13 @@
       </mat-card>
     </div>
   </div>
+
+  <!-- Public Legal Footer -->
+  <footer class="landing-legal-footer" style="border-top: 1px solid #e2e8f0; padding: 20px 24px; text-align: center; font-size: 13px; color: #64748b; background: #f8fafc;">
+    <span>&copy; 2026 REACTCLOUD &amp; AnalysisSuite &bull; Edward S. Blurock</span>
+    <span style="margin: 0 10px;">|</span>
+    <a routerLink="/privacy" style="color: #1976d2; text-decoration: none;">Privacy Policy (GDPR)</a>
+    <span style="margin: 0 10px;">|</span>
+    <a routerLink="/terms" style="color: #1976d2; text-decoration: none;">Terms of Service</a>
+  </footer>
 </div>

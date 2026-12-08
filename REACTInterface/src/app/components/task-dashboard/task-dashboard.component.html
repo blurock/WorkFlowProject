@@ -72,6 +72,21 @@
       Admin Panel
     </button>
 
+    <!-- Compute Quota & Allocation Pill -->
+    <button
+      type="button"
+      class="session-status-chip chip-active"
+      *ngIf="quotaService.myUsage() as myU"
+      (click)="openQuotaDialog()"
+      [matTooltip]="'Monthly compute: ' + quotaService.formatDurationSec(myU.usage.monthly.totalWallSec) + (myU.quota.monthlyComputeSec > 0 ? ' / ' + quotaService.formatDurationSec(myU.quota.monthlyComputeSec) : ' (Unlimited)') + ' • Click to view usage or request higher allocation'"
+    >
+      <mat-icon class="chip-icon">speed</mat-icon>
+      <span class="chip-text">
+        {{ myU.tier | uppercase }}:
+        {{ quotaService.formatDurationSec(myU.usage.monthly.totalWallSec) }}<ng-container *ngIf="myU.quota.monthlyComputeSec > 0">/{{ quotaService.formatDurationSec(myU.quota.monthlyComputeSec) }}</ng-container>
+      </span>
+    </button>
+
     <div class="user-profile" *ngIf="authService.currentUser() as user">
       <mat-icon class="user-avatar">account_circle</mat-icon>
       <span class="user-name">{{ user.username }}</span>
@@ -153,6 +168,25 @@
     <!-- Main Content Panel Dispatcher -->
     <mat-sidenav-content class="dashboard-main-content">
       <div class="content-wrapper">
+        <!-- Interactive Log Pruning Prompt (only shown when user has old read-only logs) -->
+        <div
+          *ngIf="quotaService.hasPrunableLogs() && quotaService.myUsage() as myU"
+          style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:8px 14px;margin-bottom:12px;border-radius:8px;background:#fffbeb;border:1px solid #fcd34d;color:#92400e;font-size:0.86rem;"
+        >
+          <span style="display:inline-flex;align-items:center;gap:8px;">
+            <mat-icon style="color:#d97706;">cleaning_services</mat-icon>
+            You have <strong>{{ myU.prunableLogs.oldLogsCount }}</strong> old execution log(s)
+            ({{ myU.prunableLogs.oldLogsMB }} MB) older than {{ myU.prunableLogs.retentionDays }} day(s).
+          </span>
+          <span style="display:inline-flex;align-items:center;gap:6px;">
+            <button mat-stroked-button color="warn" type="button" (click)="quotaService.pruneOldLogs(myU.prunableLogs.retentionDays).subscribe()">
+              Prune Old Logs
+            </button>
+            <button mat-button type="button" (click)="quotaService.logPruneDismissed.set(true)">
+              Dismiss
+            </button>
+          </span>
+        </div>
 
         <!-- 1. Catalog View Tasks (Explore Data) -->
         <ng-container *ngIf="selectedTask.type === 'catalog-view'">

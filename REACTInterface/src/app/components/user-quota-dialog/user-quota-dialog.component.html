@@ -1,0 +1,280 @@
+<div class="quota-dialog">
+  <div class="dialog-header">
+    <div class="header-title">
+      <mat-icon color="primary">speed</mat-icon>
+      <div>
+        <h2>Compute Allocation &amp; Usage</h2>
+        <p class="sub" *ngIf="quotaService.myUsage() as u">
+          {{ u.displayName }} &bull; <code>{{ u.email }}</code>
+        </p>
+      </div>
+    </div>
+    <button mat-icon-button type="button" (click)="close()" aria-label="Close">
+      <mat-icon>close</mat-icon>
+    </button>
+  </div>
+
+  <mat-dialog-content class="dialog-body">
+    <mat-progress-bar *ngIf="quotaService.isLoading()" mode="indeterminate"></mat-progress-bar>
+
+    <div class="banner error" *ngIf="errorMessage">
+      <mat-icon>error_outline</mat-icon>
+      <span>{{ errorMessage }}</span>
+    </div>
+    <div class="banner success" *ngIf="feedbackMessage">
+      <mat-icon>check_circle_outline</mat-icon>
+      <span>{{ feedbackMessage }}</span>
+    </div>
+
+    <ng-container *ngIf="quotaService.myUsage() as u">
+      <!-- Verification / Billing Pause Alerts -->
+      <div class="banner warn" *ngIf="u.accessConfig.requireEmailVerification && !u.emailVerified && !u.quota.isAdmin">
+        <mat-icon>mark_email_unread</mat-icon>
+        <span>Your email is not verified yet. Please verify your email address to run compute jobs (read-only browsing remains open).</span>
+      </div>
+
+      <div class="banner warn" *ngIf="u.billing.readOnlyMode && !u.quota.isAdmin">
+        <mat-icon>pause_circle</mat-icon>
+        <span>{{ u.billing.pausedReason || 'Compute jobs are temporarily paused due to monthly budget limits.' }}</span>
+      </div>
+
+      <!-- Tier Summary Row -->
+      <div class="tier-row">
+        <span class="tier-pill" [ngClass]="'tier-' + u.tier">
+          <mat-icon>workspace_premium</mat-icon>
+          {{ u.quota.label }}
+        </span>
+        <span class="meta-pill">Max Job: <strong>{{ quotaService.formatDurationSec(u.quota.hardJobTimeoutSec) }}</strong></span>
+        <span class="meta-pill">Concurrency: <strong>{{ u.quota.maxConcurrentJobs }}</strong></span>
+        <span class="meta-pill">Peak RAM ({{ u.usage.monthKey }}): <strong>{{ u.usage.monthly.peakMemoryMB | number:'1.0-0' }} MB</strong></span>
+      </div>
+
+      <!-- Usage Meters -->
+      <div class="meters-grid">
+        <div class="meter-card">
+          <div class="meter-top">
+            <span>Monthly Compute ({{ u.usage.monthKey }})</span>
+            <strong>
+              {{ quotaService.formatDurationSec(u.usage.monthly.totalWallSec) }}
+              /
+              {{ u.quota.monthlyComputeSec > 0 ? quotaService.formatDurationSec(u.quota.monthlyComputeSec) : 'Unlimited' }}
+            </strong>
+          </div>
+          <mat-progress-bar mode="determinate" [value]="monthlyPercent" [color]="monthlyPercent > 85 ? 'warn' : 'primary'"></mat-progress-bar>
+          <div class="meter-sub">
+            CPU: {{ quotaService.formatDurationSec(u.usage.monthly.totalCpuSec) }} &bull; {{ u.usage.monthly.jobCount }} job(s)
+          </div>
+        </div>
+
+        <div class="meter-card">
+          <div class="meter-top">
+            <span>Today ({{ u.usage.dayKey }})</span>
+            <strong>
+              {{ quotaService.formatDurationSec(u.usage.daily.totalWallSec) }}
+              /
+              {{ u.quota.dailyComputeSec > 0 ? quotaService.formatDurationSec(u.quota.dailyComputeSec) : 'Unlimited' }}
+            </strong>
+          </div>
+          <mat-progress-bar mode="determinate" [value]="dailyPercent" [color]="dailyPercent > 85 ? 'warn' : 'accent'"></mat-progress-bar>
+          <div class="meter-sub">
+            {{ u.usage.daily.jobCount }} job(s) today &bull; Resets 00:00 UTC
+          </div>
+        </div>
+
+        <div class="meter-card">
+          <div class="meter-top">
+            <span>Personal Storage</span>
+            <strong>
+              {{ quotaService.formatBytes(u.storageUsedBytes) }}
+              /
+              {{ u.quota.maxStorageMB > 0 ? (u.quota.maxStorageMB + ' MB') : 'Unlimited' }}
+            </strong>
+          </div>
+          <mat-progress-bar mode="determinate" [value]="storagePercent" [color]="storagePercent > 85 ? 'warn' : 'primary'"></mat-progress-bar>
+          <div class="meter-sub">
+            Read-only log retention: {{ u.quota.readOnlyLogRetentionDays }} day(s)
+          </div>
+        </div>
+      </div>
+
+      <!-- Log Pruning Prompt -->
+      <div class="prune-card" *ngIf="u.prunableLogs.oldLogsCount > 0">
+        <div>
+          <strong>Prune Old Execution Logs</strong>
+          <p>
+            You have <strong>{{ u.prunableLogs.oldLogsCount }}</strong> read-only execution log(s)
+            ({{ u.prunableLogs.oldLogsMB }} MB) older than {{ u.prunableLogs.retentionDays }} day(s).
+            Saved mechanisms and AnalysisSuite projects are never deleted.
+          </p>
+        </div>
+        <button mat-stroked-button color="warn" type="button" (click)="pruneOldLogs()" [disabled]="isPruning">
+          <mat-icon>delete_sweep</mat-icon>
+          {{ isPruning ? 'Pruning...' : 'Prune Old Logs' }}
+        </button>
+      </div>
+
+      <!-- Pending / Decided Allocation Request Status -->
+      <div class="request-status-box" *ngIf="u.allocationRequest as req" [ngClass]="'req-' + req.status">
+        <div class="req-top">
+          <strong>Allocation Request ({{ req.requestedTier | uppercase }})</strong>
+          <span class="req-badge">{{ req.status | uppercase }}</span>
+        </div>
+        <p class="req-detail">
+          Affiliation: <strong>{{ req.affiliation }}</strong> &bull; Submitted {{ req.submittedAt | date:'short' }}
+        </p>
+        <p class="req-note" *ngIf="req.adminNote">Admin note: {{ req.adminNote }}</p>
+      </div>
+
+      <mat-divider class="my-divider"></mat-divider>
+
+      <!-- Request Higher Allocation Section -->
+      <div *ngIf="!u.quota.isAdmin">
+        <div class="request-header" *ngIf="!showRequestForm">
+          <div>
+            <strong>Need more compute time, longer jobs, or storage?</strong>
+            <p class="sub">
+              Academic researchers can request the <strong>Academic Tier</strong> (5 hrs/mo, 15 min jobs, 500 MB) or a custom <strong>Contract Tier</strong> (30 min hexadecane runs, 2+ GB).
+            </p>
+          </div>
+          <button mat-raised-button color="primary" type="button" (click)="showRequestForm = true">
+            <mat-icon>upgrade</mat-icon>
+            Request Higher Allocation
+          </button>
+        </div>
+
+        <div class="request-form" *ngIf="showRequestForm">
+          <h3>Request Higher Allocation (Research / Contract)</h3>
+          <div class="form-row-2">
+            <mat-form-field appearance="outline">
+              <mat-label>Requested Tier</mat-label>
+              <mat-select [(ngModel)]="requestedTier">
+                <mat-option value="academic">Academic / Research (5 hrs/mo, 15m jobs, 500 MB)</mat-option>
+                <mat-option value="contract">Custom Contract (20+ hrs/mo, 30m hexadecane jobs, 2+ GB)</mat-option>
+              </mat-select>
+            </mat-form-field>
+
+            <mat-form-field appearance="outline">
+              <mat-label>Institution / Company Affiliation</mat-label>
+              <input matInput [(ngModel)]="affiliation" placeholder="e.g. Lund University, Combustion Physics" required />
+            </mat-form-field>
+          </div>
+
+          <mat-form-field appearance="outline" class="full-w">
+            <mat-label>Primary Purpose</mat-label>
+            <input matInput [(ngModel)]="purpose" placeholder="e.g. Low-temperature alkane mechanism generation" />
+          </mat-form-field>
+
+          <mat-form-field appearance="outline" class="full-w">
+            <mat-label>Justification &amp; Expected Workload</mat-label>
+            <textarea
+              matInput
+              rows="3"
+              [(ngModel)]="reason"
+              placeholder="Briefly describe your research project, target fuels (e.g. decane/hexadecane), and estimated compute needs."
+              required
+            ></textarea>
+          </mat-form-field>
+
+          <div class="form-actions">
+            <button mat-button type="button" (click)="showRequestForm = false">Cancel</button>
+            <button mat-raised-button color="primary" type="button" (click)="submitAllocationRequest()" [disabled]="isSubmitting">
+              <mat-icon>send</mat-icon>
+              {{ isSubmitting ? 'Submitting...' : 'Submit Request' }}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <mat-divider class="my-divider"></mat-divider>
+
+      <!-- GDPR Profile, Data Portability & Right to Erasure Section -->
+      <div class="gdpr-section">
+        <div class="gdpr-head">
+          <div>
+            <strong>Privacy, Research Profile &amp; Account Data (GDPR)</strong>
+            <p class="sub" *ngIf="u.consent?.acceptedAt">
+              Accepted Privacy Policy ({{ u.consent?.privacyVersion }}) &amp; Terms ({{ u.consent?.termsVersion }})
+              on {{ u.consent?.acceptedAt | date:'mediumDate' }}.
+            </p>
+          </div>
+          <div class="legal-links">
+            <a routerLink="/privacy" target="_blank" rel="noopener">Privacy Policy</a>
+            <span>&bull;</span>
+            <a routerLink="/terms" target="_blank" rel="noopener">Terms of Service</a>
+          </div>
+        </div>
+
+        <div class="form-row-2" style="margin-top: 10px;">
+          <mat-form-field appearance="outline">
+            <mat-label>Affiliation</mat-label>
+            <input matInput [(ngModel)]="affiliation" placeholder="University or company" maxlength="200" />
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Research Purpose</mat-label>
+            <input matInput [(ngModel)]="purpose" placeholder="e.g. Combustion kinetics modeling" maxlength="200" />
+          </mat-form-field>
+        </div>
+
+        <div class="gdpr-actions">
+          <button mat-stroked-button color="primary" type="button" (click)="saveProfile()" [disabled]="isSavingProfile">
+            <mat-icon>save</mat-icon>
+            {{ isSavingProfile ? 'Saving...' : 'Save Profile' }}
+          </button>
+
+          <button mat-stroked-button type="button" (click)="exportMyData()" [disabled]="isExporting">
+            <mat-icon>download</mat-icon>
+            {{ isExporting ? 'Exporting...' : 'Export My Data (JSON)' }}
+          </button>
+
+          <button
+            *ngIf="!u.isProtectedAccount && !showDeletePanel"
+            mat-stroked-button
+            color="warn"
+            type="button"
+            (click)="openDeletePanel()">
+            <mat-icon>delete_forever</mat-icon>
+            Delete My Account
+          </button>
+          <span *ngIf="u.isProtectedAccount" class="protected-note">
+            <mat-icon style="font-size:15px;width:15px;height:15px;vertical-align:middle;">shield</mat-icon>
+            Admin/System account protected from self-deletion
+          </span>
+        </div>
+
+        <!-- Self-Service GDPR Article 17 Erasure Confirmation -->
+        <div class="delete-confirm-box" *ngIf="showDeletePanel && !u.isProtectedAccount">
+          <h4>Permanently Delete My Account (GDPR Article 17)</h4>
+          <p class="sub">
+            This will irreversibly cancel any running jobs and permanently erase your Cloud Storage files,
+            Firestore workspace &amp; personal databases, usage history, and Firebase Authentication login.
+          </p>
+
+          <mat-progress-bar *ngIf="isLoadingDeletePreview" mode="indeterminate"></mat-progress-bar>
+
+          <div class="preview-summary" *ngIf="deletePreview as p">
+            <span><strong>Cloud Storage:</strong> {{ p.storage.fileCount }} file(s) ({{ quotaService.formatBytes(p.storage.totalBytes) }})</span>
+            <span><strong>Firestore Subcollections:</strong> {{ p.firestoreSubcollections.length > 0 ? p.firestoreSubcollections.join(', ') : 'none' }}</span>
+          </div>
+
+          <mat-form-field appearance="outline" class="full-w" style="margin-top: 8px;">
+            <mat-label>Type DELETE to confirm permanent account erasure</mat-label>
+            <input matInput [(ngModel)]="deleteConfirmInput" placeholder="DELETE" />
+          </mat-form-field>
+
+          <div class="form-actions">
+            <button mat-button type="button" (click)="showDeletePanel = false" [disabled]="isDeletingAccount">Cancel</button>
+            <button
+              mat-raised-button
+              color="warn"
+              type="button"
+              (click)="confirmDeleteMyAccount()"
+              [disabled]="deleteConfirmInput.trim() !== 'DELETE' || isDeletingAccount">
+              <mat-icon>delete_forever</mat-icon>
+              {{ isDeletingAccount ? 'Deleting Account...' : 'Permanently Delete Account' }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </ng-container>
+  </mat-dialog-content>
+</div>

@@ -1,7 +1,7 @@
 import { Component, isDevMode } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { MatToolbarModule } from '@angular/material/toolbar';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -20,6 +20,7 @@ import { AuthService, UserRole } from '../../services/auth.service';
   imports: [
     CommonModule,
     FormsModule,
+    RouterLink,
     MatToolbarModule,
     MatButtonModule,
     MatCardModule,
@@ -39,7 +40,7 @@ export class LandingPageComponent {
   public passwordInput: string = '';
   public displayNameInput: string = '';
 
-  public activeProviderLoading: 'google' | 'github' | 'facebook' | 'email' | null = null;
+  public activeProviderLoading: 'google' | 'github' | 'email' | null = null;
   public authError: string | null = null;
   public authSuccessMsg: string | null = null;
 
@@ -65,10 +66,6 @@ export class LandingPageComponent {
 
   public async onGithubLogin(): Promise<void> {
     await this.runProviderLogin('github', () => this.authService.loginWithGithub());
-  }
-
-  public async onFacebookLogin(): Promise<void> {
-    await this.runProviderLogin('facebook', () => this.authService.loginWithFacebook());
   }
 
   public async onEmailSubmit(): Promise<void> {
@@ -110,7 +107,7 @@ export class LandingPageComponent {
   }
 
   private async runProviderLogin(
-    provider: 'google' | 'github' | 'facebook' | 'email',
+    provider: 'google' | 'github' | 'email',
     action: () => Promise<any>
   ): Promise<void> {
     this.activeProviderLoading = provider;

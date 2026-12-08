@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { MatToolbarModule } from '@angular/material/toolbar';
@@ -10,8 +10,12 @@ import { MatChipsModule } from '@angular/material/chips';
 import { MatExpansionModule } from '@angular/material/expansion';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatCardModule } from '@angular/material/card';
+import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 
 import { AuthService } from '../../services/auth.service';
+import { UserQuotaService } from '../../services/user-quota.service';
+import { UserQuotaDialogComponent } from '../user-quota-dialog/user-quota-dialog.component';
+import { GdprConsentDialogComponent } from '../gdpr-consent-dialog/gdpr-consent-dialog.component';
 import { TaskCategoryRegistry } from '../../services/task-category-registry.service';
 import { CatalogTask, TaskCategory } from '../../models/task-category.models';
 import { TaskListViewComponent } from '../task-list-view/task-list-view.component';
@@ -47,6 +51,7 @@ import { AnalysisSetupComponent } from '../analysis-setup/analysis-setup.compone
     MatExpansionModule,
     MatTooltipModule,
     MatCardModule,
+    MatDialogModule,
     TaskListViewComponent,
     SubmechanismCreatorComponent,
     SubmechanismPathSetComponent,
@@ -68,19 +73,46 @@ import { AnalysisSetupComponent } from '../analysis-setup/analysis-setup.compone
   templateUrl: './task-dashboard.component.html',
   styleUrls: ['./task-dashboard.component.scss']
 })
-export class TaskDashboardComponent {
+export class TaskDashboardComponent implements OnInit {
   public categories: TaskCategory[];
   public selectedCategory: TaskCategory;
   public selectedTask: CatalogTask;
 
   constructor(
     public authService: AuthService,
+    public quotaService: UserQuotaService,
     private categoryRegistry: TaskCategoryRegistry,
+    private dialog: MatDialog,
     private router: Router
   ) {
     this.categories = this.categoryRegistry.getAllCategories();
     this.selectedCategory = this.categories[0];
     this.selectedTask = this.categories[0].tasks[0];
+  }
+
+  private consentPrompted = false;
+
+  public ngOnInit(): void {
+    this.quotaService.refreshMyUsage().subscribe({
+      next: (usage) => {
+        if (usage?.needsConsent && !this.consentPrompted) {
+          this.consentPrompted = true;
+          this.dialog.open(GdprConsentDialogComponent, {
+            width: '560px',
+            maxWidth: '95vw',
+            disableClose: true
+          });
+        }
+      },
+      error: () => {}
+    });
+  }
+
+  public openQuotaDialog(): void {
+    this.dialog.open(UserQuotaDialogComponent, {
+      width: '680px',
+      maxWidth: '95vw'
+    });
   }
 
   public selectTask(category: TaskCategory, task: CatalogTask): void {

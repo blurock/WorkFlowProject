@@ -32,6 +32,24 @@ function readLinuxProcessRssKB(pid) {
   }
 }
 
+function readLinuxProcessCpuSec(pid) {
+  if (!pid || process.platform !== 'linux') return null;
+  try {
+    const statText = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');
+    const closeParen = statText.lastIndexOf(')');
+    if (closeParen === -1) return null;
+    const fields = statText.slice(closeParen + 2).trim().split(/\s+/);
+    // After ')': index 11 = utime, index 12 = stime (in clock ticks, typically 100 Hz on Linux)
+    const utime = Number(fields[11] || 0);
+    const stime = Number(fields[12] || 0);
+    const totalTicks = utime + stime;
+    if (!Number.isFinite(totalTicks) || totalTicks < 0) return null;
+    return Math.round((totalTicks / 100) * 100) / 100;
+  } catch (_) {
+    return null;
+  }
+}
+
 function killProcessTree(child, signal = 'SIGTERM') {
   if (!child || !child.pid || child.killed) return;
   try {
@@ -66,7 +84,8 @@ function createJobControlManager({
   maxRssMB = Number(process.env.JOB_MAX_RSS_MB || 1600),
   pollIntervalMs = Number(process.env.JOB_WATCHDOG_POLL_MS || 2000),
   disconnectGraceMs = Number(process.env.JOB_DISCONNECT_GRACE_MS || 5000),
-  recentTtlMs = 60 * 1000
+  recentTtlMs = 60 * 1000,
+  onJobFinished = null
 } = {}) {
   const activeJobs = new Map();
   const recentJobs = new Map();
@@ -108,6 +127,7 @@ function createJobControlManager({
       lastOutputAgeMs: Math.max(0, (job.finishedAt || now) - job.lastOutputAt),
       currentRssMB: job.currentRssMB,
       peakMemoryMB: job.peakMemoryMB,
+      cpuSec: job.cpuSec || 0,
       softCheckpointMs: job.softCheckpointMs,
       nextCheckpointAtMs: job.nextCheckpointAtMs,
       hardTimeoutMs: job.hardTimeoutMs,
@@ -185,6 +205,7 @@ function createJobControlManager({
       stdoutBytes: 0,
       currentRssMB: 0,
       peakMemoryMB: 0,
+      cpuSec: 0,
       softCheckpointMs: resolvedSoft,
       nextCheckpointAtMs: resolvedSoft > 0 && resolvedSoft < resolvedHard ? resolvedSoft : resolvedHard,
       hardTimeoutMs: resolvedHard,
@@ -211,7 +232,7 @@ function createJobControlManager({
       const tickNow = Date.now();
       const elapsedMs = tickNow - job.startedAt;
 
-      // 1. Sample Linux RSS memory
+      // 1. Sample Linux RSS memory & CPU time
       if (job.child && job.child.pid) {
         const mem = readLinuxProcessRssKB(job.child.pid);
         if (mem) {
@@ -223,6 +244,10 @@ function createJobControlManager({
             terminateJobInternal(job, 'MEMORY_LIMIT_EXCEEDED');
             return;
           }
+        }
+        const cpu = readLinuxProcessCpuSec(job.child.pid);
+        if (cpu !== null && cpu > job.cpuSec) {
+          job.cpuSec = cpu;
         }
       }
 
@@ -316,6 +341,11 @@ function createJobControlManager({
         recentJobs.set(job.jobId, snap);
         const cleanupTimer = setTimeout(() => recentJobs.delete(job.jobId), recentTtlMs);
         if (cleanupTimer.unref) cleanupTimer.unref();
+        if (typeof onJobFinished === 'function') {
+          try {
+            Promise.resolve(onJobFinished(snap)).catch(() => {});
+          } catch (_) {}
+        }
         return snap;
       }
     };
@@ -483,12 +513,24 @@ function createJobControlManager({
     return timer;
   }
 
+  function countActiveJobsForUser(uid) {
+    const cleanUid = String(uid || '');
+    let count = 0;
+    for (const job of activeJobs.values()) {
+      if (job.uid === cleanUid && job.status === 'running' && !job.terminated) {
+        count += 1;
+      }
+    }
+    return count;
+  }
+
   return {
     registerJob,
     getStatus,
     extendJob,
     cancelJob,
     listActiveJobs,
+    countActiveJobsForUser,
     getActiveJobIds,
     sweepTmpOrphans,
     startTmpSweeper,
@@ -500,5 +542,6 @@ module.exports = {
   createJobControlManager,
   sanitizeClientJobId,
   readLinuxProcessRssKB,
+  readLinuxProcessCpuSec,
   killProcessTree
 };

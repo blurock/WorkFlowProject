@@ -25,6 +25,10 @@ const { createJobControlManager, sanitizeClientJobId } = require('./job-control'
 const { createTempMoleculeStore } = require('./temp-molecule-store');
 const { createSessionHousekeeping } = require('./session-housekeeping');
 const { setupTempMoleculeRoutes } = require('./temp-molecule-routes');
+const { createUsageMeteringManager, VALID_TIERS } = require('./usage-metering');
+const { setupUserAdminRoutes } = require('./user-admin-routes');
+const { createAccountLifecycle } = require('./account-lifecycle');
+const { setupAccountRoutes } = require('./account-routes');
 
 const PORT = process.env.PORT || 8085;
 // Ensure spawned C binaries (chemdb) connect back to the exact port this Orchestrator listens on
@@ -70,7 +74,20 @@ try {
 
 const storage = new Storage({ projectId: PROJECT_ID });
 const firestore = new Firestore({ projectId: PROJECT_ID });
-const jobControl = createJobControlManager({ serviceName: 'reactcloud' });
+const usageMetering = createUsageMeteringManager({ firestore, serviceName: 'reactcloud' });
+const jobControl = createJobControlManager({
+  serviceName: 'reactcloud',
+  onJobFinished: (snap) => usageMetering.recordJobUsage({
+    uid: snap.uid,
+    service: 'reactcloud',
+    jobId: snap.jobId,
+    label: snap.label,
+    wallMs: snap.elapsedMs,
+    cpuSec: snap.cpuSec || 0,
+    peakMemoryMB: snap.peakMemoryMB || 0,
+    terminationReason: snap.terminationReason || null
+  })
+});
 
 const ENABLE_TMP_DISK_CACHE = process.env.ENABLE_TMP_DISK_CACHE !== undefined
   ? process.env.ENABLE_TMP_DISK_CACHE === 'true'
@@ -366,10 +383,22 @@ async function resolveAndSyncUserProfile(decodedToken) {
     ? false
     : Boolean(userDocData?.blocked ?? claimBlocked ?? false);
 
-  // Option B: Auto-authorize verified Firebase accounts unless blocked or explicitly de-authorized
+  // Option B: Auto-authorize verified Firebase accounts unless blocked, de-authorized,
+  // or Admin approval for new users is enabled in system_config/access.
+  let defaultNewUserAuthorized = claimAuthorized !== false;
+  if (!userDocData && !isEnvBootstrapAdmin && role !== 'admin') {
+    const accessCfg = await usageMetering.getAccessConfig();
+    if (accessCfg.requireAdminApprovalForNewUsers) {
+      defaultNewUserAuthorized = false;
+    }
+  }
   const authorized = blocked
     ? false
-    : (userDocData?.authorized !== undefined ? Boolean(userDocData.authorized) : (claimAuthorized !== false));
+    : (userDocData?.authorized !== undefined ? Boolean(userDocData.authorized) : defaultNewUserAuthorized);
+
+  const tier = role === 'admin'
+    ? 'admin'
+    : usageMetering.normalizeTier(userDocData?.tier || 'free', false);
 
   const nowIso = new Date().toISOString();
   const profile = {
@@ -381,9 +410,15 @@ async function resolveAndSyncUserProfile(decodedToken) {
     providerId,
     emailVerified,
     role,
+    tier,
     isAdmin: role === 'admin',
     authorized,
     blocked,
+    affiliation: userDocData?.affiliation || '',
+    purpose: userDocData?.purpose || '',
+    contractNotes: userDocData?.contractNotes || '',
+    contractExpiresAt: userDocData?.contractExpiresAt || null,
+    allocationRequest: userDocData?.allocationRequest || null,
     storageUsedBytes: Number(userDocData?.storageUsedBytes || 0),
     securityFlags: Array.isArray(userDocData?.securityFlags) ? userDocData.securityFlags : [],
     customQuota: userDocData?.customQuota || null,
@@ -673,7 +708,8 @@ async function authenticateUser(req, res, next) {
 
     req.user = profile;
 
-    // Graceful monthly billing safety pause (read-only browsing & Admin jobs remain allowed)
+    // Graceful monthly billing safety pause + Per-User Compute/RAM Tier Quota Gate
+    req.effectiveQuota = usageMetering.resolveEffectiveQuota(profile);
     if (isComputeJobRequest(req) && !profile.isAdmin) {
       const billing = await getBillingConfig();
       if (billing.readOnlyMode === true) {
@@ -682,6 +718,20 @@ async function authenticateUser(req, res, next) {
           code: 'BILLING_PAUSED'
         });
       }
+      const quotaCheck = await usageMetering.checkComputeQuota({
+        uid: profile.uid,
+        userProfile: profile,
+        activeJobsCount: jobControl.countActiveJobsForUser(profile.uid)
+      });
+      if (!quotaCheck.allowed) {
+        return res.status(quotaCheck.status || 429).json({
+          error: quotaCheck.error,
+          code: quotaCheck.code,
+          quota: quotaCheck.quota,
+          usage: quotaCheck.usage || null
+        });
+      }
+      req.effectiveQuota = quotaCheck.quota;
     }
 
     const rateCheck = await trackUserActivityAndCheckQuotas(req, res);
@@ -1956,9 +2006,14 @@ const handleAuthSession = async (req, res) => {
         providerId: req.user.providerId || 'firebase',
         emailVerified: Boolean(req.user.emailVerified),
         role: req.user.role || 'researcher',
+        tier: req.user.tier || (req.user.isAdmin ? 'admin' : 'free'),
         isAdmin: Boolean(req.user.isAdmin),
         authorized: Boolean(req.user.authorized),
         blocked: Boolean(req.user.blocked),
+        affiliation: req.user.affiliation || '',
+        purpose: req.user.purpose || '',
+        allocationRequest: req.user.allocationRequest || null,
+        effectiveQuota: usageMetering.resolveEffectiveQuota(req.user),
         storageUsedBytes: Number(req.user.storageUsedBytes || 0),
         securityFlags: Array.isArray(req.user.securityFlags) ? req.user.securityFlags : [],
         callsLastMinute: rateWindow ? rateWindow.apiTimestamps.length : 0,
@@ -2038,6 +2093,12 @@ app.get('/api/admin/users', authenticateUser, requireAdmin, async (req, res) => 
         email: d.email || existing.email,
         displayName: d.displayName || existing.displayName,
         role: d.role || existing.role || 'researcher',
+        tier: (d.role === 'admin' || existing.role === 'admin') ? 'admin' : usageMetering.normalizeTier(d.tier || 'free', false),
+        affiliation: d.affiliation || d.allocationRequest?.affiliation || '',
+        purpose: d.purpose || d.allocationRequest?.purpose || '',
+        contractNotes: d.contractNotes || '',
+        contractExpiresAt: d.contractExpiresAt || null,
+        allocationRequest: d.allocationRequest || null,
         authorized: d.blocked ? false : (d.authorized !== undefined ? Boolean(d.authorized) : (existing.authorized ?? true)),
         blocked: d.blocked !== undefined ? Boolean(d.blocked) : Boolean(existing.blocked),
         storageUsedBytes: Number(d.storageUsedBytes ?? existing.storageUsedBytes ?? 0),
@@ -2051,18 +2112,32 @@ app.get('/api/admin/users', authenticateUser, requireAdmin, async (req, res) => 
       });
     }
 
-    // Ensure rate-window metrics are attached even for users not yet in Firestore collection
-    for (const [uid, userObj] of usersMap.entries()) {
-      const rateWin = userRateWindows.get(uid);
+    // Attach monthly/daily compute usage, peak RAM, and effective quota for every user
+    const allUsersList = Array.from(usersMap.values());
+    await Promise.all(allUsersList.map(async (userObj) => {
+      const rateWin = userRateWindows.get(userObj.uid);
       if (rateWin) {
         userObj.callsLastMinute = rateWin.apiTimestamps.filter(t => t > oneMinAgo).length;
         userObj.jobsLastMinute = rateWin.jobTimestamps.filter(t => t > oneMinAgo).length;
         userObj.totalSessionCalls = rateWin.totalCalls;
       }
-    }
+      userObj.tier = userObj.role === 'admin' ? 'admin' : usageMetering.normalizeTier(userObj.tier || 'free', false);
+      userObj.effectiveQuota = usageMetering.resolveEffectiveQuota(userObj);
+      try {
+        const usage = await usageMetering.getUserUsageSnapshot(userObj.uid);
+        userObj.usageMonthly = usage.monthly;
+        userObj.usageDaily = usage.daily;
+      } catch (_) {
+        userObj.usageMonthly = { totalWallSec: 0, totalCpuSec: 0, jobCount: 0, peakMemoryMB: 0 };
+        userObj.usageDaily = { totalWallSec: 0, totalCpuSec: 0, jobCount: 0, peakMemoryMB: 0 };
+      }
+    }));
 
-    const users = Array.from(usersMap.values()).sort((a, b) => {
-      // Sort flagged users first, then admins, then by lastLoginAt
+    const users = allUsersList.sort((a, b) => {
+      const aPending = a.allocationRequest?.status === 'pending' ? 1 : 0;
+      const bPending = b.allocationRequest?.status === 'pending' ? 1 : 0;
+      if (aPending !== bPending) return bPending - aPending;
+      // Sort flagged users next, then admins, then by lastLoginAt
       const aFlags = (a.securityFlags || []).length;
       const bFlags = (b.securityFlags || []).length;
       if (aFlags !== bFlags) return bFlags - aFlags;
@@ -2070,8 +2145,20 @@ app.get('/api/admin/users', authenticateUser, requireAdmin, async (req, res) => 
       return new Date(b.lastLoginAt || 0).getTime() - new Date(a.lastLoginAt || 0).getTime();
     });
 
-    const config = await getSecurityConfig();
-    return res.json({ users, securityConfig: config });
+    const [config, accessConfig, globalUsage, billing] = await Promise.all([
+      getSecurityConfig(),
+      usageMetering.getAccessConfig(),
+      usageMetering.getGlobalMonthlyUsage(),
+      getBillingConfig()
+    ]);
+    return res.json({
+      users,
+      securityConfig: config,
+      accessConfig,
+      globalUsage,
+      billing,
+      tierDefaults: usageMetering.TIER_DEFAULTS
+    });
   } catch (err) {
     console.error('[GET /api/admin/users Error]', err);
     return res.status(500).json({ error: err.message });
@@ -2086,14 +2173,25 @@ app.get('/api/admin/users', authenticateUser, requireAdmin, async (req, res) => 
 app.patch('/api/admin/users/:uid', authenticateUser, requireAdmin, async (req, res) => {
   try {
     const targetUid = req.params.uid;
-    const { role, authorized, blocked, clearFlags, customQuota } = req.body || {};
+    const {
+      role,
+      tier,
+      authorized,
+      blocked,
+      clearFlags,
+      customQuota,
+      affiliation,
+      purpose,
+      contractNotes,
+      contractExpiresAt
+    } = req.body || {};
 
     if (!targetUid) {
       return res.status(400).json({ error: 'Missing target user UID' });
     }
 
     // Prevent an administrator from accidentally blocking or demoting their own active session
-    if (targetUid === req.user.uid && (blocked === true || authorized === false || (role && role !== 'admin'))) {
+    if (targetUid === req.user.uid && (blocked === true || authorized === false || (role && role !== 'admin') || (tier && tier !== 'admin'))) {
       return res.status(400).json({ error: 'Cannot block or demote your own currently active administrator account.' });
     }
 
@@ -2101,13 +2199,25 @@ app.patch('/api/admin/users/:uid', authenticateUser, requireAdmin, async (req, r
     const snap = await userDocRef.get();
     const existing = snap.exists ? snap.data() : {};
 
-    const nextRole = role && ['admin', 'researcher', 'viewer'].includes(role) ? role : (existing.role || 'researcher');
+    let nextRole = role && ['admin', 'researcher', 'viewer'].includes(role) ? role : (existing.role || 'researcher');
+    let nextTier = existing.tier || (nextRole === 'admin' ? 'admin' : 'free');
+    if (tier && VALID_TIERS.includes(String(tier).toLowerCase())) {
+      nextTier = String(tier).toLowerCase();
+      if (nextTier === 'admin') {
+        nextRole = 'admin';
+      } else if (nextRole === 'admin' && !role) {
+        nextRole = 'researcher';
+      }
+    } else if (nextRole === 'admin') {
+      nextTier = 'admin';
+    }
     const nextBlocked = blocked !== undefined ? Boolean(blocked) : Boolean(existing.blocked);
     const nextAuthorized = nextBlocked ? false : (authorized !== undefined ? Boolean(authorized) : (existing.authorized !== false));
 
     const updatePayload = {
       uid: targetUid,
       role: nextRole,
+      tier: nextTier,
       authorized: nextAuthorized,
       blocked: nextBlocked,
       updatedAt: new Date().toISOString(),
@@ -2122,6 +2232,18 @@ app.patch('/api/admin/users/:uid', authenticateUser, requireAdmin, async (req, r
 
     if (customQuota !== undefined) {
       updatePayload.customQuota = customQuota;
+    }
+    if (affiliation !== undefined) {
+      updatePayload.affiliation = String(affiliation || '').trim().slice(0, 200);
+    }
+    if (purpose !== undefined) {
+      updatePayload.purpose = String(purpose || '').trim().slice(0, 200);
+    }
+    if (contractNotes !== undefined) {
+      updatePayload.contractNotes = String(contractNotes || '').trim().slice(0, 1000);
+    }
+    if (contractExpiresAt !== undefined) {
+      updatePayload.contractExpiresAt = contractExpiresAt || null;
     }
 
     await userDocRef.set(updatePayload, { merge: true });
@@ -2148,6 +2270,7 @@ app.patch('/api/admin/users/:uid', authenticateUser, requireAdmin, async (req, r
       success: true,
       uid: targetUid,
       role: nextRole,
+      tier: nextTier,
       authorized: nextAuthorized,
       blocked: nextBlocked,
       flagsCleared: Boolean(clearFlags)
@@ -2664,44 +2787,65 @@ app.post('/api/logs/purge-all', authenticateUser, async (req, res) => {
 
 /**
  * POST /api/logs/prune
- * Prunes read-only logs older than X days for current user (or system-wide if Admin).
+ * Prunes read-only logs older than X days for current user (or system-wide if Admin passes onlyMine: false).
+ * Uses `users/{uid}/jobs` + 5-step `hardDeleteJobRecord` for per-user pruning so no composite index is required.
  */
 app.post('/api/logs/prune', authenticateUser, async (req, res) => {
   try {
-    const { olderThanDays = 30, accessMode = 'read-only' } = req.body;
+    const { olderThanDays = 30, accessMode = 'read-only', onlyMine = true } = req.body || {};
     const requestingUid = req.user.uid;
     const isSuperAdmin = Boolean(req.user.isAdmin);
+    const pruneOnlyMine = !isSuperAdmin || onlyMine !== false;
 
-    const cutoffDate = new Date();
-    cutoffDate.setDate(cutoffDate.getDate() - parseInt(olderThanDays, 10));
+    const parsedDays = Math.max(0, parseInt(olderThanDays, 10) || 0);
+    const cutoffDate = new Date(Date.now() - parsedDays * 24 * 60 * 60 * 1000);
+    const cutoffMs = cutoffDate.getTime();
 
-    let query = firestore.collectionGroup('jobs')
-      .where('accessMode', '==', accessMode)
-      .where('timestamp', '<=', cutoffDate.toISOString());
-
-    if (!isSuperAdmin) {
-      query = query.where('userId', '==', requestingUid);
-    }
-
-    const snapshot = await query.get();
     let prunedCount = 0;
+    let deletedFilesCount = 0;
 
-    const bucket = storage.bucket(BUCKET_NAME);
-    for (const doc of snapshot.docs) {
-      const data = doc.data();
-      if (data.rawGcsPrefix || data.gcsPrefix) {
-        let prefix = data.rawGcsPrefix || data.gcsPrefix.replace(`gs://${BUCKET_NAME}/`, '');
-        if (prefix.startsWith('/')) prefix = prefix.slice(1);
-        if (!prefix.endsWith('/')) prefix = `${prefix}/`;
-        await bucket.deleteFiles({ prefix }).catch(() => {});
+    if (pruneOnlyMine) {
+      const snap = await firestore.collection('users').doc(requestingUid).collection('jobs').get();
+      for (const doc of snap.docs) {
+        const data = doc.data() || {};
+        if (String(data.accessMode || '') !== String(accessMode)) continue;
+        const ts = Date.parse(data.timestamp || data.createdAt || data.updatedAt || '');
+        if (Number.isNaN(ts) || ts > cutoffMs) continue;
+
+        const jobId = data.jobId || doc.id;
+        const result = await hardDeleteJobRecord({
+          jobId,
+          gcsPrefix: data.rawGcsPrefix || data.gcsPrefix || null,
+          docPath: data.mirroredDocPath || data.docPath || null,
+          targetUserId: requestingUid,
+          isSuperAdmin
+        });
+        deletedFilesCount += result.deletedFilesCount || 0;
+        prunedCount++;
       }
-      await doc.ref.delete().catch(() => {});
-      prunedCount++;
+    } else {
+      const query = firestore.collectionGroup('jobs')
+        .where('accessMode', '==', accessMode)
+        .where('timestamp', '<=', cutoffDate.toISOString());
+      const snapshot = await query.get();
+      const bucket = storage.bucket(BUCKET_NAME);
+      for (const doc of snapshot.docs) {
+        const data = doc.data() || {};
+        if (data.rawGcsPrefix || data.gcsPrefix) {
+          let prefix = data.rawGcsPrefix || data.gcsPrefix.replace(`gs://${BUCKET_NAME}/`, '');
+          if (prefix.startsWith('/')) prefix = prefix.slice(1);
+          if (!prefix.endsWith('/')) prefix = `${prefix}/`;
+          await bucket.deleteFiles({ prefix }).catch(() => {});
+        }
+        await doc.ref.delete().catch(() => {});
+        prunedCount++;
+      }
     }
 
     return res.json({
       success: true,
       prunedCount,
+      deletedFilesCount,
       cutoffDate: cutoffDate.toISOString()
     });
   } catch (err) {
@@ -3065,7 +3209,9 @@ app.post('/api/run-commands', authenticateUser, async (req, res) => {
     jobId,
     uid,
     label: `REACT Command: ${req.body.targetItem || root || 'chemdb'}`,
-    isAdmin: Boolean(req.user?.isAdmin)
+    isAdmin: Boolean(req.user?.isAdmin),
+    softCheckpointMs: req.effectiveQuota?.softCheckpointSec ? req.effectiveQuota.softCheckpointSec * 1000 : undefined,
+    hardTimeoutMs: req.effectiveQuota?.hardJobTimeoutSec ? req.effectiveQuota.hardJobTimeoutSec * 1000 : undefined
   });
   jobHandle.attachHttpDisconnect(res);
 
@@ -4098,7 +4244,9 @@ app.post('/api/run-submechanism', authenticateUser, async (req, res) => {
       jobId,
       uid,
       label: `Submechanism: ${mechName}`,
-      isAdmin: Boolean(req.user?.isAdmin)
+      isAdmin: Boolean(req.user?.isAdmin),
+      softCheckpointMs: req.effectiveQuota?.softCheckpointSec ? req.effectiveQuota.softCheckpointSec * 1000 : undefined,
+      hardTimeoutMs: req.effectiveQuota?.hardJobTimeoutSec ? req.effectiveQuota.hardJobTimeoutSec * 1000 : undefined
     });
     jobHandle.attachHttpDisconnect(res);
 
@@ -4289,7 +4437,9 @@ app.post('/api/run-combine-submechanisms', authenticateUser, async (req, res) =>
     jobId,
     uid,
     label: `Combine Mechanisms: ${mechName}`,
-    isAdmin: Boolean(req.user?.isAdmin)
+    isAdmin: Boolean(req.user?.isAdmin),
+    softCheckpointMs: req.effectiveQuota?.softCheckpointSec ? req.effectiveQuota.softCheckpointSec * 1000 : undefined,
+    hardTimeoutMs: req.effectiveQuota?.hardJobTimeoutSec ? req.effectiveQuota.hardJobTimeoutSec * 1000 : undefined
   });
   jobHandle.attachHttpDisconnect(res);
 
@@ -5581,6 +5731,49 @@ setupTempMoleculeRoutes(app, {
   REACTROOT,
   INTERNAL_IPC_SECRET,
   BUCKET_NAME
+});
+
+// Account Lifecycle, GDPR Compliance (Consent/Export/Erasure) & Auth/Firestore/Storage Sync Engine
+const accountLifecycle = createAccountLifecycle({
+  admin,
+  firestore,
+  storage,
+  bucketName: BUCKET_NAME,
+  firebaseInitialized,
+  systemUid: SYSTEM_UID,
+  userProfileCache,
+  userRateWindows,
+  cancelUserJobs: (uid) => {
+    const active = jobControl.listActiveJobs(uid, false);
+    let cancelled = 0;
+    for (const j of active) {
+      if (j.uid === uid) {
+        const res = jobControl.cancelJob(j.jobId, uid, true);
+        if (res && res.ok) cancelled += 1;
+      }
+    }
+    return cancelled;
+  }
+});
+
+// Per-User Compute/RAM Metering, Allocation Requests & Global Access Control Routes
+setupUserAdminRoutes(app, {
+  firestore,
+  authenticateUser,
+  requireAdmin,
+  usageMetering,
+  getBillingConfig,
+  userProfileCache,
+  accountLifecycle
+});
+
+// GDPR Self-Service Account Routes + Admin Account Deletion & Identity Sync Routes
+setupAccountRoutes(app, {
+  firestore,
+  authenticateUser,
+  requireAdmin,
+  accountLifecycle,
+  userProfileCache
 });
 
 // Database Dump/Recover & Molecule Bundle Routes
