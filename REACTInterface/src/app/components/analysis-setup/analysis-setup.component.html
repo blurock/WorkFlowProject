@@ -51,20 +51,40 @@
       <!-- Tab 1: Setup Pipeline & v0 Templates -->
       <mat-tab label="Setup Pipeline & v0 Templates">
         <div class="tab-body">
-          <div class="form-grid">
-            <mat-form-field appearance="outline">
-              <mat-label>Template ID</mat-label>
-              <input matInput [(ngModel)]="templateId" />
-            </mat-form-field>
-            <mat-form-field appearance="outline">
+          <!-- Line 1: Template Display Name (Full Width) -->
+          <div class="setup-form-row setup-row-full">
+            <mat-form-field
+              appearance="outline"
+              class="full-width-field"
+              matTooltip="Human-readable title shown in template lists and when creating new AnalysisSuite projects (e.g., 'Standard Mechanism Base State')."
+            >
               <mat-label>Template Display Name</mat-label>
               <input matInput [(ngModel)]="templateName" />
             </mat-form-field>
-            <mat-form-field appearance="outline">
+          </div>
+
+          <!-- Line 2: Template ID, Save Root Name, Publish Scope (Span Full Width) -->
+          <div class="setup-form-row setup-row-three">
+            <mat-form-field
+              appearance="outline"
+              matTooltip="Unique slug identifier in Firestore and Cloud Storage (e.g., 'standard-mechanism-v0'). Reusing an existing ID overwrites that template."
+            >
+              <mat-label>Template ID</mat-label>
+              <input matInput [(ngModel)]="templateId" />
+            </mat-form-field>
+
+            <mat-form-field
+              appearance="outline"
+              matTooltip="Filename prefix used by AnalysisSuite for state snapshots (produces '<root>.0.save', e.g., 'test.0.save')."
+            >
               <mat-label>Save Root Name</mat-label>
               <input matInput [(ngModel)]="saveRoot" />
             </mat-form-field>
-            <mat-form-field appearance="outline">
+
+            <mat-form-field
+              appearance="outline"
+              matTooltip="Personal templates are private to your account; System templates are shared read-only base states available to all users (Admin only)."
+            >
               <mat-label>Publish Scope</mat-label>
               <mat-select [(ngModel)]="publishScope">
                 <mat-option value="personal">Personal Template</mat-option>
@@ -75,33 +95,82 @@
             </mat-form-field>
           </div>
 
-          <div class="steps-header">
-            <h3>Editable <code>.prg</code> Initialization Steps ({{ setupSteps.length }})</h3>
-            <button mat-button type="button" (click)="resetDefaultSteps()">
-              <mat-icon>restart_alt</mat-icon>
-              Reset Defaults
-            </button>
-          </div>
-
-          <div class="step-card" *ngFor="let step of setupSteps; let i = index">
-            <div class="step-title-row">
-              <strong>Step {{ i + 1 }}: {{ step.name }}</strong>
-              <span class="step-mode-badge">{{ step.mode }} (v{{ step.saveVersion }})</span>
-            </div>
-            <textarea class="code-textarea" rows="4" [(ngModel)]="step.prgScript"></textarea>
-          </div>
-
-          <div class="action-bar">
+          <!-- Line 3: Run Setup Pipeline Button -->
+          <div class="action-bar run-pipeline-row">
             <button
               mat-raised-button
               color="primary"
               type="button"
               (click)="runSetupPipeline()"
               [disabled]="isRunningSetup || setupSteps.length === 0"
+              matTooltip="Execute all .prg initialization steps in sequence and publish the resulting v0 base-state snapshot."
             >
               <mat-icon>play_circle</mat-icon>
               Run Setup Pipeline &amp; Publish v0 Template
             </button>
+          </div>
+
+          <!-- Collapsible Editable .prg Initialization Steps (One-Line Summary with Eye Toggle) -->
+          <div class="steps-collapsible-wrap">
+            <!-- Collapsed One-Line Summary -->
+            <div
+              class="steps-summary-row"
+              *ngIf="!showStepsEditor"
+              matTooltip="Click the eye icon to inspect or edit the .prg initialization scripts executed by the setup pipeline."
+            >
+              <div class="steps-summary-left">
+                <mat-icon color="primary">code</mat-icon>
+                <span class="steps-summary-badge">{{ setupSteps.length }} Steps</span>
+                <span class="steps-summary-title">Editable <code>.prg</code> Initialization Steps ({{ setupSteps.length }})</span>
+              </div>
+              <button
+                mat-icon-button
+                type="button"
+                (click)="showStepsEditor = true"
+                matTooltip="Show editable .prg initialization steps"
+                aria-label="Show editable .prg initialization steps"
+              >
+                <mat-icon>visibility</mat-icon>
+              </button>
+            </div>
+
+            <!-- Expanded Steps Editor Card -->
+            <div class="steps-expanded-card" *ngIf="showStepsEditor">
+              <div class="steps-header">
+                <div class="steps-summary-left">
+                  <mat-icon color="primary">code</mat-icon>
+                  <h3 class="steps-expanded-title">Editable <code>.prg</code> Initialization Steps ({{ setupSteps.length }})</h3>
+                </div>
+                <div class="steps-header-actions">
+                  <button
+                    mat-button
+                    type="button"
+                    (click)="resetDefaultSteps()"
+                    matTooltip="Restore the default StandardMechanismSetup .prg scripts"
+                  >
+                    <mat-icon>restart_alt</mat-icon>
+                    Reset Defaults
+                  </button>
+                  <button
+                    mat-icon-button
+                    type="button"
+                    (click)="showStepsEditor = false"
+                    matTooltip="Collapse .prg initialization steps"
+                    aria-label="Collapse .prg initialization steps"
+                  >
+                    <mat-icon>visibility_off</mat-icon>
+                  </button>
+                </div>
+              </div>
+
+              <div class="step-card" *ngFor="let step of setupSteps; let i = index">
+                <div class="step-title-row">
+                  <strong>Step {{ i + 1 }}: {{ step.name }}</strong>
+                  <span class="step-mode-badge">{{ step.mode }} (v{{ step.saveVersion }})</span>
+                </div>
+                <textarea class="code-textarea" rows="4" [(ngModel)]="step.prgScript"></textarea>
+              </div>
+            </div>
           </div>
 
           <!-- Setup Run Results -->

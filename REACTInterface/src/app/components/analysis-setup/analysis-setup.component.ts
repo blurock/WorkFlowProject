@@ -57,6 +57,7 @@ export class AnalysisSetupComponent implements OnInit {
   public isRunningSetup = false;
   public setupRunResult: AnalysisSetupRunResponse | null = null;
   public deletingTemplateKey: string | null = null;
+  public showStepsEditor = false;
 
   // Firebase DB Browser
   public dbRoots: AnalysisDbRootSummary[] = [];
