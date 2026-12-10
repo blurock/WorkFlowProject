@@ -1,0 +1,37 @@
+cff-version: 1.2.0
+title: "REACTCLOUD & AnalysisSuite: Cloud-Native Chemical Mechanism Generation, Kinetics Database, and Graph Analysis Platform"
+message: "If you use REACTCLOUD, AnalysisSuite, or its curated chemical reaction pattern catalogs in your research, please cite this software using the metadata below."
+type: software
+authors:
+  - family-names: "Blurock"
+    given-names: "Edward S."
+    email: "edward.blurock@esblurock.info"
+    affiliation: "REACTCLOUD / AnalysisSuite Project"
+version: "2.0.0"
+date-released: "2026-12-10"
+license: "AGPL-3.0-or-later"
+url: "https://blurock-database.web.app"
+keywords:
+  - combustion kinetics
+  - automatic mechanism generation
+  - chemical reaction pathways
+  - Benson group additivity
+  - thermodynamics
+  - graph cycle analysis
+  - CHEMKIN
+abstract: >-
+  REACTCLOUD and AnalysisSuite provide a cloud-native platform for chemical
+  structure and substructure management, automated elementary reaction pattern
+  application, multi-step combustion mechanism generation, Benson thermodynamic
+  estimation, and bipartite reaction mechanism graph path and cycle analysis.
+preferred-citation:
+  type: software
+  authors:
+    - family-names: "Blurock"
+      given-names: "Edward S."
+      email: "edward.blurock@esblurock.info"
+  title: "REACTCLOUD & AnalysisSuite: Cloud-Native Chemical Mechanism Generation and Reaction Mechanism Graph Analysis Platform"
+  year: 2026
+  version: "2.0.0"
+  url: "https://blurock-database.web.app"
+  notes: "Software licensed under GNU AGPL-3.0; System chemical catalogs licensed under CC BY-NC-SA 4.0."

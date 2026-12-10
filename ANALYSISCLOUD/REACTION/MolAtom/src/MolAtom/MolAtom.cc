@@ -1305,6 +1305,7 @@ ostream& RxnBasicAtomDataClass::print(ostream& out) const
 {
   DataObjectClass::print(out);
   PointerPrint(out,"  The Atom Information Class: "," No Class Defined ",AtomInformationClass);
+  PointerPrint(out,"  The Atom Information: "," No Information Defined ",AtomInformation);
   return out;
 }
  

@@ -91,47 +91,39 @@ export class AnalysisTransferComponent implements OnInit {
       label: 'Generated / Combined Mechanism',
       badge: 'PRIMARY',
       icon: 'account_tree',
-      summary: 'Transfer REACT generated/combined (.mech + .sdf + .thm + .corrs) via InputGenerated into project instances.',
-      inputs: ['mech', 'sdf', 'thm', 'corrs']
-    },
-    {
-      type: 'mechanism_catalog',
-      label: 'Mechanism to Catalog DBs',
-      badge: 'CATALOG',
-      icon: 'hub',
-      summary: 'Translate REACT mechanism into ReadMol + chemkin.inp + ReadRxn (.rxn) + ReadMech (.mech) for Firebase DBs.',
+      summary: 'Transfer REACT generated/combined (.mech + .sdf + .thm + .corrs) via InputGenerated into workspace .save Instances & Attributes.',
       inputs: ['mech', 'sdf', 'thm', 'corrs']
     },
     {
       type: 'molecules',
       label: 'Molecules',
-      badge: 'DB OBJECT',
+      badge: 'WORKSPACE',
       icon: 'science',
-      summary: 'Transfer REACT .sdf structures (+ optional .thm & .corrs) into AnalysisSuite MoleculeDataBase.',
+      summary: 'Transfer REACT .sdf structures (+ optional .thm & .corrs) directly into the workspace .save Instances.',
       inputs: ['sdf', 'thm', 'corrs']
     },
     {
       type: 'substructures',
       label: 'Substructures',
-      badge: 'DB OBJECT',
+      badge: 'WORKSPACE',
       icon: 'grain',
-      summary: 'Transfer REACT substructure .sdf definitions into AnalysisSuite SubstructureDataBase.',
+      summary: 'Transfer REACT substructure .sdf definitions directly into the workspace .save Instances.',
       inputs: ['sdf']
     },
     {
       type: 'reactions',
       label: 'Reactions',
-      badge: 'DB OBJECT',
+      badge: 'WORKSPACE',
       icon: 'compare_arrows',
-      summary: 'Translate REACT .mech or DB reactions into ReadRxn (.rxn) format for AnalysisSuite ReactionDataBase.',
+      summary: 'Translate REACT .mech or DB reactions (auto-bundling referenced REACT molecules) into workspace .save Instances.',
       inputs: ['mech']
     },
     {
       type: 'reaction_patterns',
       label: 'Reaction Patterns',
-      badge: 'DB OBJECT',
+      badge: 'WORKSPACE',
       icon: 'schema',
-      summary: 'Translate REACT reaction patterns into Substructure .sdf + ReadRxn Patterns (.rxn).',
+      summary: 'Translate REACT reaction patterns & substructures directly into workspace .save Instances.',
       inputs: ['rxn']
     }
   ];
@@ -217,7 +209,6 @@ export class AnalysisTransferComponent implements OnInit {
 
   public showEnergyUnitOption(): boolean {
     return (
-      this.selectedType === 'mechanism_catalog' ||
       this.selectedType === 'reactions' ||
       this.selectedType === 'reaction_patterns'
     );
@@ -226,7 +217,6 @@ export class AnalysisTransferComponent implements OnInit {
   public isMechanismPickerActive(): boolean {
     return (
       this.selectedType === 'mechanism_generated' ||
-      this.selectedType === 'mechanism_catalog' ||
       (this.selectedType === 'reactions' && this.reactionsDbSubMode === 'mechanism')
     );
   }

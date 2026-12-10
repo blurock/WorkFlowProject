@@ -3027,8 +3027,63 @@ void MoleculeSystemBase::CommandSetUp() {
 **  REMARKS
 **
 */
+static BaseDataObject *FindObjectInWorkspaceInstance(
+    BaseDataInstance *inst,
+    unsigned int dataType) {
+  if (inst == NULL) return NULL;
+  ObjectList<String> names = inst->ListOfObjectNames();
+  ObjectList<String>::iterator it;
+  for (it = names.begin(); it != names.end(); it++) {
+    BaseDataObject *obj = inst->GetObject(*it);
+    if (obj != NULL && obj->GetType() == dataType) {
+      return obj;
+    }
+  }
+  return NULL;
+}
+
+static bool WorkspaceInstanceElementExists(void *ctx,
+                                           const String &rootName,
+                                           unsigned int dataType,
+                                           const String &key) {
+  (void)rootName;
+  MoleculeSystemBase *sys = (MoleculeSystemBase *)ctx;
+  if (sys == NULL) return false;
+  String k(key);
+  if (!sys->Instances.InstanceInSet(k)) return false;
+  BaseDataInstance *inst = (BaseDataInstance *)sys->Instances.GetInstance(k);
+  return FindObjectInWorkspaceInstance(inst, dataType) != NULL;
+}
+
+static bool WorkspaceInstanceElementFetch(void *ctx,
+                                          const String &rootName,
+                                          unsigned int dataType,
+                                          const String &key,
+                                          BaseDataObject *&element) {
+  (void)rootName;
+  MoleculeSystemBase *sys = (MoleculeSystemBase *)ctx;
+  if (sys == NULL) return false;
+  String k(key);
+  if (!sys->Instances.InstanceInSet(k)) return false;
+  BaseDataInstance *inst = (BaseDataInstance *)sys->Instances.GetInstance(k);
+  BaseDataObject *found = FindObjectInWorkspaceInstance(inst, dataType);
+  if (found == NULL) return false;
+  BaseDataObject *cloned = (BaseDataObject *)found->Clone();
+  if (cloned == NULL) return false;
+  cloned->NameTag = k;
+  element = cloned;
+  return true;
+}
+
 void MoleculeSystemBase::Initialization() {
   AnalysisSystemSave::Initialization();
+
+  // Workspace-only mode: all Dbase ElementExists / FetchElement lookups resolve
+  // strictly against this workspace's .save Instances (no external DB).
+  BaseDataDataBaseInformation::SetWorkspaceResolver(
+      this,
+      &WorkspaceInstanceElementExists,
+      &WorkspaceInstanceElementFetch);
 
   if (InstanceClasses.IsInList(MoleculeDataBaseClassS)) {
     MoleculeDataBaseClass =
@@ -3067,7 +3122,9 @@ int InputMolecule(ReactionSystemBase *sys) {
   }
   String moltype = molsystem->GetNextInput();
   String molfile = molsystem->GetNextInput();
-  bool dbasestore = true;
+  // Workspace-only mode: always load directly into workspace .save Instances.
+  // Optional legacy 'NoStore' token is still accepted for .prg compatibility.
+  bool dbasestore = false;
   if (molsystem->Inputs.size() > 0) {
     String flag = molsystem->GetNextInput();
     if (flag == "NoStore")
@@ -3252,7 +3309,9 @@ int ReadMoleculeFromDatabase(ReactionSystemBase *sys) {
           instance->AddObject(element);
           delete element;
         } else {
-          cerr << "Failed to Fetch Element: " << name << endl;
+          cerr << "[WorkspaceError] Failed to fetch element '" << name
+               << "' from workspace .save Instances." << endl;
+          result = 0;
         }
       }
     } else {

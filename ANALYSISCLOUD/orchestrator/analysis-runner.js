@@ -1,10 +1,11 @@
 /**
  * Ephemeral Workspace Runner for AnalysisSuite (`Reaction.exe`)
  *
+ * Workspace-only execution model:
  * Runs `.prg` command scripts (`Initial` | `Operate` | `Change` | `Experiment`)
- * inside an isolated temporary workspace under /tmp/analysiscloud/, automatically
- * wiring loopback Firebase DB IPC environment variables (`ANALYSIS_ORCHESTRATOR_PORT`,
- * `ANALYSIS_IPC_SECRET`, `ANALYSIS_USER_ID`, `ANALYSIS_DB_SCOPE`).
+ * inside an isolated temporary workspace under /tmp/analysiscloud/.
+ * All chemical data lives strictly in the workspace `.save` Instances & Attributes
+ * (zero libgdbm, zero Firestore `analysis_db`, zero runtime DB HTTP IPC).
  */
 
 const fs = require('fs');
@@ -108,10 +109,28 @@ function buildStandardMechanismSetupSteps() {
   ];
 }
 
+/**
+ * Scans Reaction.exe stderr/stdout for explicit [WorkspaceError] diagnostics
+ * (e.g., missing molecule/substructure/reaction in workspace .save Instances).
+ */
+function extractWorkspaceErrors(stderr = '', stdout = '') {
+  const combined = `${stderr || ''}\n${stdout || ''}`;
+  const lines = combined.split(/\r?\n/);
+  const errors = [];
+  for (const line of lines) {
+    const idx = line.indexOf('[WorkspaceError]');
+    if (idx !== -1) {
+      const msg = line.slice(idx + '[WorkspaceError]'.length).trim();
+      if (msg && !errors.includes(msg)) {
+        errors.push(msg);
+      }
+    }
+  }
+  return errors;
+}
+
 function createAnalysisRunner({
   reactionBin = process.env.REACTION_BIN || '/opt/analysis/bin/Reaction.exe',
-  orchestratorPort = Number(process.env.PORT || 8086),
-  ipcSecret = process.env.ANALYSIS_IPC_SECRET || process.env.REACT_IPC_SECRET || 'react-cloud-internal-ipc-shared-secret',
   reactionBase = process.env.REACTION_BASE || '/opt/analysis/reaction',
   analysisBase = process.env.ANALYSIS_BASE || '/opt/analysis/stable',
   reactRoot = process.env.REACTROOT || '/opt/react',
@@ -189,15 +208,10 @@ function createAnalysisRunner({
         CodeBase: analysisBase,
         REACTION_BASE: reactionBase
       };
-
-      if (useIpc) {
-        envVars.ANALYSIS_ORCHESTRATOR_PORT = String(orchestratorPort);
-        envVars.ANALYSIS_IPC_SECRET = String(ipcSecret);
-        envVars.ANALYSIS_USER_ID = String(uid);
-        envVars.ANALYSIS_DB_SCOPE = String(dbScope || 'combined');
-      } else {
-        delete envVars.ANALYSIS_ORCHESTRATOR_PORT;
-      }
+      // Strictly workspace-only: ensure Reaction.exe never attempts external DB IPC
+      delete envVars.ANALYSIS_ORCHESTRATOR_PORT;
+      delete envVars.ANALYSIS_IPC_SECRET;
+      delete envVars.ANALYSIS_DB_SCOPE;
 
       fs.mkdirSync(path.join(workspaceDir, 'saves'), { recursive: true });
       const writtenInputs = writeWorkspaceFiles(workspaceDir, files);
@@ -277,10 +291,22 @@ function createAnalysisRunner({
           expectedVersion !== null
             ? path.join(workspaceDir, 'saves', `${saveRoot}.${expectedVersion}.save`)
             : null;
-        const saveExists = Boolean(!term.terminated && expectedSavePath && fs.existsSync(expectedSavePath));
+        const workspaceErrors = extractWorkspaceErrors(stderr, stdout);
+        const hasWorkspaceError = workspaceErrors.length > 0;
+        const workspaceError = hasWorkspaceError ? workspaceErrors.join(' | ') : null;
+
+        const saveExists = Boolean(
+          !term.terminated && !hasWorkspaceError && expectedSavePath && fs.existsSync(expectedSavePath)
+        );
+        const rawExitCode = term.terminated
+          ? (effectiveTimedOut ? 124 : 130)
+          : (code === null ? (effectiveTimedOut ? 124 : 1) : code);
+        const effectiveExitCode = hasWorkspaceError && rawExitCode === 0 ? 1 : rawExitCode;
 
         resolve({
-          exitCode: term.terminated ? (effectiveTimedOut ? 124 : 130) : (code === null ? (effectiveTimedOut ? 124 : 1) : code),
+          exitCode: effectiveExitCode,
+          workspaceError,
+          workspaceErrors,
           signal: signal || null,
           timedOut: effectiveTimedOut,
           terminated: term.terminated,
@@ -314,6 +340,7 @@ function createAnalysisRunner({
   }
 
   return {
+    reactionBase,
     createWorkspace,
     cleanupWorkspace,
     runPrgInWorkspace,

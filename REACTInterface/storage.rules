@@ -1,4 +1,11 @@
 rules_version = '2';
+
+// Hardened Cloud Storage Security Rules for REACTCLOUD & AnalysisSuite
+// All legitimate writes execute server-side via Firebase Admin SDK or V4 Signed URLs
+// (enforcing per-user storage quotas, MIME/size checks, and tenant isolation).
+// Direct client Storage SDK writes are unconditionally denied to prevent quota bypass
+// or tampering with execution logs, AnalysisSuite .save snapshots, and templates.
+
 service firebase.storage {
   match /b/{bucket}/o {
     function isSignedIn() {
@@ -20,23 +27,43 @@ service firebase.storage {
       return isAuthorized() && request.auth.uid == uid;
     }
 
-    // Shared system data in Cloud Storage: readable by any authorized user, writable by admins only
+    // Shared system data in Cloud Storage: read-only for authorized users; writes via Admin SDK only
     match /users/system/{allPaths=**} {
       allow read: if isAuthorized();
-      allow write: if isAdmin();
+      allow write: if false;
     }
 
     match /users/user_default_local/{allPaths=**} {
       allow read: if isAuthorized();
-      allow write: if isAdmin();
+      allow write: if false;
     }
 
-    // Personal user workspace & logs in Cloud Storage: strictly isolated per user UID (or Admin)
+    // Shared System baseline mechanisms & AnalysisSuite templates: read-only for authorized users
+    match /users/UOqk0KtFtaXma5TGsi8Seh9RMbx1/mechanisms/{allPaths=**} {
+      allow read: if isAuthorized();
+      allow write: if false;
+    }
+
+    match /users/UOqk0KtFtaXma5TGsi8Seh9RMbx1/analysis-templates/{allPaths=**} {
+      allow read: if isAuthorized();
+      allow write: if false;
+    }
+
+    // Deprecated AnalysisSuite analysis-db-blobs (retired in favor of workspace .save snapshots)
+    match /users/{uid}/analysis-db-blobs/{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    // Personal user workspace, AnalysisSuite .save snapshots & logs:
+    // Strictly isolated read for owner or Admin; all mutations go through Admin SDK / Signed URLs
     match /users/{uid}/{allPaths=**} {
       allow read: if isOwner(uid) || isAdmin();
-      allow write: if (isOwner(uid) || isAdmin())
-        && (request.resource == null || request.resource.size < 50 * 1024 * 1024);
+      allow write: if false;
+    }
+
+    // Default Deny Catch-All
+    match /{allPaths=**} {
+      allow read, write: if false;
     }
   }
 }
-

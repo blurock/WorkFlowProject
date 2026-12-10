@@ -2314,7 +2314,7 @@ bool RxnDataReaction::ReadRxnFileReaction(istream& in, String& dbasetype,
 	      reactants.EliminateLeadingBlanks();
 	      molname.EliminateBlanks();
 	      String internalname = Reactants->AddMolecule(molname);
-	      result = result && db->FetchElement(molname,dbclass,mol);
+	      result = result && db->ElementExists(molname);
 	      BaseDataString m;
 	      m.NameTag = internalname;
 	      m.setString(molname);
@@ -2327,7 +2327,7 @@ bool RxnDataReaction::ReadRxnFileReaction(istream& in, String& dbasetype,
 	      molname.EliminateBlanks();
 	      line.EliminateLeadingBlanks();
 	      String internalname = Products->AddMolecule(molname);
-	      result = result && db->FetchElement(molname,dbclass,mol);
+	      result = result && db->ElementExists(molname);
 	      BaseDataString m;
 	      m.NameTag = internalname;
 	      m.setString(molname);
@@ -2335,7 +2335,9 @@ bool RxnDataReaction::ReadRxnFileReaction(istream& in, String& dbasetype,
 	    }
 	  if(!result)
 	    {
-	      cerr << "Molecule: '" << molname << "' not found in database" << endl;
+	      cerr << "[WorkspaceError] Molecule/Substructure '" << molname
+		   << "' does not exist in workspace .save Instances. Transfer or Read it into the workspace first."
+		   << endl;
 	    }
 	}
       else
@@ -4295,7 +4297,6 @@ int InputReaction(ReactionSystemBase* sys)
 	      instance = (BaseDataInstance *) rxnsystem->Instances.GetInstance(simple->NameTag);
 	      simple->NameTag = simpleclass->getNameInInstance();
 	      instance->AddObject(simple);
-	      dbaseinfo->StoreElement(simple);
 	    }
 	  delete simple;
 	}

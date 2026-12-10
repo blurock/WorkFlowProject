@@ -8,7 +8,6 @@ export type AnalysisDbScope = 'combined' | 'personal' | 'system';
 
 export type TransferObjectType =
   | 'mechanism_generated'
-  | 'mechanism_catalog'
   | 'molecules'
   | 'substructures'
   | 'reactions'
@@ -21,24 +20,42 @@ export interface AnalysisHealthResponse {
   projectId: string;
   bucket: string;
   gdbm: boolean;
+  workspaceOnly?: boolean;
   engineBuildId: string;
 }
 
-export interface AnalysisDbRootSummary {
-  dbRoot: string;
-  count: number;
+export interface NativeClassPreset {
+  id: string;
+  label: string;
+  category: string;
+  relPath: string;
+  prgPath: string;
+  description: string;
+  exists: boolean;
 }
 
-export interface AnalysisDbItem {
-  key: string;
-  docId: string;
-  dbRoot: string;
-  dataType: number;
-  storage: 'inline' | 'gcs';
-  sizeBytes: number;
-  scope: 'personal' | 'system';
-  engineBuildId: string | null;
-  updatedAt: string | null;
+export interface NativeBundledDataset {
+  category: 'mol_sets' | 'rxn_sets' | string;
+  name: string;
+  label: string;
+  relDir: string;
+  fileCount: number;
+  files: string[];
+  hasPrg: boolean;
+  hasSdf: boolean;
+  hasInp: boolean;
+  hasRxn: boolean;
+}
+
+export interface NativeBundlePayload {
+  category: string;
+  name: string;
+  relDir: string;
+  prgFileName: string | null;
+  prgScript: string;
+  files: Record<string, string>;
+  fileNames: string[];
+  skipped: string[];
 }
 
 export interface AnalysisSetupStep {
@@ -284,32 +301,6 @@ export class AnalysisSuiteService {
   }
 
   // ---------------------------------------------------------------------------
-  // Firebase Analysis Databases (/api/analysis-db)
-  // ---------------------------------------------------------------------------
-  public getDbRoots(scope?: AnalysisDbScope): Observable<{ ok: boolean; scope: AnalysisDbScope; roots: AnalysisDbRootSummary[] }> {
-    const sc = scope || this.getCurrentReadScope();
-    return this.http.get<{ ok: boolean; scope: AnalysisDbScope; roots: AnalysisDbRootSummary[] }>(
-      `${this.baseUrl}/api/analysis-db/roots`,
-      { headers: this.getHeaders(sc), params: new HttpParams().set('scope', sc) }
-    );
-  }
-
-  public listDbItems(dbRoot: string, scope?: AnalysisDbScope): Observable<{ ok: boolean; dbRoot: string; scope: AnalysisDbScope; count: number; items: AnalysisDbItem[] }> {
-    const sc = scope || this.getCurrentReadScope();
-    return this.http.get<{ ok: boolean; dbRoot: string; scope: AnalysisDbScope; count: number; items: AnalysisDbItem[] }>(
-      `${this.baseUrl}/api/analysis-db/${encodeURIComponent(dbRoot)}`,
-      { headers: this.getHeaders(sc), params: new HttpParams().set('scope', sc) }
-    );
-  }
-
-  public deleteDbItem(dbRoot: string, key: string, scope: 'personal' | 'system'): Observable<{ ok: boolean; deleted: boolean }> {
-    return this.http.delete<{ ok: boolean; deleted: boolean }>(
-      `${this.baseUrl}/api/analysis-db/${encodeURIComponent(dbRoot)}/${encodeURIComponent(key)}`,
-      { headers: this.getHeaders(scope), params: new HttpParams().set('scope', scope) }
-    );
-  }
-
-  // ---------------------------------------------------------------------------
   // Setup Pipeline & Base Templates (/api/analysis/setup, /templates)
   // ---------------------------------------------------------------------------
   public getDefaultSetupSteps(): Observable<{ ok: boolean; steps: AnalysisSetupStep[] }> {
@@ -507,6 +498,48 @@ export class AnalysisSuiteService {
       `${this.baseUrl}/api/analysis/projects/${encodeURIComponent(projectId)}/mechanism-paths`,
       payload,
       { headers: this.getHeaders(payload.dbScope) }
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Native AnalysisSuite File Import (Class Presets, Bundled Sets & .prg Builder)
+  // ---------------------------------------------------------------------------
+  public getNativeImportCatalog(): Observable<{
+    ok: boolean;
+    reactionBase: string;
+    classPresets: NativeClassPreset[];
+    bundledDatasets: NativeBundledDataset[];
+  }> {
+    return this.http.get<any>(`${this.baseUrl}/api/analysis/native-import/catalog`, {
+      headers: this.getHeaders()
+    });
+  }
+
+  public loadNativeBundledDataset(
+    category: string,
+    name: string
+  ): Observable<{ ok: boolean; bundle: NativeBundlePayload }> {
+    const params = new HttpParams().set('category', category).set('name', name);
+    return this.http.get<{ ok: boolean; bundle: NativeBundlePayload }>(
+      `${this.baseUrl}/api/analysis/native-import/bundle`,
+      { headers: this.getHeaders(), params }
+    );
+  }
+
+  public buildNativeImportPrg(payload: {
+    importMode: 'instance_inp' | 'mol_bundle' | 'rxn_file' | 'custom_prg';
+    classFilePath?: string;
+    molType?: 'Molecule' | 'Substructure';
+    rxnType?: 'Reaction' | 'Patterns';
+    rxnMolType?: 'Molecule' | 'SubStructure';
+    includeMoveIt?: boolean;
+    fileNames: string[];
+    customPrg?: string;
+  }): Observable<{ ok: boolean; prgScript: string }> {
+    return this.http.post<{ ok: boolean; prgScript: string }>(
+      `${this.baseUrl}/api/analysis/native-import/build-prg`,
+      payload,
+      { headers: this.getHeaders() }
     );
   }
 }

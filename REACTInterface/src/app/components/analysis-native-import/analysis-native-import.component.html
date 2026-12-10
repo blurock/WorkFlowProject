@@ -1,0 +1,239 @@
+<div class="native-import-container">
+  <!-- Header -->
+  <mat-card class="header-card">
+    <div class="header-row">
+      <div class="title-block">
+        <mat-icon color="primary" class="hero-icon">upload_file</mat-icon>
+        <div>
+          <h2>Import Native AnalysisSuite Files</h2>
+          <p class="subtitle">
+            Read native <code>Reaction.exe</code> files (<code>.sdf</code>, <code>InstanceSet</code> <code>.inp</code> like
+            <code>C1CO</code> or <code>barbieri</code>, <code>.rxn</code>, <code>.mech</code>, and <code>.prg</code> scripts)
+            directly into a workspace <code>.save</code> file (<code>Instances</code> &amp; <code>Attributes</code>).
+          </p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button mat-stroked-button type="button" (click)="refreshCatalogAndProjects()" [disabled]="isLoading">
+          <mat-icon>refresh</mat-icon> Refresh
+        </button>
+        <button mat-stroked-button color="primary" type="button" (click)="goToWorkspace()">
+          <mat-icon>analytics</mat-icon> Open Workspace
+        </button>
+      </div>
+    </div>
+    <mat-progress-bar *ngIf="isLoading || isRunning" mode="indeterminate"></mat-progress-bar>
+  </mat-card>
+
+  <div class="alert-banner error" *ngIf="errorMessage" role="alert">
+    <mat-icon>error_outline</mat-icon>
+    <span>{{ errorMessage }}</span>
+  </div>
+  <div class="alert-banner success" *ngIf="statusMessage">
+    <mat-icon>check_circle_outline</mat-icon>
+    <span>{{ statusMessage }}</span>
+  </div>
+
+  <!-- Step 1: Target Workspace Project -->
+  <mat-card class="section-card">
+    <h3>1. Target AnalysisSuite Workspace (<code>.save</code>)</h3>
+    <div class="target-grid">
+      <mat-form-field appearance="outline">
+        <mat-label>Target Project</mat-label>
+        <mat-select [(ngModel)]="selectedProjectId">
+          <mat-option *ngFor="let p of projects" [value]="p.projectId">
+            {{ p.name }} (v{{ p.latestVersion }} &bull; {{ p.saveRoot }})
+          </mat-option>
+        </mat-select>
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
+        <mat-label>Execution Mode</mat-label>
+        <mat-select [(ngModel)]="runMode">
+          <mat-option value="Operate">Operate (Save new vN+1 snapshot)</mat-option>
+          <mat-option value="Change">Change (Overwrite current vN snapshot)</mat-option>
+          <mat-option value="Experiment">Experiment (Dry-run, do not commit .save)</mat-option>
+        </mat-select>
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
+        <mat-label>Operation Label</mat-label>
+        <input matInput [(ngModel)]="operationLabel" placeholder="e.g. Import barbieri C0 reactions" />
+      </mat-form-field>
+    </div>
+    <p class="hint" *ngIf="projects.length === 0">
+      No workspace projects found. Create a project in <strong>Analysis Workspace &amp; Projects</strong> first.
+    </p>
+  </mat-card>
+
+  <!-- Step 2: Choose Source (Upload Local Files or Load Bundled Reference Set) -->
+  <mat-card class="section-card">
+    <h3>2. Select Native Files to Load into Workspace</h3>
+    <mat-tab-group animationDuration="150ms">
+      <!-- Tab A: Upload Local Files -->
+      <mat-tab label="Upload Local Files (.inp, .sdf, .rxn, .prg)">
+        <div class="tab-content">
+          <div class="config-grid">
+            <mat-form-field appearance="outline">
+              <mat-label>Import Pattern</mat-label>
+              <mat-select [(ngModel)]="importMode" (selectionChange)="rebuildPrg()">
+                <mat-option value="instance_inp">InstanceSet .inp File(s) (e.g. barbieri-C0.inp, chemkin.inp)</mat-option>
+                <mat-option value="mol_bundle">Molecule Set Bundle (.sdf + InstanceSet .inp like C1CO)</mat-option>
+                <mat-option value="rxn_file">Reaction / Pattern .rxn (+ optional .sdf)</mat-option>
+                <mat-option value="custom_prg">Custom .prg Script + Companion Files</mat-option>
+              </mat-select>
+            </mat-form-field>
+
+            <mat-form-field appearance="outline" *ngIf="importMode === 'instance_inp' || importMode === 'mol_bundle'">
+              <mat-label>$REACTION_BASE Class File Preset (for Read command)</mat-label>
+              <mat-select [(ngModel)]="selectedClassPresetPath" (selectionChange)="rebuildPrg()">
+                <mat-option *ngFor="let preset of classPresets" [value]="preset.prgPath" [matTooltip]="preset.description">
+                  [{{ preset.category }}] {{ preset.label }}
+                </mat-option>
+              </mat-select>
+            </mat-form-field>
+
+            <mat-form-field appearance="outline" *ngIf="importMode === 'mol_bundle'">
+              <mat-label>ReadMol Type</mat-label>
+              <mat-select [(ngModel)]="molType" (selectionChange)="rebuildPrg()">
+                <mat-option value="Molecule">Molecule</mat-option>
+                <mat-option value="Substructure">Substructure</mat-option>
+              </mat-select>
+            </mat-form-field>
+
+            <mat-form-field appearance="outline" *ngIf="importMode === 'rxn_file'">
+              <mat-label>ReadRxn Type</mat-label>
+              <mat-select [(ngModel)]="rxnType" (selectionChange)="rebuildPrg()">
+                <mat-option value="Reaction">Reaction (with Molecules)</mat-option>
+                <mat-option value="Patterns">Patterns (with SubStructures)</mat-option>
+              </mat-select>
+            </mat-form-field>
+          </div>
+
+          <div class="upload-row">
+            <label class="file-upload-btn">
+              <mat-icon>attach_file</mat-icon>
+              <span>Choose Files (.inp, .sdf, .rxn, .mech, .prg, .thm)</span>
+              <input
+                type="file"
+                multiple
+                accept=".inp,.sdf,.mol,.rxn,.mech,.prg,.thm,.lst,.corrs,.txt"
+                (change)="onLocalFilesSelected($event)"
+                hidden
+              />
+            </label>
+
+            <mat-checkbox
+              *ngIf="importMode === 'instance_inp' || importMode === 'mol_bundle'"
+              [(ngModel)]="includeMoveIt"
+              (change)="rebuildPrg()">
+              Run <code>MoveIt</code> algorithm after <code>Read</code>
+            </mat-checkbox>
+
+            <button mat-stroked-button type="button" (click)="rebuildPrg()" [disabled]="stagedFileNames.length === 0">
+              <mat-icon>auto_fix_high</mat-icon> Regenerate .prg
+            </button>
+
+            <button mat-button color="warn" type="button" (click)="clearStagedFiles()" *ngIf="stagedFileNames.length > 0">
+              <mat-icon>clear_all</mat-icon> Clear All
+            </button>
+          </div>
+          <p class="hint">
+            Tip: If you upload a custom <code>*Class.inp</code> alongside your data <code>.inp</code> file, it is automatically used as the class definition for <code>Read</code>.
+          </p>
+        </div>
+      </mat-tab>
+
+      <!-- Tab B: Load Bundled Reference Set (C1CO, barbieri, etc.) -->
+      <mat-tab label="Load Bundled REACTION Reference Sets (C1CO, barbieri, ...)">
+        <div class="tab-content">
+          <div class="bundle-toolbar">
+            <mat-form-field appearance="outline" class="bundle-search">
+              <mat-label>Filter reference sets (e.g. C1CO, barbieri, alkane)</mat-label>
+              <input matInput [(ngModel)]="bundleFilter" />
+              <mat-icon matSuffix>search</mat-icon>
+            </mat-form-field>
+
+            <div class="cat-pills">
+              <button type="button" class="cpill" [class.active]="selectedBundleCategoryFilter === 'all'" (click)="selectedBundleCategoryFilter = 'all'">All</button>
+              <button type="button" class="cpill" [class.active]="selectedBundleCategoryFilter === 'mol_sets'" (click)="selectedBundleCategoryFilter = 'mol_sets'">Molecule Sets (mol/sets)</button>
+              <button type="button" class="cpill" [class.active]="selectedBundleCategoryFilter === 'rxn_sets'" (click)="selectedBundleCategoryFilter = 'rxn_sets'">Reaction Sets (rxn)</button>
+            </div>
+          </div>
+
+          <div class="bundles-grid">
+            <div class="bundle-card" *ngFor="let ds of filteredBundles">
+              <div class="bundle-top">
+                <strong>{{ ds.name }}</strong>
+                <span class="cat-badge">{{ ds.category === 'mol_sets' ? 'MOL SET' : 'RXN SET' }}</span>
+              </div>
+              <div class="bundle-files">{{ ds.fileCount }} file(s): <code>{{ ds.files.slice(0, 4).join(', ') }}<ng-container *ngIf="ds.files.length > 4">, ...</ng-container></code></div>
+              <button mat-stroked-button color="primary" type="button" (click)="loadBundledDataset(ds)" [disabled]="isLoading">
+                <mat-icon>download</mat-icon> Load into Staging
+              </button>
+            </div>
+          </div>
+        </div>
+      </mat-tab>
+    </mat-tab-group>
+  </mat-card>
+
+  <!-- Step 3: Staged Files, Editable .prg & Execute -->
+  <mat-card class="section-card">
+    <div class="exec-head">
+      <div>
+        <h3>3. Review Workspace-Only <code>.prg</code> &amp; Attached Files</h3>
+        <p class="hint" *ngIf="activeSourceSummary">{{ activeSourceSummary }}</p>
+      </div>
+      <button
+        mat-raised-button
+        color="primary"
+        type="button"
+        (click)="runNativeImport()"
+        [disabled]="isRunning || !selectedProjectId || !prgScript.trim()">
+        <mat-icon>play_arrow</mat-icon>
+        {{ isRunning ? 'Importing into Workspace...' : 'Run Import into Workspace .save' }}
+      </button>
+    </div>
+
+    <!-- Attached File Chips -->
+    <div class="staged-chips" *ngIf="stagedFileNames.length > 0">
+      <div
+        class="file-chip"
+        *ngFor="let fname of stagedFileNames"
+        [class.selected]="selectedPreviewFile === fname"
+        (click)="selectedPreviewFile = fname">
+        <mat-icon>description</mat-icon>
+        <span>{{ fname }}</span>
+        <button type="button" class="chip-del" (click)="removeStagedFile(fname); $event.stopPropagation()" aria-label="Remove file">
+          <mat-icon>close</mat-icon>
+        </button>
+      </div>
+    </div>
+
+    <div class="editors-grid">
+      <div class="editor-col">
+        <label class="editor-label">Execution Script (<code>run.prg</code> — editable)</label>
+        <textarea class="code-box" rows="10" [(ngModel)]="prgScript"></textarea>
+      </div>
+
+      <div class="editor-col" *ngIf="selectedPreviewFile">
+        <label class="editor-label">Attached File: <code>{{ selectedPreviewFile }}</code> (editable)</label>
+        <textarea class="code-box" rows="10" [(ngModel)]="stagedFiles[selectedPreviewFile]"></textarea>
+      </div>
+    </div>
+
+    <!-- Execution Output -->
+    <div class="output-box" *ngIf="runResult">
+      <h4>
+        Execution Result:
+        <strong [class.ok]="runResult.ok" [class.fail]="!runResult.ok">
+          {{ runResult.ok ? 'SUCCESS' : 'FAILED' }}
+        </strong>
+        (exit {{ runResult.exitCode }}, {{ runResult.durationMs }} ms)
+      </h4>
+      <pre class="log-pre" *ngIf="runResult.stderr">{{ runResult.stderr }}</pre>
+      <pre class="log-pre">{{ runResult.stdout }}</pre>
+    </div>
+  </mat-card>
+</div>

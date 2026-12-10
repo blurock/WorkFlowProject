@@ -8,10 +8,16 @@
 const express = require('express');
 const path = require('path');
 const { generateId } = require('./analysis-state-store');
+const { getPersonalNamespaceUid } = require('./namespace-utils');
 const {
   TRANSFER_OBJECT_TYPES,
   translateForAnalysisSuite
 } = require('./react-to-analysis-translator');
+const {
+  listNativeImportCatalog,
+  loadBundledDataset,
+  buildNativeImportPrg
+} = require('./native-import-helper');
 const {
   buildFindPathsInputs,
   parseProjectMechanismsOutput,
@@ -525,6 +531,8 @@ function createAnalysisRouter({
 
       res.status(result.exitCode === 0 ? 200 : 500).json({
         ok: result.exitCode === 0,
+        error: result.workspaceError || (result.exitCode !== 0 ? (result.terminationMessage || 'Reaction.exe exited with an error.') : undefined),
+        workspaceError: result.workspaceError || null,
         jobId,
         exitCode: result.exitCode,
         durationMs: result.durationMs,
@@ -577,13 +585,47 @@ function createAnalysisRouter({
     res.json({ ok: true, objectTypes: TRANSFER_OBJECT_TYPES });
   });
 
+  // ---------------------------------------------------------------------------
+  // Native AnalysisSuite File Import (Class Presets, Bundled Sets like C1CO & barbieri, .prg Builder)
+  // ---------------------------------------------------------------------------
+  router.get('/native-import/catalog', (_req, res) => {
+    try {
+      const reactionBase = runner?.reactionBase || process.env.REACTION_BASE || path.resolve(__dirname, '../REACTION');
+      const catalog = listNativeImportCatalog(reactionBase);
+      res.json({ ok: true, ...catalog });
+    } catch (err) {
+      res.status(err.statusCode || 500).json({ ok: false, error: err.message });
+    }
+  });
+
+  router.get('/native-import/bundle', (req, res) => {
+    try {
+      const reactionBase = runner?.reactionBase || process.env.REACTION_BASE || path.resolve(__dirname, '../REACTION');
+      const category = String(req.query?.category || '').trim();
+      const name = String(req.query?.name || '').trim();
+      const bundle = loadBundledDataset(reactionBase, category, name);
+      res.json({ ok: true, bundle });
+    } catch (err) {
+      res.status(err.statusCode || 500).json({ ok: false, error: err.message });
+    }
+  });
+
+  router.post('/native-import/build-prg', (req, res) => {
+    try {
+      const prgScript = buildNativeImportPrg(req.body || {});
+      res.json({ ok: true, prgScript });
+    } catch (err) {
+      res.status(err.statusCode || 500).json({ ok: false, error: err.message });
+    }
+  });
+
   router.post('/transfer/preview', async (req, res) => {
     try {
       const uid = req.user.uid;
       const isAdmin = Boolean(req.user.isAdmin);
       const body = req.body || {};
 
-      const [sdfText, thmText, mechText, rxnText, corrsText] = await Promise.all([
+      let [sdfText, thmText, mechText, rxnText, corrsText] = await Promise.all([
         resolveTextOrGcs(body.sdfText, body.sdfGcsPath, uid, isAdmin),
         resolveTextOrGcs(body.thmText, body.thmGcsPath, uid, isAdmin),
         resolveTextOrGcs(body.mechText, body.mechGcsPath, uid, isAdmin),
@@ -591,7 +633,10 @@ function createAnalysisRouter({
         resolveTextOrGcs(body.corrsText, body.corrsGcsPath, uid, isAdmin)
       ]);
 
-      const translated = translateForAnalysisSuite({
+      // Option B auto-bundling: when transferring standalone `reactions` without an explicit
+      // molecule SDF, automatically fetch referenced reactant/product molecules from REACT Firestore
+      // so Reaction.exe loads them directly into the workspace .save Instances before ReadRxn.
+      let translated = translateForAnalysisSuite({
         ...body,
         sdfText,
         thmText,
@@ -599,6 +644,26 @@ function createAnalysisRouter({
         rxnText,
         corrsText
       });
+
+      if (
+        translated.objectType === 'reactions' &&
+        !String(sdfText || '').trim() &&
+        Array.isArray(translated.report?.referencedSpecies) &&
+        translated.report.referencedSpecies.length > 0
+      ) {
+        const bundledSdf = await fetchReactMoleculeSdfsForSpecies(translated.report.referencedSpecies, uid);
+        if (bundledSdf) {
+          sdfText = bundledSdf;
+          translated = translateForAnalysisSuite({
+            ...body,
+            sdfText,
+            thmText,
+            mechText,
+            rxnText,
+            corrsText
+          });
+        }
+      }
 
       res.json({
         ok: true,
@@ -613,6 +678,89 @@ function createAnalysisRouter({
       res.status(err.statusCode || 500).json({ ok: false, error: err.message });
     }
   });
+
+  /**
+   * Builds an MDL V2000 SDF block from a REACT Firestore Molecules record
+   * so standalone `reactions` transfers automatically bundle referenced species
+   * into the workspace `.save` Instances (no external analysis_db required).
+   */
+  function buildSdfBlockFromReactRecord(name, recordId, raw) {
+    if (raw?.sdfContent && typeof raw.sdfContent === 'string' && raw.sdfContent.includes('M  END')) {
+      return raw.sdfContent.trimEnd() + '\n$$$$';
+    }
+    const molfile = raw?.Molfile || raw?.molfile || raw || {};
+    const atoms = molfile.Atoms || raw?.atoms || [];
+    const bonds = molfile.Bonds || raw?.bonds || [];
+    if (!Array.isArray(atoms) || atoms.length === 0) return null;
+    const atomicNumToSym = {
+      1: 'H', 2: 'He', 6: 'C', 7: 'N', 8: 'O', 9: 'F',
+      14: 'Si', 15: 'P', 16: 'S', 17: 'Cl', 35: 'Br', 53: 'I',
+      221: 'Q', 320: 'R', 382: 'X'
+    };
+    const nAtoms = molfile.NAtoms || atoms.length;
+    const nBonds = molfile.NBonds || bonds.length;
+    const lines = [
+      String(recordId || name),
+      '  -REACTCloud-  Bundled',
+      String(name),
+      `${String(nAtoms).padStart(3, ' ')}${String(nBonds).padStart(3, ' ')}  0  0  0  0  0  0  0  0999 V2000`
+    ];
+    const rads = [];
+    atoms.forEach((a, idx) => {
+      const x = Number(a.X ?? a.x ?? 0).toFixed(4).padStart(10, ' ');
+      const y = Number(a.Y ?? a.y ?? 0).toFixed(4).padStart(10, ' ');
+      const z = Number(a.Z ?? a.z ?? 0).toFixed(4).padStart(10, ' ');
+      const atNum = Number(a.AtomicNumber ?? a.atomicNumber ?? 6);
+      const sym = String(a.symbol || atomicNumToSym[atNum] || 'C').padEnd(3, ' ');
+      lines.push(`${x}${y}${z} ${sym} 0  0  0  0  0  0  0  0  0  0  0  0`);
+      const r = a.Radical !== undefined ? Number(a.Radical) : (a.isRadical ? 2 : 0);
+      if (r > 0) rads.push({ idx: idx + 1, rad: r });
+    });
+    bonds.forEach((b) => {
+      const i = String(Number(b.I ?? b.i ?? 0) + 1).padStart(3, ' ');
+      const j = String(Number(b.J ?? b.j ?? 0) + 1).padStart(3, ' ');
+      const ord = String(Number(b.Order ?? b.order ?? 1)).padStart(3, ' ');
+      lines.push(`${i}${j}${ord}  0  0  0  0`);
+    });
+    if (rads.length > 0) {
+      let radLine = `M  RAD${String(rads.length).padStart(3, ' ')}`;
+      rads.forEach((r) => {
+        radLine += `${String(r.idx).padStart(4, ' ')}${String(r.rad).padStart(4, ' ')}`;
+      });
+      lines.push(radLine);
+    }
+    lines.push('M  END', '$$$$');
+    return lines.join('\n');
+  }
+
+  async function fetchReactMoleculeSdfsForSpecies(speciesNames, uid) {
+    if (!firestore || !Array.isArray(speciesNames) || speciesNames.length === 0) return '';
+    const wanted = new Set(speciesNames.map((s) => String(s || '').trim()).filter(Boolean));
+    if (wanted.size === 0) return '';
+
+    const personalNs = getPersonalNamespaceUid(uid, systemUid);
+    const namespaces = Array.from(new Set([personalNs, uid, systemUid].filter(Boolean)));
+    const foundBlocks = new Map();
+
+    for (const nsUid of namespaces) {
+      if (foundBlocks.size >= wanted.size) break;
+      try {
+        const snap = await firestore.collection('users').doc(nsUid).collection('databases').doc('Molecules').collection('records').get();
+        snap.forEach((doc) => {
+          const d = doc.data() || {};
+          const recName = String(d.Name || d.name || d.key || '').trim();
+          if (recName && wanted.has(recName) && !foundBlocks.has(recName)) {
+            const block = buildSdfBlockFromReactRecord(recName, d.ID || d.id || doc.id, d);
+            if (block) foundBlocks.set(recName, block);
+          }
+        });
+      } catch (_) {
+        // ignore missing namespace
+      }
+    }
+
+    return Array.from(foundBlocks.values()).join('\n');
+  }
 
   router.post('/projects/:id/transfer-react', async (req, res) => {
     const uid = req.user.uid;
@@ -629,7 +777,7 @@ function createAnalysisRouter({
     if (jobHandle) jobHandle.attachHttpDisconnect(res);
 
     try {
-      const [sdfText, thmText, mechText, rxnText, corrsText] = await Promise.all([
+      let [sdfText, thmText, mechText, rxnText, corrsText] = await Promise.all([
         resolveTextOrGcs(body.sdfText, body.sdfGcsPath, uid, isAdmin),
         resolveTextOrGcs(body.thmText, body.thmGcsPath, uid, isAdmin),
         resolveTextOrGcs(body.mechText, body.mechGcsPath, uid, isAdmin),
@@ -637,7 +785,10 @@ function createAnalysisRouter({
         resolveTextOrGcs(body.corrsText, body.corrsGcsPath, uid, isAdmin)
       ]);
 
-      const translated = translateForAnalysisSuite({
+      // Option B auto-bundling: when transferring standalone `reactions` without an explicit
+      // molecule SDF, automatically fetch referenced reactant/product molecules from REACT Firestore
+      // so Reaction.exe loads them directly into the workspace .save Instances before ReadRxn.
+      let translated = translateForAnalysisSuite({
         ...body,
         sdfText,
         thmText,
@@ -645,6 +796,26 @@ function createAnalysisRouter({
         rxnText,
         corrsText
       });
+
+      if (
+        translated.objectType === 'reactions' &&
+        !String(sdfText || '').trim() &&
+        Array.isArray(translated.report?.referencedSpecies) &&
+        translated.report.referencedSpecies.length > 0
+      ) {
+        const bundledSdf = await fetchReactMoleculeSdfsForSpecies(translated.report.referencedSpecies, uid);
+        if (bundledSdf) {
+          sdfText = bundledSdf;
+          translated = translateForAnalysisSuite({
+            ...body,
+            sdfText,
+            thmText,
+            mechText,
+            rxnText,
+            corrsText
+          });
+        }
+      }
 
       const hydrated = await stateStore.hydrateVersionToDisk({
         uid,
@@ -736,6 +907,8 @@ function createAnalysisRouter({
 
       res.status(result.exitCode === 0 ? 200 : 500).json({
         ok: result.exitCode === 0,
+        error: result.workspaceError || (result.exitCode !== 0 ? (result.terminationMessage || 'Transfer execution failed.') : undefined),
+        workspaceError: result.workspaceError || null,
         jobId,
         objectType: translated.objectType,
         rootName: translated.rootName,

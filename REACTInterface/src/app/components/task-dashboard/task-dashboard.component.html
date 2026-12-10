@@ -62,6 +62,11 @@
       </button>
     </div>
 
+    <button mat-button type="button" (click)="openHowToCiteDialog()" class="nav-admin-btn" matTooltip="Academic citation (BibTeX / APA / RIS) & AGPL-3.0 / CC BY-NC-SA 4.0 licenses">
+      <mat-icon style="margin-right: 4px;">menu_book</mat-icon>
+      Cite
+    </button>
+
     <button mat-button routerLink="/logging-admin" class="nav-admin-btn">
       <mat-icon style="margin-right: 4px;">folder_special</mat-icon>
       {{ authService.isAdmin() ? 'Logs & Security Admin' : 'Execution Logs' }}
@@ -256,6 +261,11 @@
         <!-- 13. Transfer to AnalysisSuite (Stage 1 Prerequisite) -->
         <ng-container *ngIf="selectedTask.type === 'analysis-transfer'">
           <app-analysis-transfer (openWorkspace)="selectTaskById('analysis-workspace')"></app-analysis-transfer>
+        </ng-container>
+
+        <!-- 13a. Import Native AnalysisSuite Files (C1CO, barbieri, InstanceSet .inp, .sdf, .rxn, .prg) -->
+        <ng-container *ngIf="selectedTask.type === 'analysis-native-import'">
+          <app-analysis-native-import (openWorkspace)="selectTaskById('analysis-workspace')"></app-analysis-native-import>
         </ng-container>
 
         <!-- 13b. Find Paths Within Mechanism (Bipartite Graph Analysis) -->

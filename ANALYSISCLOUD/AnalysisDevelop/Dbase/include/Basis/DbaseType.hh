@@ -6,9 +6,9 @@
 **    Class definitions for the "Dbase" package.
 **
 **  OVERVIEW
-**    Supports Firebase (Firestore + GCS overflow) via loopback HTTP IPC
-**    when ANALYSIS_ORCHESTRATOR_PORT is set, and a zero-dependency flat-file
-**    key-value fallback when running standalone without the Orchestrator.
+**    Workspace-only database metadata and lookup bridge.
+**    All chemical data lives inside the workspace .save Instances & Attributes;
+**    no external libgdbm or Firestore analysis_db storage is used.
 **
 **  COPYRIGHT (C) 1996 CoreObjects Project, RISC Linz
 */
@@ -19,6 +19,17 @@
 /*I  . . . INCLUDES  . . . . . . . . . . . . . . . . . . . . . . . . . . . . 
 */
 class DataDataBaseInformationClass;
+
+typedef bool (*WorkspaceElementExistsFn)(void *ctx,
+                                         const String& rootName,
+                                         unsigned int dataType,
+                                         const String& key);
+typedef bool (*WorkspaceElementFetchFn)(void *ctx,
+                                        const String& rootName,
+                                        unsigned int dataType,
+                                        const String& key,
+                                        BaseDataObject *& element);
+
 /*C BaseDataDataBaseInformation  . . . . . . . . . . . . . . . . . . . . . . .  data
 **
 **  DESCRIPTION
@@ -36,6 +47,9 @@ class BaseDataDataBaseInformation : public BaseDataObject
   String DbDirectory;
   unsigned int DataType;
 public:
+  static void SetWorkspaceResolver(void *ctx,
+                                   WorkspaceElementExistsFn existsFn,
+                                   WorkspaceElementFetchFn fetchFn);
   BaseDataDataBaseInformation();
   BaseDataDataBaseInformation(const BaseDataDataBaseInformation& data);
   BaseDataDataBaseInformation(unsigned int datatype, String& name);

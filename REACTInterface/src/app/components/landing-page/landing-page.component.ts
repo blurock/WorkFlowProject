@@ -11,8 +11,10 @@ import { MatInputModule } from '@angular/material/input';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatDividerModule } from '@angular/material/divider';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 
 import { AuthService, UserRole } from '../../services/auth.service';
+import { HowToCiteDialogComponent } from '../how-to-cite-dialog/how-to-cite-dialog.component';
 
 @Component({
   selector: 'app-landing-page',
@@ -29,7 +31,8 @@ import { AuthService, UserRole } from '../../services/auth.service';
     MatInputModule,
     MatMenuModule,
     MatDividerModule,
-    MatProgressSpinnerModule
+    MatProgressSpinnerModule,
+    MatDialogModule
   ],
   templateUrl: './landing-page.component.html',
   styleUrls: ['./landing-page.component.scss']
@@ -51,8 +54,16 @@ export class LandingPageComponent {
 
   constructor(
     public authService: AuthService,
-    private router: Router
+    private router: Router,
+    private dialog: MatDialog
   ) {}
+
+  public openHowToCite(): void {
+    this.dialog.open(HowToCiteDialogComponent, {
+      width: '660px',
+      maxWidth: '95vw'
+    });
+  }
 
   public setAuthMode(mode: 'signin' | 'register' | 'reset'): void {
     this.authMode = mode;

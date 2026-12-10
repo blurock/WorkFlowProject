@@ -12,8 +12,6 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { AuthService } from '../../services/auth.service';
 import {
-  AnalysisDbItem,
-  AnalysisDbRootSummary,
   AnalysisHealthResponse,
   AnalysisSetupRunResponse,
   AnalysisSetupStep,
@@ -59,13 +57,6 @@ export class AnalysisSetupComponent implements OnInit {
   public deletingTemplateKey: string | null = null;
   public showStepsEditor = false;
 
-  // Firebase DB Browser
-  public dbRoots: AnalysisDbRootSummary[] = [];
-  public selectedDbRoot = 'MoleculeDataBase';
-  public dbItems: AnalysisDbItem[] = [];
-  public dbFilter = '';
-  public isLoadingDb = false;
-
   public errorMessage = '';
   public statusMessage = '';
 
@@ -98,7 +89,6 @@ export class AnalysisSetupComponent implements OnInit {
     });
 
     this.loadTemplates();
-    this.loadDbRoots();
   }
 
   public loadTemplates(): void {
@@ -188,63 +178,6 @@ export class AnalysisSetupComponent implements OnInit {
           this.errorMessage = err?.error?.error || err.message;
         }
       });
-  }
-
-  public loadDbRoots(): void {
-    this.isLoadingDb = true;
-    const scope = this.analysisService.getCurrentReadScope();
-    this.analysisService.getDbRoots(scope).subscribe({
-      next: (res) => {
-        this.dbRoots = res.roots || [];
-        this.loadDbItems(this.selectedDbRoot);
-      },
-      error: (err) => {
-        this.isLoadingDb = false;
-        this.errorMessage = err?.error?.error || err.message;
-      }
-    });
-  }
-
-  public loadDbItems(dbRoot: string): void {
-    this.selectedDbRoot = dbRoot;
-    this.isLoadingDb = true;
-    const scope = this.analysisService.getCurrentReadScope();
-    this.analysisService.listDbItems(dbRoot, scope).subscribe({
-      next: (res) => {
-        this.isLoadingDb = false;
-        this.dbItems = res.items || [];
-      },
-      error: (err) => {
-        this.isLoadingDb = false;
-        this.errorMessage = err?.error?.error || err.message;
-      }
-    });
-  }
-
-  public get filteredDbItems(): AnalysisDbItem[] {
-    const q = this.dbFilter.trim().toLowerCase();
-    if (!q) return this.dbItems;
-    return this.dbItems.filter(
-      (i) => i.key.toLowerCase().includes(q) || i.scope.toLowerCase().includes(q)
-    );
-  }
-
-  public canDeleteItem(item: AnalysisDbItem): boolean {
-    if (item.scope === 'system') return this.authService.isAdmin();
-    return true;
-  }
-
-  public deleteItem(item: AnalysisDbItem): void {
-    this.errorMessage = '';
-    this.analysisService.deleteDbItem(item.dbRoot, item.key, item.scope).subscribe({
-      next: () => {
-        this.statusMessage = `Deleted '${item.key}' from ${item.dbRoot} (${item.scope}).`;
-        this.loadDbRoots();
-      },
-      error: (err) => {
-        this.errorMessage = err?.error?.error || err.message;
-      }
-    });
   }
 
   public formatBytes(bytes: number): string {

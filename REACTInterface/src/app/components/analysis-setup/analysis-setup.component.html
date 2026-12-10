@@ -5,9 +5,9 @@
       <div class="header-title-block">
         <mat-icon color="primary" class="hero-icon">tune</mat-icon>
         <div>
-          <h2 class="page-title">AnalysisSuite Setup Pipeline &amp; Firebase Databases</h2>
+          <h2 class="page-title">AnalysisSuite Setup Pipeline &amp; Base Templates</h2>
           <p class="page-subtitle">
-            Initialize <code>v0</code> base states via <code>.prg</code> scripts and browse zero-GDBM AnalysisSuite records stored in Firestore + GCS.
+            Initialize <code>v0</code> base states via <code>.prg</code> scripts and manage published workspace base templates. All analysis data lives directly in project <code>.save</code> files.
           </p>
         </div>
       </div>
@@ -25,7 +25,7 @@
       <span class="health-pill" [matTooltip]="'Full SHA-256: ' + health.engineBuildId">
         Engine: <code>{{ health.engineBuildId.slice(0, 12) }}</code>
       </span>
-      <span class="health-pill">Storage: Firestore + GCS (GDBM removed)</span>
+      <span class="health-pill">Mode: Workspace <code>.save</code> Only (No External DB)</span>
       <span class="health-pill">Active View Scope: <strong>{{ authService.activeViewScope() | uppercase }}</strong></span>
     </div>
 
@@ -34,7 +34,7 @@
       <span>{{ healthError }}</span>
     </div>
 
-    <mat-progress-bar *ngIf="isRunningSetup || isLoadingDb" mode="indeterminate"></mat-progress-bar>
+    <mat-progress-bar *ngIf="isRunningSetup" mode="indeterminate"></mat-progress-bar>
   </mat-card>
 
   <div class="alert-banner error-banner" *ngIf="errorMessage" role="alert">
@@ -252,74 +252,6 @@
           </div>
           <ng-template #noTemplates>
             <p class="empty-hint">No templates published yet. Click <strong>Run Setup Pipeline</strong> above to create your first <code>v0</code> base state.</p>
-          </ng-template>
-        </div>
-      </mat-tab>
-
-      <!-- Tab 2: Firebase Analysis DB Browser -->
-      <mat-tab label="AnalysisSuite Firebase Databases (analysis_db)">
-        <div class="tab-body">
-          <div class="roots-grid">
-            <button
-              type="button"
-              class="root-tile"
-              *ngFor="let r of dbRoots"
-              [class.selected]="selectedDbRoot === r.dbRoot"
-              (click)="loadDbItems(r.dbRoot)"
-            >
-              <div class="root-name">{{ r.dbRoot }}</div>
-              <div class="root-count">{{ r.count }} record(s)</div>
-            </button>
-          </div>
-
-          <div class="db-toolbar">
-            <mat-form-field appearance="outline" class="filter-field">
-              <mat-label>Filter {{ selectedDbRoot }} keys</mat-label>
-              <input matInput [(ngModel)]="dbFilter" placeholder="e.g. hydrogen, butane..." />
-            </mat-form-field>
-            <button mat-stroked-button type="button" (click)="loadDbRoots()">
-              <mat-icon>refresh</mat-icon>
-              Reload Scope
-            </button>
-          </div>
-
-          <div class="table-scroll" *ngIf="filteredDbItems.length > 0; else noDbItems">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>Key</th>
-                  <th>Scope</th>
-                  <th>Storage</th>
-                  <th>Size</th>
-                  <th>Updated</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr *ngFor="let item of filteredDbItems">
-                  <td><code>{{ item.key }}</code></td>
-                  <td><span class="scope-badge" [class.system]="item.scope === 'system'">{{ item.scope }}</span></td>
-                  <td><code>{{ item.storage }}</code></td>
-                  <td>{{ formatBytes(item.sizeBytes) }}</td>
-                  <td>{{ item.updatedAt | date:'short' }}</td>
-                  <td>
-                    <button
-                      mat-icon-button
-                      color="warn"
-                      type="button"
-                      [disabled]="!canDeleteItem(item)"
-                      (click)="deleteItem(item)"
-                      matTooltip="Delete record from Firestore (+ GCS blob if overflow)"
-                    >
-                      <mat-icon>delete</mat-icon>
-                    </button>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <ng-template #noDbItems>
-            <p class="empty-hint">No records found in <code>{{ selectedDbRoot }}</code> for the active view scope.</p>
           </ng-template>
         </div>
       </mat-tab>

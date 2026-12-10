@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { DEFAULT_SYSTEM_UID } = require('./analysis-db-store');
+const { DEFAULT_SYSTEM_UID } = require('./namespace-utils');
 const { createAnalysisStateStore } = require('./analysis-state-store');
 const { createAnalysisLogWriter } = require('./analysis-log-writer');
 

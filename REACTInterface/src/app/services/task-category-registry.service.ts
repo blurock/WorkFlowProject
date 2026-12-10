@@ -203,9 +203,16 @@ export class TaskCategoryRegistry {
         {
           id: 'analysis-transfer',
           title: 'Transfer to AnalysisSuite',
-          description: 'Stage 1: Translate REACT mechanisms, molecules, substructures, reactions, and reaction patterns into AnalysisSuite',
+          description: 'Stage 1: Translate REACT mechanisms, molecules, substructures, reactions, and reaction patterns into workspace .save Instances',
           icon: 'swap_horiz',
           type: 'analysis-transfer'
+        },
+        {
+          id: 'analysis-native-import',
+          title: 'Import Native AnalysisSuite Files',
+          description: 'Stage 1b: Read native .sdf, InstanceSet .inp (C1CO, barbieri), .rxn, .mech, and .prg bundles directly into workspace .save',
+          icon: 'upload_file',
+          type: 'analysis-native-import'
         },
         {
           id: 'analysis-mechanism-paths',
@@ -223,8 +230,8 @@ export class TaskCategoryRegistry {
         },
         {
           id: 'analysis-setup',
-          title: 'Setup Pipeline & Analysis DBs',
-          description: 'Initialize StandardMechanismSetup v0 base states and browse AnalysisSuite Firebase databases',
+          title: 'Setup Pipeline & Base Templates',
+          description: 'Initialize StandardMechanismSetup v0 base states and manage published workspace base templates',
           icon: 'tune',
           type: 'analysis-setup'
         }

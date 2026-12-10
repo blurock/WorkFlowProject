@@ -5,13 +5,12 @@
  * objects and generated mechanism bundles into AnalysisSuite (`Reaction.exe`)
  * compatible files and `.prg` command scripts.
  *
- * Supported Transfer Object Types:
- *   1. `molecules`            - .sdf (+ optional .thm & .corrs) -> MoleculeDataBase
- *   2. `substructures`        - .sdf -> SubstructureDataBase
- *   3. `reactions`            - REACT .mech or JSON reactions -> ReadRxn (.rxn) -> ReactionDataBase
- *   4. `reaction_patterns`    - MDL $RXN or JSON patterns -> substructures .sdf + ReadRxn (.rxn) -> RxnPatternsDataBase
- *   5. `mechanism_generated`  - Path A: REACT generated/combined (.mech + .sdf + .thm + .corrs) -> InputGenerated
- *   6. `mechanism_catalog`    - Path B: REACT (.mech + .sdf + .thm + .corrs) -> ReadMol + chemkin.inp + ReadRxn + ReadMech
+ * Supported Workspace Transfer Object Types (all load strictly into project .save Instances & Attributes):
+ *   1. `molecules`            - .sdf (+ optional .thm & .corrs) -> ReadMol NoStore (+ MoveIt) -> workspace .save
+ *   2. `substructures`        - .sdf -> ReadMol Substructure NoStore -> workspace .save
+ *   3. `reactions`            - REACT .mech or JSON reactions (+ optional bundled molecules .sdf) -> ReadRxn -> workspace .save
+ *   4. `reaction_patterns`    - MDL $RXN or JSON patterns -> ReadMol Substructure NoStore + ReadRxn Patterns -> workspace .save
+ *   5. `mechanism_generated`  - REACT generated/combined (.mech + .sdf + .thm + .corrs) -> InputGenerated -> workspace .save
  *
  * Design Rule: Molecule names are preserved verbatim (no automatic aliasing).
  */
@@ -21,8 +20,7 @@ const TRANSFER_OBJECT_TYPES = [
   'substructures',
   'reactions',
   'reaction_patterns',
-  'mechanism_generated',
-  'mechanism_catalog'
+  'mechanism_generated'
 ];
 
 const DEFAULT_LITERATURE_REF =
@@ -629,7 +627,7 @@ function translateMolecules({
   files[sdfFileName] = emitAnalysisSdf(sdfParsed.records);
 
   const moleculeNames = sdfParsed.records.map((r) => r.name);
-  const prgLines = [`ReadMol Molecule ${sdfFileName}`];
+  const prgLines = [`ReadMol Molecule ${sdfFileName} NoStore`];
 
   let matchedCount = 0;
   let unmatchedSpecies = [];
@@ -653,8 +651,7 @@ function translateMolecules({
     prgLines.push(
       `Read $REACTION_BASE/data/mol/inputs/MoleculeChemkinClass.inp ${chemkinFile} 0`,
       `Read $REACTION_BASE/data/mol/inputs/MoleculeTransferClass.inp ${transferFile} 0`,
-      'RunAlgorithm MoveIt 0',
-      'Store Molecule Molecule InstanceNameList'
+      'RunAlgorithm MoveIt 0'
     );
   }
 
@@ -684,7 +681,7 @@ function translateSubstructures({ rootName = 'TransferredSubstructures', sdfText
   const files = {
     [sdfFileName]: emitAnalysisSdf(sdfParsed.records)
   };
-  const prgScript = [`ReadMol Substructure ${sdfFileName}`, 'END'].join('\n') + '\n';
+  const prgScript = [`ReadMol Substructure ${sdfFileName} NoStore`, 'END'].join('\n') + '\n';
   files['transfer.prg'] = prgScript;
 
   return {
@@ -703,6 +700,7 @@ function translateSubstructures({ rootName = 'TransferredSubstructures', sdfText
 function translateReactions({
   rootName = 'TransferredReactions',
   mechText = '',
+  sdfText = '',
   reactionsList = null,
   energyUnit = 'kJ/mol',
   rxnDbType = 'Reaction',
@@ -748,7 +746,22 @@ function translateReactions({
   const files = {
     [rxnFileName]: emitAnalysisRxnFile(reactions, { energyUnit })
   };
-  const prgScript = [`ReadRxn ${rxnDbType} ${molDbType} ${rxnFileName} More`, 'END'].join('\n') + '\n';
+  const prgLines = [];
+  let bundledMoleculeCount = 0;
+
+  if (sdfText && sdfText.trim()) {
+    const parsedMols = parseReactSdf(sdfText);
+    warnings.push(...parsedMols.warnings);
+    if (parsedMols.records.length > 0) {
+      const molFileName = `${cleanRoot}-molecules.sdf`;
+      files[molFileName] = emitAnalysisSdf(parsedMols.records);
+      prgLines.push(`ReadMol Molecule ${molFileName} NoStore`);
+      bundledMoleculeCount = parsedMols.records.length;
+    }
+  }
+
+  prgLines.push(`ReadRxn ${rxnDbType} ${molDbType} ${rxnFileName} More`, 'END');
+  const prgScript = prgLines.join('\n') + '\n';
   files['transfer.prg'] = prgScript;
 
   return {
@@ -759,6 +772,7 @@ function translateReactions({
     report: {
       reactionCount: reactions.length,
       referencedSpecies,
+      bundledMoleculeCount,
       energyUnit,
       rxnDbType,
       molDbType,
@@ -791,7 +805,7 @@ function translateReactionPatterns({
       if (extractedSubstructures.length > 0) {
         const subFile = `${cleanRoot}-substructures.sdf`;
         files[subFile] = emitAnalysisSdf(extractedSubstructures);
-        prgLines.push(`ReadMol Substructure ${subFile}`);
+        prgLines.push(`ReadMol Substructure ${subFile} NoStore`);
       }
     }
     reactions = patternsList.map((p, idx) => ({
@@ -820,7 +834,7 @@ function translateReactionPatterns({
     if (extractedSubstructures.length > 0) {
       const subFile = `${cleanRoot}-substructures.sdf`;
       files[subFile] = emitAnalysisSdf(extractedSubstructures);
-      prgLines.push(`ReadMol Substructure ${subFile}`);
+      prgLines.push(`ReadMol Substructure ${subFile} NoStore`);
     }
 
     if (rNames.length > 0 && pNames.length > 0) {
@@ -1051,8 +1065,6 @@ function translateForAnalysisSuite(request = {}) {
       return translateReactionPatterns(request);
     case 'mechanism_generated':
       return translateGeneratedMechanism(request);
-    case 'mechanism_catalog':
-      return translateMechanismToCatalog(request);
     default: {
       const err = new Error(
         `Unsupported objectType '${objectType}'. Expected one of: ${TRANSFER_OBJECT_TYPES.join(', ')}`

@@ -18,8 +18,7 @@ const crypto = require('crypto');
 const admin = require('firebase-admin');
 const { Storage } = require('@google-cloud/storage');
 const { Firestore } = require('@google-cloud/firestore');
-const { DEFAULT_SYSTEM_UID, createAnalysisDbStore } = require('./analysis-db-store');
-const { createAnalysisDbRouter } = require('./analysis-db-routes');
+const { DEFAULT_SYSTEM_UID } = require('./namespace-utils');
 const { createAnalysisStateStore } = require('./analysis-state-store');
 const { createAnalysisRunner } = require('./analysis-runner');
 const { createAnalysisLogWriter } = require('./analysis-log-writer');
@@ -321,14 +320,6 @@ app.use((req, res, next) => {
 
 app.use(express.json({ limit: '50mb' }));
 
-const analysisDbStore = createAnalysisDbStore({
-  firestore,
-  storage,
-  bucketName: BUCKET_NAME,
-  systemUid: SYSTEM_UID,
-  engineBuildId: ENGINE_BUILD_ID
-});
-
 const analysisStateStore = createAnalysisStateStore({
   firestore,
   storage,
@@ -337,10 +328,7 @@ const analysisStateStore = createAnalysisStateStore({
   engineBuildId: ENGINE_BUILD_ID
 });
 
-const analysisRunner = createAnalysisRunner({
-  orchestratorPort: PORT,
-  ipcSecret: INTERNAL_IPC_SECRET
-});
+const analysisRunner = createAnalysisRunner();
 
 const analysisLogWriter = createAnalysisLogWriter({
   firestore,
@@ -365,6 +353,7 @@ const healthHandler = (_req, res) => {
     projectId: PROJECT_ID,
     bucket: BUCKET_NAME,
     gdbm: false,
+    workspaceOnly: true,
     engineBuildId: ENGINE_BUILD_ID
   });
 };
@@ -372,7 +361,6 @@ const healthHandler = (_req, res) => {
 app.get('/health', healthHandler);
 app.get('/api/analysis/health', healthHandler);
 
-app.use('/api/analysis-db', authenticateRequest, createAnalysisDbRouter({ store: analysisDbStore }));
 app.use(
   '/api/analysis',
   authenticateRequest,
@@ -412,7 +400,6 @@ if (require.main === module) {
 
 module.exports = {
   app,
-  analysisDbStore,
   analysisStateStore,
   analysisRunner,
   analysisLogWriter

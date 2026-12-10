@@ -80,9 +80,9 @@ test('translateForAnalysisSuite(molecules) produces uniform $$$$ SDF, chemkin.in
   assert.ok(!res.files['ButaneMols.sdf'].includes('M  END'));
   assert.ok(res.files['ButaneMols-chemkin.inp'].includes('Instance: 1 butane butane'));
   assert.ok(res.files['ButaneMols-chemkin.inp'].includes('oxygen-radical'));
-  assert.ok(res.prgScript.includes('ReadMol Molecule ButaneMols.sdf'));
+  assert.ok(res.prgScript.includes('ReadMol Molecule ButaneMols.sdf NoStore'));
   assert.ok(res.prgScript.includes('RunAlgorithm MoveIt 0'));
-  assert.ok(res.prgScript.includes('Store Molecule Molecule InstanceNameList'));
+  assert.ok(!res.prgScript.includes('Store Molecule'));
   assert.ok(res.report.thermoMatchedCount >= 8);
 });
 
@@ -171,21 +171,24 @@ test('translateForAnalysisSuite(mechanism_generated & mechanism_catalog) handles
   const alignedSdf = parseReactSdf(genRes.files['ButaneCyclic.sdf']);
   assert.equal(alignedThm.blocks.length, alignedSdf.records.length);
 
-  // Path B: Catalog (.rxn with multiplicity-scaled Forward A + ReadMech .mech)
-  const catRes = translateForAnalysisSuite({
-    objectType: 'mechanism_catalog',
-    rootName: 'ButaneCatalog',
+  // Reactions with bundled molecule SDF (workspace-only Option B: NoStore before ReadRxn)
+  const rxnRes = translateForAnalysisSuite({
+    objectType: 'reactions',
+    rootName: 'ButaneRxns',
     mechText,
-    sdfText,
-    thmText,
-    corrsText
+    sdfText
   });
-  // Multiplicity 6 * 4.17e12 = 2.502e13 for H-Abstraction-Oxygen-Primary[0]
-  assert.ok(catRes.files['ButaneCatalog.rxn'].includes('ButaneCatalog-H-Abstraction-Oxygen-Primary[0]  butane + oxygen = peroxyl-radical + 1-butyl-radical'));
-  assert.ok(catRes.files['ButaneCatalog.rxn'].includes('25020000000000') || catRes.files['ButaneCatalog.rxn'].includes('2.502e+13'));
-  assert.ok(catRes.files['ButaneCatalog.mech'].startsWith('ButaneCatalog\n'));
-  assert.ok(catRes.prgScript.includes('ReadRxn Reaction Molecule ButaneCatalog.rxn More'));
-  assert.ok(catRes.prgScript.includes('ReadMech Mechanisms ButaneCatalog.mech'));
+  assert.ok(rxnRes.files['ButaneRxns.rxn'].includes('ButaneRxns-H-Abstraction-Oxygen-Primary[0]  butane + oxygen = peroxyl-radical + 1-butyl-radical'));
+  assert.ok(rxnRes.files['ButaneRxns-molecules.sdf']);
+  assert.ok(rxnRes.prgScript.includes('ReadMol Molecule ButaneRxns-molecules.sdf NoStore'));
+  assert.ok(rxnRes.prgScript.includes('ReadRxn Reaction Molecule ButaneRxns.rxn More'));
+  assert.ok(!rxnRes.prgScript.includes('Store Molecule'));
+
+  // Removed legacy mechanism_catalog type is cleanly rejected
+  assert.throws(
+    () => translateForAnalysisSuite({ objectType: 'mechanism_catalog', mechText, sdfText }),
+    /Unsupported objectType/
+  );
 });
 
 test('translateForAnalysisSuite(reaction_patterns) handles DB patternsList + substructures sdfText', () => {
@@ -213,6 +216,6 @@ test('translateForAnalysisSuite(reaction_patterns) handles DB patternsList + sub
   assert.ok(res.report.extractedSubstructureCount > 0);
   assert.ok(res.files['DbPatterns_2-substructures.sdf']);
   assert.ok(res.files['DbPatterns_2.rxn'].includes('H-Abstraction-Test  methyl-radical + aldehyde-group = methane + acyl-radical'));
-  assert.ok(res.prgScript.includes('ReadMol Substructure DbPatterns_2-substructures.sdf'));
+  assert.ok(res.prgScript.includes('ReadMol Substructure DbPatterns_2-substructures.sdf NoStore'));
   assert.ok(res.prgScript.includes('ReadRxn Patterns SubStructure DbPatterns_2.rxn More'));
 });

@@ -14,7 +14,7 @@
 
 const crypto = require('crypto');
 const fs = require('fs');
-const { DEFAULT_SYSTEM_UID, getPersonalNamespaceUid } = require('./analysis-db-store');
+const { DEFAULT_SYSTEM_UID, getPersonalNamespaceUid } = require('./namespace-utils');
 
 function sanitizeSlug(raw, fieldName = 'id') {
   const clean = String(raw || '').trim();

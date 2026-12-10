@@ -63,19 +63,7 @@ rules_version = '2';
 //         - dayKey: string (YYYY-MM-DD) - UTC metering day key
 //         - totalWallSec / totalCpuSec / jobCount / peakMemoryMB / reactcloudWallSec / analysiscloudWallSec
 //         - lastJobAt / lastJobId / lastJobLabel / lastExitCode / lastTerminationReason / updatedAt
-//   - /analysis_db/{dbRoot}/items/{docId}: AnalysisSuite database records (replaces legacy libgdbm)
-//       Fields:
-//         - key: string (required, immutable, 1..256 chars) - Logical database key
-//         - dbRoot: string (required, immutable, matches {dbRoot}, 1..128 chars) - Database root name
-//         - dataType: int (required, >= 0) - C++ AnalysisSuite serialized data type ID
-//         - storage: string (required, 'inline' | 'gcs') - Payload storage mode
-//         - payload: bytes | null (required bytes <= 750 KiB when storage == 'inline'; null/absent when 'gcs')
-//         - gcsPath: string | null (required scoped path <= 1024 chars when storage == 'gcs'; null/absent when 'inline')
-//         - sizeBytes: int (required, >= 0, <= 100 MiB; matches payload.size() when inline) - Payload byte length
-//         - scope: string (required, immutable, 'personal' | 'system') - Tenant scope
-//         - engineBuildId: string | null (optional, <= 128 chars) - Engine build identifier
-//         - updatedAt: string (required, 1..64 chars) - Last update ISO 8601 timestamp string
-//         - updatedBy: string (required, 1..128 chars, == auth.uid for non-admins) - Last writer UID
+//   - /analysis_db/{allPaths=**}: DEPRECATED / RETIRED (explicitly denied; all client reads and writes forbidden — AnalysisSuite operates strictly in workspace-only .save snapshot mode)
 //   - /analysis_templates/{templateId}: Versioned AnalysisSuite v0 base-state templates (System + Personal)
 //       Fields:
 //         - templateId: string (required, immutable, matches {templateId}, 1..128 chars) - Template slug ID
@@ -172,7 +160,8 @@ rules_version = '2';
 //         - updatedAt: string - Last update ISO 8601 timestamp string
 //   Note: Special tenant IDs 'system' and 'user_default_local' hold shared reference
 //         catalog data (readable by all authorized users, writable only by admins).
-//         For analysis_db, 'UOqk0KtFtaXma5TGsi8Seh9RMbx1' is also a shared system baseline tenant
+//         For AnalysisSuite shared resources (analysis_templates, analysis_definitions),
+//         'UOqk0KtFtaXma5TGsi8Seh9RMbx1' is also a shared system baseline tenant
 //         (readable by all authorized users, writable only by admins), while
 //         'UOqk0KtFtaXma5TGsi8Seh9RMbx1_personal' is the admin's personal overlay namespace
 //         (also used as the System UID's personal namespace for temp_sessions).
@@ -450,79 +439,6 @@ service cloud.firestore {
     function isValidTenantPayload(uid, data) {
       return data.keys().size() <= 200 &&
              (!('userId' in data) || isAdmin() || data.userId == uid);
-    }
-
-    // Validate AnalysisSuite database item schema, storage invariants, scoping, and size limits
-    function isValidAnalysisDbItem(uid, dbRoot, docId, data) {
-      return data.keys().hasOnly([
-               'key',
-               'dbRoot',
-               'dataType',
-               'storage',
-               'payload',
-               'gcsPath',
-               'sizeBytes',
-               'scope',
-               'engineBuildId',
-               'updatedAt',
-               'updatedBy'
-             ]) &&
-             data.keys().hasAll([
-               'key',
-               'dbRoot',
-               'dataType',
-               'storage',
-               'sizeBytes',
-               'scope',
-               'updatedAt',
-               'updatedBy'
-             ]) &&
-             docId.size() > 0 &&
-             docId != '.' &&
-             docId != '..' &&
-             dbRoot.size() > 0 &&
-             dbRoot.size() <= 128 &&
-             dbRoot.matches('^[A-Za-z0-9._-]{1,128}$') &&
-             dbRoot != '.' &&
-             dbRoot != '..' &&
-             data.key is string &&
-             data.key.size() > 0 &&
-             data.key.size() <= 256 &&
-             data.dbRoot is string &&
-             data.dbRoot == dbRoot &&
-             data.dataType is int &&
-             data.dataType >= 0 &&
-             data.sizeBytes is int &&
-             data.sizeBytes >= 0 &&
-             data.sizeBytes <= 100 * 1024 * 1024 &&
-             (
-               (
-                 data.storage == 'inline' &&
-                 'payload' in data &&
-                 data.payload is bytes &&
-                 data.payload.size() <= 750 * 1024 &&
-                 data.sizeBytes == data.payload.size() &&
-                 (!('gcsPath' in data) || data.gcsPath == null)
-               ) ||
-               (
-                 data.storage == 'gcs' &&
-                 (!('payload' in data) || data.payload == null) &&
-                 'gcsPath' in data &&
-                 data.gcsPath is string &&
-                 data.gcsPath.size() > 0 &&
-                 data.gcsPath.size() <= 1024 &&
-                 data.gcsPath == ('users/' + uid + '/analysis-db-blobs/' + dbRoot + '/' + docId + '.bin')
-               )
-             ) &&
-             data.scope == (isAnalysisSystemTenant(uid) ? 'system' : 'personal') &&
-             isValidOptionalString(data, 'engineBuildId', 128) &&
-             data.updatedAt is string &&
-             data.updatedAt.size() > 0 &&
-             data.updatedAt.size() <= 64 &&
-             data.updatedBy is string &&
-             data.updatedBy.size() > 0 &&
-             data.updatedBy.size() <= 128 &&
-             (isAdmin() || data.updatedBy == request.auth.uid);
     }
 
     // Validate AnalysisSuite base-state template metadata, tenant scoping, and GCS path prefix
@@ -872,15 +788,9 @@ service cloud.firestore {
         }
       }
 
-      // Personal & System Baseline AnalysisSuite Databases (replaces legacy libgdbm)
-      match /analysis_db/{dbRoot}/items/{docId} {
-        allow read: if canReadAnalysisDb(uid);
-        allow create: if canWriteAnalysisDb(uid) &&
-                         isValidAnalysisDbItem(uid, dbRoot, docId, request.resource.data);
-        allow update: if canWriteAnalysisDb(uid) &&
-                         isValidAnalysisDbItem(uid, dbRoot, docId, request.resource.data) &&
-                         areImmutableFieldsUnchanged(['key', 'dbRoot', 'scope']);
-        allow delete: if canWriteAnalysisDb(uid);
+      // Deprecated AnalysisSuite analysis_db (retired in favor of workspace .save snapshots)
+      match /analysis_db/{allPaths=**} {
+        allow read, write: if false;
       }
 
       // Personal & System Baseline AnalysisSuite v0 Base-State Templates

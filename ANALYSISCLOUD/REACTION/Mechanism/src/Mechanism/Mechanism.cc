@@ -3965,35 +3965,17 @@ bool RxnDataGetGeneratedMechanism::ReadInMolecules(BaseDataSetOfInstances *insta
 	  
 	  Mechanism->addMolecule(simple->NameTag);
 	  moleculelist->AddKeyWord(simple->NameTag);
-	  if(MoleculeDBase->ElementExists(simple->NameTag)) {
-	      if(instancesclass->getDebugLevel() > 0)
-		cout << "Using Database Molecule Information: '" << simple->NameTag << "'" << endl;
-	      RxnDataSimpleMolecule *molecule = (RxnDataSimpleMolecule *) MoleculeClass->BaseDataObjectExample();
-	      MoleculeDBase->FetchElement(simple->NameTag,DBaseClass,(BaseDataObject *&) molecule);
-	      molecule->NameTag = MoleculeClass->GetNameInInstance();
-
-
-	      BaseDataString *cn = (BaseDataString *) molecule->RetrieveProperty(ChemkinName);
-	      if(cn == NULL) {
-		cerr << "In molecule: '" << molecule->NameTag << "' the chemkin name, '" << ChemkinName << "' was not found" << endl;
-	      } else {
-		cerr << "The chemkin name for '" << molecule->NameTag << "' is '" << cn->getString() << "'" << endl;
-	      }
-	      //StoreChemkinNameInMolecule(chemkin->getSpeciesName(), molecule, instance);
-	      //StoreThermoInMolecule(chemkin,molecule,instance);
-	      instance->AddObject(molecule);
-	      delete molecule;
-	  } else {
-	      if(instancesclass->getDebugLevel() > 0) {
-		cout << "Special Molecule to Mechanism: '" << simple->NameTag;
-	        cout << "' (" << chemkin->getSpeciesName() << ")" << endl;
-	      }
-	      StoreChemkinNameInMolecule(chemkin->getSpeciesName(), simple, instance);
-	      StoreThermoInMolecule(chemkin,simple,instance);
-	      Mechanism->AddObject(simple);
-	      simple->NameTag = MoleculeClass->GetNameInInstance();
-	      instance->AddObject(simple);
-	    }
+	  // Workspace-only mode: always populate species + thermo directly from
+	  // the transferred .sdf/.thm into workspace .save Instances (no external DB).
+	  if(instancesclass->getDebugLevel() > 0) {
+	    cout << "Loading Molecule to Mechanism Workspace: '" << simple->NameTag;
+	    cout << "' (" << chemkin->getSpeciesName() << ")" << endl;
+	  }
+	  StoreChemkinNameInMolecule(chemkin->getSpeciesName(), simple, instance);
+	  StoreThermoInMolecule(chemkin,simple,instance);
+	  Mechanism->AddObject(simple);
+	  simple->NameTag = MoleculeClass->GetNameInInstance();
+	  instance->AddObject(simple);
 	  Mechanism->addMoleculeSummary(molsum);
 	  molsum->NameTag = MOLECULE_SUMMARY_NAME;
 	  instance->AddObject(molsum);
@@ -6315,7 +6297,6 @@ int InputMechanism(ReactionSystemBase* sys)
 	      instance = (BaseDataInstance *) rxnsystem->Instances.GetInstance(simple->NameTag);
 	      simple->NameTag = simpleclass->getNameInInstance();
 	      instance->AddObject(simple);
-	      dbaseinfo->StoreElement(simple);
 	    }
 	  delete simple;
 	}
@@ -6406,7 +6387,9 @@ int MechanismReactionsAsInstances(ReactionSystemBase* sys)
 	    }
 	  else
 	    {
-	      cerr << "Failed to Fetch Element: " << rxnname << endl;
+	      cerr << "[WorkspaceError] Reaction '" << *name
+		   << "' does not exist in workspace .save Instances." << endl;
+	      result = 0;
 	    }
 	}
     }

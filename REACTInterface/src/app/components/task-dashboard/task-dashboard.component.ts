@@ -16,6 +16,7 @@ import { AuthService } from '../../services/auth.service';
 import { UserQuotaService } from '../../services/user-quota.service';
 import { UserQuotaDialogComponent } from '../user-quota-dialog/user-quota-dialog.component';
 import { GdprConsentDialogComponent } from '../gdpr-consent-dialog/gdpr-consent-dialog.component';
+import { HowToCiteDialogComponent } from '../how-to-cite-dialog/how-to-cite-dialog.component';
 import { TaskCategoryRegistry } from '../../services/task-category-registry.service';
 import { CatalogTask, TaskCategory } from '../../models/task-category.models';
 import { TaskListViewComponent } from '../task-list-view/task-list-view.component';
@@ -32,6 +33,7 @@ import { MechanismPathwayCreatorComponent } from '../mechanism-pathway-creator/m
 import { SearchStructureComponent } from '../search-structure/search-structure.component';
 import { AdministrationPanelComponent } from '../administration-panel/administration-panel.component';
 import { AnalysisTransferComponent } from '../analysis-transfer/analysis-transfer.component';
+import { AnalysisNativeImportComponent } from '../analysis-native-import/analysis-native-import.component';
 import { AnalysisMechanismPathsComponent } from '../analysis-mechanism-paths/analysis-mechanism-paths.component';
 import { AnalysisWorkspaceComponent } from '../analysis-workspace/analysis-workspace.component';
 import { AnalysisSetupComponent } from '../analysis-setup/analysis-setup.component';
@@ -66,6 +68,7 @@ import { AnalysisSetupComponent } from '../analysis-setup/analysis-setup.compone
     SearchStructureComponent,
     AdministrationPanelComponent,
     AnalysisTransferComponent,
+    AnalysisNativeImportComponent,
     AnalysisMechanismPathsComponent,
     AnalysisWorkspaceComponent,
     AnalysisSetupComponent
@@ -111,6 +114,13 @@ export class TaskDashboardComponent implements OnInit {
   public openQuotaDialog(): void {
     this.dialog.open(UserQuotaDialogComponent, {
       width: '680px',
+      maxWidth: '95vw'
+    });
+  }
+
+  public openHowToCiteDialog(): void {
+    this.dialog.open(HowToCiteDialogComponent, {
+      width: '660px',
       maxWidth: '95vw'
     });
   }
