@@ -132,6 +132,34 @@
   line-height: 1.35;
 }
 
+.target-primary-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin-bottom: 12px;
+  flex-wrap: nowrap;
+}
+
+.target-secondary-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.field-grow {
+  flex: 1 1 0;
+  min-width: 180px;
+}
+
+.field-exec-mode {
+  flex: 0 0 260px;
+  width: 260px;
+}
+
 .form-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
@@ -146,8 +174,9 @@
 .quick-create-toggle {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding-bottom: 18px;
+  gap: 4px;
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .quick-create-box {
@@ -156,13 +185,33 @@
   border-radius: 8px;
   padding: 14px;
   margin-bottom: 14px;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .quick-create-fields {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 12px;
   align-items: center;
+  width: 100%;
+}
+
+.quick-create-submit-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+@media (max-width: 960px) {
+  .target-primary-row,
+  .quick-create-fields {
+    flex-wrap: wrap;
+  }
+
+  .field-exec-mode {
+    flex: 1 1 240px;
+    width: auto;
+  }
 }
 
 .source-mode-row {

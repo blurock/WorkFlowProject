@@ -1,0 +1,968 @@
+<!-- ==========================================================================
+     REACTCLOUD & AnalysisSuite — Chemist's Guide to Cloud Storage & Workspaces
+     Elementor-Ready Self-Contained HTML + Scoped CSS + Inline Vector Diagram
+     Usage: Drag an "HTML" widget into Elementor and paste this entire file.
+     Zero external images or JavaScript required; all styles are strictly scoped
+     to .rc-storage-guide so they will not affect your WordPress theme.
+     ========================================================================== -->
+
+<style>
+  .rc-storage-guide {
+    --rcs-surface: #ffffff;
+    --rcs-bg: #f8fafc;
+    --rcs-ink: #0f172a;
+    --rcs-muted: #475569;
+    --rcs-subtle: #64748b;
+    --rcs-border: #e2e8f0;
+    --rcs-blue: #1d4ed8;
+    --rcs-blue-soft: #eff6ff;
+    --rcs-teal: #0f766e;
+    --rcs-teal-soft: #f0fdfa;
+    --rcs-purple: #6d28d9;
+    --rcs-purple-soft: #f5f3ff;
+    --rcs-amber: #b45309;
+    --rcs-amber-soft: #fffbeb;
+    --rcs-radius: 14px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+    color: var(--rcs-ink);
+    line-height: 1.65;
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 12px 16px 48px;
+    box-sizing: border-box;
+  }
+
+  .rc-storage-guide *,
+  .rc-storage-guide *::before,
+  .rc-storage-guide *::after {
+    box-sizing: border-box;
+  }
+
+  /* Hero */
+  .rc-storage-guide .rcs-hero {
+    background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 55%, #0f766e 100%);
+    color: #ffffff;
+    border-radius: 18px;
+    padding: 42px 36px;
+    margin-bottom: 32px;
+    box-shadow: 0 14px 32px rgba(15, 23, 42, 0.14);
+  }
+
+  .rc-storage-guide .rcs-eyebrow {
+    display: inline-block;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.16);
+    color: #e0f2fe;
+    margin-bottom: 14px;
+  }
+
+  .rc-storage-guide .rcs-hero h1 {
+    margin: 0 0 12px;
+    font-size: clamp(1.75rem, 3.2vw, 2.4rem);
+    line-height: 1.2;
+    font-weight: 800;
+    color: #ffffff;
+  }
+
+  .rc-storage-guide .rcs-hero p {
+    margin: 0 0 20px;
+    max-width: 780px;
+    font-size: 1.03rem;
+    color: #e2e8f0;
+  }
+
+  .rc-storage-guide .rcs-hero-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .rc-storage-guide .rcs-nav-pill {
+    display: inline-block;
+    padding: 8px 15px;
+    border-radius: 999px;
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    text-decoration: none;
+    transition: background-color 0.15s ease;
+  }
+
+  .rc-storage-guide .rcs-nav-pill:hover {
+    background: rgba(255, 255, 255, 0.24);
+  }
+
+  /* Section Headings */
+  .rc-storage-guide .rcs-section {
+    margin-bottom: 42px;
+  }
+
+  .rc-storage-guide .rcs-section-head {
+    margin-bottom: 18px;
+  }
+
+  .rc-storage-guide .rcs-section-head h2 {
+    margin: 0 0 6px;
+    font-size: 1.55rem;
+    font-weight: 750;
+    color: var(--rcs-ink);
+  }
+
+  .rc-storage-guide .rcs-section-head p {
+    margin: 0;
+    color: var(--rcs-muted);
+    font-size: 0.98rem;
+  }
+
+  /* Diagram Card */
+  .rc-storage-guide .rcs-diagram-card {
+    background: var(--rcs-surface);
+    border: 1.5px solid var(--rcs-border);
+    border-radius: 16px;
+    padding: 20px;
+    box-shadow: 0 6px 22px rgba(15, 23, 42, 0.05);
+  }
+
+  .rc-storage-guide .rcs-diagram-scroll {
+    overflow-x: auto;
+  }
+
+  .rc-storage-guide .rcs-diagram-svg {
+    width: 100%;
+    min-width: 720px;
+    height: auto;
+    display: block;
+  }
+
+  .rc-storage-guide .rcs-diagram-caption {
+    margin: 14px 0 0;
+    font-size: 0.88rem;
+    color: var(--rcs-subtle);
+    text-align: center;
+  }
+
+  /* Grid & Cards */
+  .rc-storage-guide .rcs-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+    gap: 18px;
+  }
+
+  .rc-storage-guide .rcs-grid-3 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 16px;
+  }
+
+  .rc-storage-guide .rcs-card {
+    background: var(--rcs-surface);
+    border: 1px solid var(--rcs-border);
+    border-radius: var(--rcs-radius);
+    padding: 22px;
+  }
+
+  .rc-storage-guide .rcs-card h3 {
+    margin: 0 0 8px;
+    font-size: 1.08rem;
+    font-weight: 750;
+    color: var(--rcs-ink);
+  }
+
+  .rc-storage-guide .rcs-card p,
+  .rc-storage-guide .rcs-card li {
+    font-size: 0.92rem;
+    color: var(--rcs-muted);
+  }
+
+  .rc-storage-guide .rcs-card ul {
+    margin: 8px 0 0;
+    padding-left: 18px;
+  }
+
+  .rc-storage-guide .rcs-card li {
+    margin-bottom: 6px;
+  }
+
+  .rc-storage-guide .rcs-tag {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    padding: 3px 9px;
+    border-radius: 999px;
+    margin-bottom: 10px;
+  }
+
+  .rc-storage-guide .rcs-tag-blue { background: #dbeafe; color: #1d4ed8; }
+  .rc-storage-guide .rcs-tag-teal { background: #ccfbf1; color: #0f766e; }
+  .rc-storage-guide .rcs-tag-amber { background: #fef3c7; color: #92400e; }
+  .rc-storage-guide .rcs-tag-purple { background: #ede9fe; color: #6d28d9; }
+  .rc-storage-guide .rcs-tag-slate { background: #e2e8f0; color: #334155; }
+
+  /* Object Chips */
+  .rc-storage-guide .rcs-object-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 14px;
+    margin-bottom: 20px;
+  }
+
+  .rc-storage-guide .rcs-obj-tile {
+    background: var(--rcs-surface);
+    border: 1px solid var(--rcs-border);
+    border-left: 4px solid var(--rcs-blue);
+    border-radius: 10px;
+    padding: 15px 16px;
+  }
+
+  .rc-storage-guide .rcs-obj-tile strong {
+    display: block;
+    font-size: 0.97rem;
+    color: var(--rcs-ink);
+    margin-bottom: 4px;
+  }
+
+  .rc-storage-guide .rcs-obj-tile span {
+    font-size: 0.88rem;
+    color: var(--rcs-muted);
+    display: block;
+  }
+
+  /* Tables */
+  .rc-storage-guide .rcs-table-wrap {
+    background: var(--rcs-surface);
+    border: 1px solid var(--rcs-border);
+    border-radius: var(--rcs-radius);
+    overflow-x: auto;
+  }
+
+  .rc-storage-guide .rcs-table {
+    width: 100%;
+    border-collapse: collapse;
+    min-width: 660px;
+    font-size: 0.91rem;
+  }
+
+  .rc-storage-guide .rcs-table th,
+  .rc-storage-guide .rcs-table td {
+    padding: 13px 15px;
+    text-align: left;
+    border-bottom: 1px solid var(--rcs-border);
+    vertical-align: top;
+  }
+
+  .rc-storage-guide .rcs-table thead th {
+    background: #f1f5f9;
+    color: #334155;
+    font-weight: 700;
+    font-size: 0.82rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .rc-storage-guide .rcs-table tbody tr:last-child td {
+    border-bottom: none;
+  }
+
+  .rc-storage-guide code {
+    background: #f1f5f9;
+    color: #0f172a;
+    padding: 2px 6px;
+    border-radius: 5px;
+    font-size: 0.86em;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  /* Callout Boxes */
+  .rc-storage-guide .rcs-callout {
+    border-radius: var(--rcs-radius);
+    padding: 18px 22px;
+    margin-top: 16px;
+    font-size: 0.93rem;
+  }
+
+  .rc-storage-guide .rcs-callout-teal {
+    background: var(--rcs-teal-soft);
+    border: 1px solid #99f6e4;
+    color: #115e59;
+  }
+
+  .rc-storage-guide .rcs-callout-purple {
+    background: var(--rcs-purple-soft);
+    border: 1px solid #ddd6fe;
+    color: #4c1d95;
+  }
+
+  .rc-storage-guide .rcs-callout-amber {
+    background: var(--rcs-amber-soft);
+    border: 1px solid #fde68a;
+    color: #78350f;
+  }
+
+  /* Workbench Timeline */
+  .rc-storage-guide .rcs-timeline {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 14px;
+    margin-top: 16px;
+  }
+
+  .rc-storage-guide .rcs-step {
+    background: var(--rcs-surface);
+    border: 1.5px solid #ddd6fe;
+    border-radius: 12px;
+    padding: 16px;
+  }
+
+  .rc-storage-guide .rcs-step-badge {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 800;
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: #ede9fe;
+    color: #5b21b6;
+    margin-bottom: 8px;
+  }
+
+  .rc-storage-guide .rcs-step h4 {
+    margin: 0 0 6px;
+    font-size: 0.98rem;
+    color: var(--rcs-ink);
+  }
+
+  .rc-storage-guide .rcs-step p {
+    margin: 0;
+    font-size: 0.88rem;
+    color: var(--rcs-muted);
+  }
+
+  /* FAQ */
+  .rc-storage-guide .rcs-faq {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .rc-storage-guide .rcs-faq details {
+    background: var(--rcs-surface);
+    border: 1px solid var(--rcs-border);
+    border-radius: 12px;
+    padding: 14px 18px;
+  }
+
+  .rc-storage-guide .rcs-faq summary {
+    cursor: pointer;
+    font-weight: 700;
+    font-size: 0.97rem;
+    color: var(--rcs-ink);
+    list-style: none;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .rc-storage-guide .rcs-faq summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .rc-storage-guide .rcs-faq summary::after {
+    content: "+";
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: var(--rcs-blue);
+    flex-shrink: 0;
+  }
+
+  .rc-storage-guide .rcs-faq details[open] summary::after {
+    content: "−";
+  }
+
+  .rc-storage-guide .rcs-faq details p {
+    margin: 10px 0 0;
+    font-size: 0.92rem;
+    color: var(--rcs-muted);
+  }
+
+  @media (max-width: 640px) {
+    .rc-storage-guide .rcs-hero {
+      padding: 28px 20px;
+    }
+    .rc-storage-guide .rcs-diagram-card {
+      padding: 12px;
+    }
+  }
+</style>
+
+<div class="rc-storage-guide">
+  <!-- HERO -->
+  <section class="rcs-hero">
+    <span class="rcs-eyebrow">Chemist's Guide &bull; How Your Data Is Organized</span>
+    <h1>Where Your Chemical Data Lives in REACT &amp; AnalysisSuite</h1>
+    <p>
+      You do not need a computer-science background to understand how REACT and AnalysisSuite store your work.
+      Think of your account as a digital chemistry laboratory with four clear spaces: a searchable
+      <strong>Chemical Catalog</strong>, a folder of downloadable <strong>Chemistry Files</strong>, an automatic
+      <strong>Lab Notebook of Run Logs</strong>, and dedicated <strong>AnalysisSuite Workbenches</strong>
+      where you load and analyze mechanisms.
+    </p>
+    <div class="rcs-hero-pills">
+      <a class="rcs-nav-pill" href="#rcs-diagram">Visual Map</a>
+      <a class="rcs-nav-pill" href="#rcs-react-objects">1. Chemical Objects (REACT)</a>
+      <a class="rcs-nav-pill" href="#rcs-react-files">2. Chemistry Files (.sdf, .mech, .thm)</a>
+      <a class="rcs-nav-pill" href="#rcs-logs">3. Execution Logs</a>
+      <a class="rcs-nav-pill" href="#rcs-analysis-workbench">4. AnalysisSuite Workspaces</a>
+    </div>
+  </section>
+
+  <!-- VISUAL ARCHITECTURE MAP (INLINE VECTOR SVG — CRISP ON ALL SCREENS, ZERO IMAGE UPLOADS) -->
+  <section class="rcs-section" id="rcs-diagram">
+    <div class="rcs-section-head">
+      <h2>Your Digital Chemistry Lab at a Glance</h2>
+      <p>
+        REACT stores your searchable chemical catalog, generated files, and run logs. Whenever you want to analyze
+        a mechanism or reaction set in depth, you transfer it onto a self-contained AnalysisSuite workbench.
+      </p>
+    </div>
+
+    <div class="rcs-diagram-card">
+      <div class="rcs-diagram-scroll">
+        <svg class="rcs-diagram-svg" viewBox="0 0 980 540" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Diagram showing REACT storage (System and Personal Chemical Catalogs, Temporary Scratch Bench, Saved Chemistry Files, and Execution Logs) transferring into an AnalysisSuite Project Workspace">
+          <defs>
+            <marker id="rcs-arrow-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#6d28d9" />
+            </marker>
+            <marker id="rcs-arrow-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f766e" />
+            </marker>
+            <marker id="rcs-arrow-slate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b" />
+            </marker>
+          </defs>
+
+          <!-- Outer Container: REACT (Left 62%) -->
+          <rect x="14" y="14" width="600" height="476" rx="16" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" />
+          <rect x="14" y="14" width="600" height="42" rx="16" fill="#1e3a8a" />
+          <rect x="14" y="38" width="600" height="18" fill="#1e3a8a" />
+          <text x="34" y="40" fill="#ffffff" font-size="15" font-weight="700" font-family="sans-serif">
+            REACT — Chemical Knowledge Base, Files &amp; Lab Notebook
+          </text>
+
+          <!-- Box 1: Structured Chemical Catalog (Firebase Objects) -->
+          <rect x="30" y="72" width="568" height="168" rx="12" fill="#ffffff" stroke="#93c5fd" stroke-width="1.5" />
+          <text x="46" y="96" fill="#1e3a8a" font-size="14" font-weight="700" font-family="sans-serif">
+            1. Searchable Chemical Catalog (Structured Objects)
+          </text>
+          <text x="46" y="114" fill="#64748b" font-size="11.5" font-family="sans-serif">
+            Shared Read-Only System Library  +  Your Private Writable Personal Catalog
+          </text>
+
+          <!-- Object Pills Row 1 -->
+          <rect x="46" y="128" width="170" height="42" rx="8" fill="#eff6ff" stroke="#bfdbfe" />
+          <text x="58" y="147" fill="#1e40af" font-size="12" font-weight="700" font-family="sans-serif">Molecules</text>
+          <text x="58" y="162" fill="#475569" font-size="10.5" font-family="sans-serif">2D/3D graphs, radicals, isomers</text>
+
+          <rect x="228" y="128" width="170" height="42" rx="8" fill="#eff6ff" stroke="#bfdbfe" />
+          <text x="240" y="147" fill="#1e40af" font-size="12" font-weight="700" font-family="sans-serif">Substructures</text>
+          <text x="240" y="162" fill="#475569" font-size="10.5" font-family="sans-serif">Functional groups &amp; motifs</text>
+
+          <rect x="410" y="128" width="172" height="42" rx="8" fill="#eff6ff" stroke="#bfdbfe" />
+          <text x="422" y="147" fill="#1e40af" font-size="12" font-weight="700" font-family="sans-serif">Reaction Patterns</text>
+          <text x="422" y="162" fill="#475569" font-size="10.5" font-family="sans-serif">Kinetic templates &amp; atom maps</text>
+
+          <!-- Object Pills Row 2 -->
+          <rect x="46" y="182" width="170" height="42" rx="8" fill="#f0fdfa" stroke="#99f6e4" />
+          <text x="58" y="201" fill="#0f766e" font-size="12" font-weight="700" font-family="sans-serif">Benson Tables</text>
+          <text x="58" y="216" fill="#475569" font-size="10.5" font-family="sans-serif">Cp, H, S group additivity data</text>
+
+          <rect x="228" y="182" width="170" height="42" rx="8" fill="#f0fdfa" stroke="#99f6e4" />
+          <text x="240" y="201" fill="#0f766e" font-size="12" font-weight="700" font-family="sans-serif">Pathways &amp; Path Sets</text>
+          <text x="240" y="216" fill="#475569" font-size="10.5" font-family="sans-serif">Multi-step generation recipes</text>
+
+          <!-- Temporary Scratch Bench -->
+          <rect x="410" y="182" width="172" height="42" rx="8" fill="#fffbeb" stroke="#f59e0b" stroke-dasharray="4 3" />
+          <text x="422" y="201" fill="#92400e" font-size="12" font-weight="700" font-family="sans-serif">Temp Scratch Bench</text>
+          <text x="422" y="216" fill="#92400e" font-size="10.5" font-family="sans-serif">Isolated intermediates (24h TTL)</text>
+
+          <!-- Box 2: Saved Chemistry Files -->
+          <rect x="30" y="256" width="320" height="218" rx="12" fill="#ffffff" stroke="#5eead4" stroke-width="1.5" />
+          <text x="46" y="280" fill="#0f766e" font-size="14" font-weight="700" font-family="sans-serif">
+            2. Saved Chemistry Files (Cloud Folder)
+          </text>
+          <text x="46" y="298" fill="#64748b" font-size="11.5" font-family="sans-serif">
+            Downloadable results &amp; uploads — never auto-pruned
+          </text>
+
+          <rect x="46" y="312" width="136" height="32" rx="6" fill="#f0fdfa" stroke="#99f6e4" />
+          <text x="56" y="332" fill="#115e59" font-size="11.5" font-weight="700" font-family="monospace">*.mech</text>
+          <text x="108" y="332" fill="#475569" font-size="10.5" font-family="sans-serif">Mechanisms</text>
+
+          <rect x="194" y="312" width="140" height="32" rx="6" fill="#f0fdfa" stroke="#99f6e4" />
+          <text x="204" y="332" fill="#115e59" font-size="11.5" font-weight="700" font-family="monospace">*.sdf</text>
+          <text x="248" y="332" fill="#475569" font-size="10.5" font-family="sans-serif">Structures</text>
+
+          <rect x="46" y="352" width="136" height="32" rx="6" fill="#f0fdfa" stroke="#99f6e4" />
+          <text x="56" y="372" fill="#115e59" font-size="11.5" font-weight="700" font-family="monospace">*.thm</text>
+          <text x="104" y="372" fill="#475569" font-size="10.5" font-family="sans-serif">NASA Thermo</text>
+
+          <rect x="194" y="352" width="140" height="32" rx="6" fill="#f0fdfa" stroke="#99f6e4" />
+          <text x="204" y="372" fill="#115e59" font-size="11.5" font-weight="700" font-family="monospace">*.corrs</text>
+          <text x="260" y="372" fill="#475569" font-size="10.5" font-family="sans-serif">Name Maps</text>
+
+          <rect x="46" y="392" width="288" height="32" rx="6" fill="#f8fafc" stroke="#cbd5e1" />
+          <text x="56" y="412" fill="#334155" font-size="11.5" font-weight="700" font-family="monospace">*.rxn / *.inp / *.zip</text>
+          <text x="208" y="412" fill="#475569" font-size="10.5" font-family="sans-serif">Uploads &amp; Backups</text>
+
+          <text x="46" y="454" fill="#0f766e" font-size="11" font-weight="600" font-family="sans-serif">
+            Ready to export to CHEMKIN, Cantera, or AnalysisSuite
+          </text>
+
+          <!-- Box 3: Execution Logs (Lab Notebook) -->
+          <rect x="366" y="256" width="232" height="218" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5" />
+          <text x="382" y="280" fill="#334155" font-size="14" font-weight="700" font-family="sans-serif">
+            3. Execution Logs
+          </text>
+          <text x="382" y="298" fill="#64748b" font-size="11.5" font-family="sans-serif">
+            Automated Lab Notebook
+          </text>
+
+          <rect x="382" y="314" width="200" height="58" rx="8" fill="#fffbeb" stroke="#fde68a" />
+          <text x="392" y="334" fill="#92400e" font-size="11.5" font-weight="700" font-family="sans-serif">Routine / Test Logs</text>
+          <text x="392" y="350" fill="#78350f" font-size="10.5" font-family="sans-serif">Kept 2–7 days; 1-click</text>
+          <text x="392" y="363" fill="#78350f" font-size="10.5" font-family="sans-serif">"Prune Old Logs" cleanup</text>
+
+          <rect x="382" y="384" width="200" height="72" rx="8" fill="#f1f5f9" stroke="#cbd5e1" />
+          <text x="392" y="404" fill="#1e293b" font-size="11.5" font-weight="700" font-family="sans-serif">Job History &amp; Audit</text>
+          <text x="392" y="420" fill="#475569" font-size="10.5" font-family="sans-serif">Inputs, stdout/stderr, timing</text>
+          <text x="392" y="434" fill="#475569" font-size="10.5" font-family="sans-serif">Pruning logs never deletes</text>
+          <text x="392" y="447" fill="#475569" font-size="10.5" font-family="sans-serif">saved mechanisms or catalog</text>
+
+          <!-- Transfer Bridge Arrow: REACT -> AnalysisSuite -->
+          <path d="M 614 215 L 678 215" stroke="#6d28d9" stroke-width="3" fill="none" marker-end="url(#rcs-arrow-purple)" />
+          <path d="M 350 360 L 642 360 L 642 232 L 678 232" stroke="#6d28d9" stroke-width="2.2" stroke-dasharray="5 3" fill="none" marker-end="url(#rcs-arrow-purple)" />
+          <rect x="620" y="160" width="60" height="44" rx="8" fill="#f5f3ff" stroke="#c4b5fd" />
+          <text x="650" y="179" text-anchor="middle" fill="#5b21b6" font-size="10" font-weight="700" font-family="sans-serif">Transfer</text>
+          <text x="650" y="193" text-anchor="middle" fill="#5b21b6" font-size="9.5" font-family="sans-serif">to Bench</text>
+
+          <!-- Outer Container: AnalysisSuite (Right 30%) -->
+          <rect x="686" y="14" width="280" height="476" rx="16" fill="#faf5ff" stroke="#c4b5fd" stroke-width="1.5" />
+          <rect x="686" y="14" width="280" height="42" rx="16" fill="#5b21b6" />
+          <rect x="686" y="38" width="280" height="18" fill="#5b21b6" />
+          <text x="704" y="40" fill="#ffffff" font-size="15" font-weight="700" font-family="sans-serif">
+            AnalysisSuite Workbench
+          </text>
+
+          <!-- Workspace Concept Box -->
+          <rect x="702" y="72" width="248" height="106" rx="12" fill="#ffffff" stroke="#ddd6fe" stroke-width="1.5" />
+          <text x="716" y="95" fill="#5b21b6" font-size="13.5" font-weight="700" font-family="sans-serif">
+            4. Self-Contained Project
+          </text>
+          <text x="716" y="113" fill="#475569" font-size="11" font-family="sans-serif">
+            No separate analysis database!
+          </text>
+          <text x="716" y="131" fill="#475569" font-size="11" font-family="sans-serif">
+            Upload mechanisms, molecules,
+          </text>
+          <text x="716" y="146" fill="#475569" font-size="11" font-family="sans-serif">
+            reactions, or native .inp/.sdf
+          </text>
+          <text x="716" y="161" fill="#475569" font-size="11" font-family="sans-serif">
+            files directly onto a workbench.
+          </text>
+
+          <!-- Versioned .save Snapshots -->
+          <rect x="702" y="194" width="248" height="160" rx="12" fill="#ffffff" stroke="#c4b5fd" stroke-width="1.5" />
+          <text x="716" y="217" fill="#5b21b6" font-size="13" font-weight="700" font-family="sans-serif">
+            Versioned Snapshots (.save)
+          </text>
+
+          <rect x="718" y="229" width="216" height="28" rx="6" fill="#f5f3ff" stroke="#ddd6fe" />
+          <text x="728" y="247" fill="#4c1d95" font-size="11" font-weight="700" font-family="sans-serif">v0 — Clean Base Template</text>
+
+          <line x1="826" y1="257" x2="826" y2="271" stroke="#8b5cf6" stroke-width="2" />
+
+          <rect x="718" y="271" width="216" height="28" rx="6" fill="#ede9fe" stroke="#a78bfa" />
+          <text x="728" y="289" fill="#4c1d95" font-size="11" font-weight="700" font-family="sans-serif">v1 — Mechanism / Species Loaded</text>
+
+          <line x1="826" y1="299" x2="826" y2="313" stroke="#8b5cf6" stroke-width="2" />
+
+          <rect x="718" y="313" width="216" height="28" rx="6" fill="#ddd6fe" stroke="#7c3aed" />
+          <text x="728" y="331" fill="#3b0764" font-size="11" font-weight="700" font-family="sans-serif">v2 — Refined State (Pin / Rollback)</text>
+
+          <!-- Analysis Outputs Box -->
+          <rect x="702" y="370" width="248" height="104" rx="12" fill="#ffffff" stroke="#ddd6fe" stroke-width="1.5" />
+          <text x="716" y="393" fill="#5b21b6" font-size="13" font-weight="700" font-family="sans-serif">
+            Interactive Analysis Tools
+          </text>
+          <text x="716" y="413" fill="#475569" font-size="11" font-family="sans-serif">&bull; Reaction Pathways &amp; Branches</text>
+          <text x="716" y="430" fill="#475569" font-size="11" font-family="sans-serif">&bull; Reaction Cycles &amp; Loops</text>
+          <text x="716" y="447" fill="#475569" font-size="11" font-family="sans-serif">&bull; Dead-Ends &amp; End Products</text>
+          <text x="716" y="464" fill="#475569" font-size="11" font-family="sans-serif">&bull; Experiment Mode (Read-Only)</text>
+
+          <!-- Legend Bar at Bottom -->
+          <rect x="14" y="502" width="952" height="30" rx="8" fill="#f1f5f9" stroke="#e2e8f0" />
+          <circle cx="38" cy="517" r="6" fill="#1d4ed8" />
+          <text x="50" y="521" fill="#334155" font-size="11" font-weight="600" font-family="sans-serif">Curated Reference (Read-Only)</text>
+
+          <circle cx="246" cy="517" r="6" fill="#0f766e" />
+          <text x="258" y="521" fill="#334155" font-size="11" font-weight="600" font-family="sans-serif">Your Permanent Personal Data</text>
+
+          <circle cx="456" cy="517" r="6" fill="#d97706" />
+          <text x="468" y="521" fill="#334155" font-size="11" font-weight="600" font-family="sans-serif">Temporary / Prunable (Scratch &amp; Routine Logs)</text>
+
+          <circle cx="748" cy="517" r="6" fill="#6d28d9" />
+          <text x="760" y="521" fill="#334155" font-size="11" font-weight="600" font-family="sans-serif">AnalysisSuite Workspace (.save)</text>
+        </svg>
+      </div>
+      <p class="rcs-diagram-caption">
+        <strong>Figure 1:</strong> Overview of how structured chemical catalogs, downloadable chemistry files, and run logs in REACT connect to versioned AnalysisSuite project workbenches.
+      </p>
+    </div>
+  </section>
+
+  <!-- SECTION 1: STRUCTURED OBJECTS IN REACT -->
+  <section class="rcs-section" id="rcs-react-objects">
+    <div class="rcs-section-head">
+      <h2>1. The REACT Chemical Catalog (Structured Chemical Objects)</h2>
+      <p>
+        Instead of hunting through raw text files, REACT stores individual chemical building blocks as searchable,
+        indexed entries in a cloud database. Each entry knows its name, unique ID, chemical graph, and classification.
+      </p>
+    </div>
+
+    <div class="rcs-object-grid">
+      <div class="rcs-obj-tile">
+        <strong>Molecules</strong>
+        <span>Complete chemical species with atom coordinates, bond orders, radical sites, and isomer classifications.</span>
+      </div>
+      <div class="rcs-obj-tile">
+        <strong>Substructures</strong>
+        <span>Reusable functional groups, reactive sites, and structural motifs (including meta-atoms like <code>R</code> or <code>Q</code>).</span>
+      </div>
+      <div class="rcs-obj-tile">
+        <strong>Reaction Patterns</strong>
+        <span>Elementary reaction templates defining reactant/product substructures, atom-to-atom correspondences, and kinetic parameters.</span>
+      </div>
+      <div class="rcs-obj-tile">
+        <strong>Benson Thermodynamic Tables</strong>
+        <span>Group-additivity contributions used to estimate molar heat capacities (C<sub>p</sub>), enthalpy (&Delta;H), and entropy (S).</span>
+      </div>
+      <div class="rcs-obj-tile">
+        <strong>Mechanism Pathways</strong>
+        <span>Ordered multi-step sequences of reaction pattern classes (for example, low-temperature alkane oxidation steps).</span>
+      </div>
+      <div class="rcs-obj-tile">
+        <strong>Mechanism Path Sets</strong>
+        <span>Named collections of pathways grouped together so you can generate or combine an entire combustion mechanism reproducibly.</span>
+      </div>
+    </div>
+
+    <div class="rcs-grid-3">
+      <div class="rcs-card">
+        <span class="rcs-tag rcs-tag-blue">Read-Only Baseline</span>
+        <h3>Shared System Catalog</h3>
+        <p>
+          A curated reference library of standard molecules, substructures, reaction patterns, Benson tables, and
+          published mechanism pathways. Every user can search and use these entries, but no user can accidentally
+          overwrite or break them.
+        </p>
+      </div>
+
+      <div class="rcs-card">
+        <span class="rcs-tag rcs-tag-teal">Private &amp; Writable</span>
+        <h3>Your Personal Catalog</h3>
+        <p>
+          Think of this as transparent tracing paper layered on top of the System textbook. Any new molecule, custom
+          reaction pattern, or modified rate parameter you store lives privately in your Personal space. Using the
+          toolbar switcher, you can view <strong>Combined</strong> (both together), <strong>Personal Only</strong>,
+          or <strong>System Only</strong>.
+        </p>
+      </div>
+
+      <div class="rcs-card">
+        <span class="rcs-tag rcs-tag-amber">Auto-Cleaned (24h)</span>
+        <h3>Temporary Scratch Bench</h3>
+        <p>
+          When you draw a molecule in Ketcher to test a reaction pattern — or generate intermediate radicals during
+          a multi-step pathway — REACT stages those molecules in an isolated <strong>Temporary Session</strong>.
+          They never clutter your permanent catalog and are automatically cleaned up when you finish or after 24 hours.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 2: CHEMISTRY FILES IN REACT -->
+  <section class="rcs-section" id="rcs-react-files">
+    <div class="rcs-section-head">
+      <h2>2. Chemistry Files Stored in REACT (<code>*.sdf</code>, <code>*.mech</code>, <code>*.thm</code>, etc.)</h2>
+      <p>
+        Whenever you generate a submechanism, combine mechanisms, upload structures, or export a database backup,
+        REACT saves the full chemistry files in your private cloud file folder so you can view, reuse, or download
+        them for external simulation codes (such as CHEMKIN or Cantera).
+      </p>
+    </div>
+
+    <div class="rcs-table-wrap">
+      <table class="rcs-table">
+        <thead>
+          <tr>
+            <th>File Type</th>
+            <th>What It Contains (In Chemistry Terms)</th>
+            <th>How You Use It</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>*.sdf</code></td>
+            <td>Standard MDL V2000 structure file containing atom positions, bonds, radical sites, and species names.</td>
+            <td>Import/export molecules or substructures, inspect 2D structures in Ketcher, or transfer species into AnalysisSuite.</td>
+          </tr>
+          <tr>
+            <td><code>*.mech</code></td>
+            <td>Generated or combined reaction mechanism listing reaction classes, elementary reactions, multiplicities, and Arrhenius parameters.</td>
+            <td>Inspect generated pathways, combine submechanisms into a unified fuel mechanism, download, or transfer into AnalysisSuite for graph analysis.</td>
+          </tr>
+          <tr>
+            <td><code>*.thm</code></td>
+            <td>CHEMKIN-format NASA-7 thermodynamic polynomials (low- and high-temperature coefficients plus elemental composition).</td>
+            <td>Paired automatically with <code>*.mech</code> and <code>*.sdf</code> for thermodynamic analysis and external kinetic solvers.</td>
+          </tr>
+          <tr>
+            <td><code>*.corrs</code></td>
+            <td>Species name correspondence table linking readable REACT names (e.g. <code>peroxyl-radical</code>) to compact CHEMKIN names (e.g. <code>HO2</code>).</td>
+            <td>Ensures thermodynamic blocks and reaction equations stay accurately matched when exporting or transferring to AnalysisSuite.</td>
+          </tr>
+          <tr>
+            <td><code>*.rxn</code></td>
+            <td>Reaction pattern or elementary reaction definition files (reactants, products, atom mappings, and rate expressions).</td>
+            <td>Import custom reaction patterns into REACT or load reaction sets directly into an AnalysisSuite workspace.</td>
+          </tr>
+          <tr>
+            <td><code>*.lst</code> / <code>*.inp</code> / <code>*.zip</code></td>
+            <td>Pathway recipe lists, native AnalysisSuite input files, and full catalog dump/recovery archives.</td>
+            <td>Reproduce multi-step workflows, share datasets with colleagues, or keep a local archive of your entire Personal Catalog.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="rcs-callout rcs-callout-teal">
+      <strong>Permanent Until You Delete Them:</strong> Saved mechanisms (including their full bundle of
+      <code>.mech</code>, <code>.sdf</code>, <code>.thm</code>, and <code>.corrs</code> files) and your personal
+      catalog records remain safely stored in your account until you explicitly delete them.
+    </div>
+  </section>
+
+  <!-- SECTION 3: EXECUTION LOGS -->
+  <section class="rcs-section" id="rcs-logs">
+    <div class="rcs-section-head">
+      <h2>3. Execution Logs (Your Automatic Lab Notebook)</h2>
+      <p>
+        Every time REACT or AnalysisSuite executes a task, it records an execution log capturing the date,
+        command parameters, console output, and links to any files produced.
+      </p>
+    </div>
+
+    <div class="rcs-grid-2">
+      <div class="rcs-card">
+        <span class="rcs-tag rcs-tag-amber">Short Retention (2–7 Days)</span>
+        <h3>Routine &amp; Read-Only Test Logs</h3>
+        <p>
+          Everyday inspections — such as printing catalog lists, testing a single reaction pattern on a scratch
+          molecule, or running a dry-run path search — create read-only logs. Because these accumulate quickly,
+          they are retained for <strong>2–7 days</strong> (depending on your account tier) and can be cleared with
+          one click whenever the Dashboard shows the <strong>Prune Old Logs</strong> prompt.
+        </p>
+      </div>
+
+      <div class="rcs-card">
+        <span class="rcs-tag rcs-tag-slate">Audit Trail</span>
+        <h3>Database-Modifying &amp; Mechanism Generation Logs</h3>
+        <p>
+          Runs that store new molecules/patterns, generate mechanisms, or commit AnalysisSuite workspace snapshots
+          are organized by date and category in your <strong>Execution Logs</strong> viewer so you can trace exactly
+          how a result was obtained — and inspect any warnings or errors if a run failed.
+        </p>
+      </div>
+    </div>
+
+    <div class="rcs-callout rcs-callout-amber">
+      <strong>Important Reassurance:</strong> Pruning or deleting old execution logs <strong>never</strong> deletes
+      your saved mechanisms, personal molecules, reaction patterns, or AnalysisSuite workspaces. It only removes
+      the historical console transcripts of past runs.
+    </div>
+  </section>
+
+  <!-- SECTION 4: ANALYSISSUITE WORKSPACES -->
+  <section class="rcs-section" id="rcs-analysis-workbench">
+    <div class="rcs-section-head">
+      <h2>4. AnalysisSuite: Self-Contained Project Workspaces (<code>.save</code>)</h2>
+      <p>
+        Whereas REACT is your long-term chemical library, <strong>AnalysisSuite is your analysis workbench</strong>.
+        AnalysisSuite does not maintain a second global chemical database — instead, everything being analyzed lives
+        inside a private, self-contained <strong>Project Workspace</strong>.
+      </p>
+    </div>
+
+    <div class="rcs-timeline">
+      <div class="rcs-step">
+        <span class="rcs-step-badge">Step 1 &bull; v0</span>
+        <h4>Start from a Clean Base Template</h4>
+        <p>
+          Create a new Project from a published <code>v0</code> base template (which simply initializes the chemical
+          classes and analysis algorithms — no molecules or reactions yet).
+        </p>
+      </div>
+
+      <div class="rcs-step">
+        <span class="rcs-step-badge">Step 2 &bull; v1</span>
+        <h4>Upload / Transfer Data onto the Workbench</h4>
+        <p>
+          Use <strong>Transfer to AnalysisSuite</strong> to load a REACT generated/combined mechanism, molecules,
+          substructures, reactions, or patterns — or use <strong>Import Native Files</strong> for native
+          <code>.sdf</code> / <code>.inp</code> / <code>.rxn</code> sets. Everything is saved straight into the
+          workspace <code>.save</code> snapshot.
+        </p>
+      </div>
+
+      <div class="rcs-step">
+        <span class="rcs-step-badge">Step 3 &bull; Analyze</span>
+        <h4>Explore Paths, Cycles &amp; Dead Ends</h4>
+        <p>
+          Run interactive analyses (such as <strong>Find Mechanism Paths</strong>) directly against the loaded
+          workspace. Because everything is already inside the <code>.save</code> file, analyses are fast,
+          self-contained, and completely reproducible.
+        </p>
+      </div>
+
+      <div class="rcs-step">
+        <span class="rcs-step-badge">Step 4 &bull; Versions</span>
+        <h4>Experiment, Pin, or Roll Back Safely</h4>
+        <p>
+          Use <strong>Experiment</strong> mode for read-only tests without saving, <strong>Operate</strong> mode
+          to save a new checkpoint (<code>v1 &rarr; v2</code>), <strong>Pin</strong> key milestones, or
+          <strong>Roll Back</strong> to an earlier version anytime.
+        </p>
+      </div>
+    </div>
+
+    <div class="rcs-callout rcs-callout-purple">
+      <strong>Why This Matters for Chemists:</strong> Every AnalysisSuite project is completely isolated from your
+      REACT catalog and from your other projects. You can load a hexane mechanism into Project A and a hexadecane
+      mechanism into Project B, compare them, or discard an experimental branch without ever risking your REACT
+      database.
+    </div>
+  </section>
+
+  <!-- SECTION 5: QUICK SUMMARY TABLE -->
+  <section class="rcs-section" id="rcs-summary">
+    <div class="rcs-section-head">
+      <h2>Quick Summary: Where Does Everything Go?</h2>
+    </div>
+
+    <div class="rcs-table-wrap">
+      <table class="rcs-table">
+        <thead>
+          <tr>
+            <th>Item</th>
+            <th>Where It Lives</th>
+            <th>Who Can See It</th>
+            <th>Retention</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>System Reference Molecules, Patterns &amp; Pathways</strong></td>
+            <td>REACT System Catalog</td>
+            <td>All signed-in users (read-only)</td>
+            <td>Permanent reference library</td>
+          </tr>
+          <tr>
+            <td><strong>Your Molecules, Substructures, Patterns &amp; Pathways</strong></td>
+            <td>REACT Personal Catalog</td>
+            <td>Only you</td>
+            <td>Permanent until you delete</td>
+          </tr>
+          <tr>
+            <td><strong>Temporary / Scratch Molecules</strong></td>
+            <td>REACT Isolated Temp Session</td>
+            <td>Only you</td>
+            <td>Auto-cleaned after 24 hours</td>
+          </tr>
+          <tr>
+            <td><strong>Saved Mechanism Files (<code>.mech</code>, <code>.sdf</code>, <code>.thm</code>, <code>.corrs</code>)</strong></td>
+            <td>REACT Cloud File Folder</td>
+            <td>Only you (System mechanisms read-only to all)</td>
+            <td>Permanent until you delete</td>
+          </tr>
+          <tr>
+            <td><strong>Routine / Read-Only Run Logs</strong></td>
+            <td>Execution Logs (Lab Notebook)</td>
+            <td>Only you</td>
+            <td>2–7 days + 1-click prune</td>
+          </tr>
+          <tr>
+            <td><strong>AnalysisSuite Projects &amp; <code>.save</code> Checkpoints</strong></td>
+            <td>AnalysisSuite Project Workspace</td>
+            <td>Only you</td>
+            <td>Permanent until you delete or prune unpinned versions</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- SECTION 6: CHEMIST'S FAQ -->
+  <section class="rcs-section" id="rcs-faq">
+    <div class="rcs-section-head">
+      <h2>Common Questions</h2>
+    </div>
+
+    <div class="rcs-faq">
+      <details>
+        <summary>If I add a molecule or modify a reaction pattern in REACT, do other users see my changes?</summary>
+        <p>
+          No. Everything you create or edit is stored strictly in your private Personal Catalog. Other users only see
+          the curated System Catalog and their own private workspaces.
+        </p>
+      </details>
+
+      <details>
+        <summary>If I leave the page while testing a reaction pattern, do temporary molecules pollute my database?</summary>
+        <p>
+          No. Temporary molecules are stored in a separate scratch space (never mixed into your permanent Molecules
+          catalog) and are automatically swept away after 24 hours of inactivity. If you want to keep a generated
+          species permanently, you explicitly save it into your catalog.
+        </p>
+      </details>
+
+      <details>
+        <summary>Why do I "Transfer" a mechanism from REACT to AnalysisSuite instead of opening it directly?</summary>
+        <p>
+          REACT is optimized for storing, editing, and generating chemical building blocks, whereas AnalysisSuite
+          runs deep graph and kinetic algorithms on a self-contained snapshot (<code>.save</code>). Transferring
+          bundles your chosen mechanism, structures, and NASA thermodynamics onto a clean workbench where you can
+          run repeated path/cycle searches and experiments without altering your REACT database.
+        </p>
+      </details>
+
+      <details>
+        <summary>Can I download my work to use offline or in another software package?</summary>
+        <p>
+          Yes. You can download individual <code>.mech</code>, <code>.sdf</code>, <code>.thm</code>, and
+          <code>.corrs</code> files directly from your saved mechanisms, export your Personal Catalog as JSON or
+          ASCII ZIP archives, or download a complete portable copy of your account via <strong>Export My Data</strong>.
+        </p>
+      </details>
+    </div>
+  </section>
+</div>

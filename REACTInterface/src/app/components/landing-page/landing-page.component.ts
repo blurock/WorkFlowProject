@@ -152,6 +152,16 @@ export class LandingPageComponent {
     this.router.navigate(['/dashboard']);
   }
 
+  public scrollToSection(sectionId: string): void {
+    if (typeof document === 'undefined') {
+      return;
+    }
+    const target = document.getElementById(sectionId);
+    if (target) {
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+
   private formatFirebaseError(err: any): string {
     const code = err?.code || '';
     if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {

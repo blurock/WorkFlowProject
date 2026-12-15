@@ -1,0 +1,937 @@
+<!-- ==========================================================================
+     REACTCLOUD & AnalysisSuite — User Account Levels, Quotas & Usage Guide
+     Elementor-Ready Self-Contained HTML + Scoped CSS Snippet
+     Usage: Drag an "HTML" widget into Elementor and paste this entire file.
+     Zero external JS required; all styles are strictly scoped to .rc-tier-guide
+     so they will not affect your WordPress theme header, footer, or typography.
+     ========================================================================== -->
+
+<style>
+  .rc-tier-guide {
+    --rc-bg: #f8fafc;
+    --rc-surface: #ffffff;
+    --rc-ink: #0f172a;
+    --rc-muted: #475569;
+    --rc-subtle: #64748b;
+    --rc-border: #e2e8f0;
+    --rc-primary: #1d4ed8;
+    --rc-primary-soft: #eff6ff;
+    --rc-accent: #0f766e;
+    --rc-accent-soft: #f0fdfa;
+    --rc-amber: #b45309;
+    --rc-amber-soft: #fffbeb;
+    --rc-radius: 14px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+    color: var(--rc-ink);
+    line-height: 1.65;
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 12px 16px 48px;
+    box-sizing: border-box;
+  }
+
+  .rc-tier-guide *,
+  .rc-tier-guide *::before,
+  .rc-tier-guide *::after {
+    box-sizing: border-box;
+  }
+
+  /* Hero */
+  .rc-tier-guide .rc-hero {
+    background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 60%, #0f766e 100%);
+    color: #ffffff;
+    border-radius: 18px;
+    padding: 44px 36px;
+    margin-bottom: 32px;
+    box-shadow: 0 14px 32px rgba(15, 23, 42, 0.14);
+  }
+
+  .rc-tier-guide .rc-hero-eyebrow {
+    display: inline-block;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.16);
+    color: #e0f2fe;
+    margin-bottom: 14px;
+  }
+
+  .rc-tier-guide .rc-hero h1 {
+    margin: 0 0 12px;
+    font-size: clamp(1.75rem, 3.2vw, 2.45rem);
+    line-height: 1.2;
+    font-weight: 800;
+    color: #ffffff;
+  }
+
+  .rc-tier-guide .rc-hero p {
+    margin: 0 0 22px;
+    max-width: 760px;
+    font-size: 1.03rem;
+    color: #e2e8f0;
+  }
+
+  .rc-tier-guide .rc-hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .rc-tier-guide .rc-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 11px 20px;
+    border-radius: 10px;
+    font-weight: 600;
+    font-size: 0.95rem;
+    text-decoration: none;
+    transition: transform 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+  }
+
+  .rc-tier-guide .rc-btn-primary {
+    background: #ffffff;
+    color: #0f172a;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  }
+
+  .rc-tier-guide .rc-btn-primary:hover {
+    background: #f1f5f9;
+    transform: translateY(-1px);
+  }
+
+  .rc-tier-guide .rc-btn-ghost {
+    background: rgba(255, 255, 255, 0.12);
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+  }
+
+  .rc-tier-guide .rc-btn-ghost:hover {
+    background: rgba(255, 255, 255, 0.2);
+  }
+
+  /* Section Headings */
+  .rc-tier-guide .rc-section {
+    margin-bottom: 40px;
+  }
+
+  .rc-tier-guide .rc-section-head {
+    margin-bottom: 18px;
+  }
+
+  .rc-tier-guide .rc-section-head h2 {
+    margin: 0 0 6px;
+    font-size: 1.55rem;
+    font-weight: 750;
+    color: var(--rc-ink);
+  }
+
+  .rc-tier-guide .rc-section-head p {
+    margin: 0;
+    color: var(--rc-muted);
+    font-size: 0.98rem;
+  }
+
+  /* Quick Start Strip */
+  .rc-tier-guide .rc-steps-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 16px;
+  }
+
+  .rc-tier-guide .rc-step-card {
+    background: var(--rc-surface);
+    border: 1px solid var(--rc-border);
+    border-radius: var(--rc-radius);
+    padding: 20px;
+  }
+
+  .rc-tier-guide .rc-step-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: var(--rc-primary-soft);
+    color: var(--rc-primary);
+    font-weight: 800;
+    font-size: 0.88rem;
+    margin-bottom: 10px;
+  }
+
+  .rc-tier-guide .rc-step-card h3 {
+    margin: 0 0 6px;
+    font-size: 1.02rem;
+    font-weight: 700;
+    color: var(--rc-ink);
+  }
+
+  .rc-tier-guide .rc-step-card p {
+    margin: 0;
+    font-size: 0.9rem;
+    color: var(--rc-muted);
+  }
+
+  /* Tier Cards */
+  .rc-tier-guide .rc-tiers-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+    gap: 20px;
+    margin-bottom: 24px;
+  }
+
+  .rc-tier-guide .rc-tier-card {
+    background: var(--rc-surface);
+    border: 1.5px solid var(--rc-border);
+    border-radius: 16px;
+    padding: 26px 24px;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
+  }
+
+  .rc-tier-guide .rc-tier-card.rc-tier-featured {
+    border-color: var(--rc-primary);
+    box-shadow: 0 10px 28px rgba(29, 78, 216, 0.12);
+  }
+
+  .rc-tier-guide .rc-tier-badge {
+    display: inline-block;
+    align-self: flex-start;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    padding: 4px 10px;
+    border-radius: 999px;
+    margin-bottom: 12px;
+  }
+
+  .rc-tier-guide .rc-badge-free {
+    background: #e2e8f0;
+    color: #334155;
+  }
+
+  .rc-tier-guide .rc-badge-academic {
+    background: #dbeafe;
+    color: #1d4ed8;
+  }
+
+  .rc-tier-guide .rc-badge-contract {
+    background: #fef3c7;
+    color: #92400e;
+  }
+
+  .rc-tier-guide .rc-tier-card h3 {
+    margin: 0 0 6px;
+    font-size: 1.28rem;
+    font-weight: 800;
+    color: var(--rc-ink);
+  }
+
+  .rc-tier-guide .rc-tier-price {
+    font-size: 0.92rem;
+    font-weight: 600;
+    color: var(--rc-subtle);
+    margin: 0 0 14px;
+  }
+
+  .rc-tier-guide .rc-tier-desc {
+    font-size: 0.92rem;
+    color: var(--rc-muted);
+    margin: 0 0 16px;
+  }
+
+  .rc-tier-guide .rc-tier-list {
+    list-style: none;
+    padding: 0;
+    margin: 0 0 18px;
+    flex: 1;
+  }
+
+  .rc-tier-guide .rc-tier-list li {
+    position: relative;
+    padding-left: 22px;
+    margin-bottom: 8px;
+    font-size: 0.9rem;
+    color: #1e293b;
+  }
+
+  .rc-tier-guide .rc-tier-list li::before {
+    content: "✓";
+    position: absolute;
+    left: 0;
+    top: 0;
+    color: var(--rc-accent);
+    font-weight: 800;
+  }
+
+  .rc-tier-guide .rc-tier-foot {
+    padding-top: 14px;
+    border-top: 1px solid var(--rc-border);
+    font-size: 0.85rem;
+    color: var(--rc-subtle);
+  }
+
+  /* Comparison Table */
+  .rc-tier-guide .rc-table-wrap {
+    background: var(--rc-surface);
+    border: 1px solid var(--rc-border);
+    border-radius: var(--rc-radius);
+    overflow-x: auto;
+  }
+
+  .rc-tier-guide .rc-table {
+    width: 100%;
+    border-collapse: collapse;
+    min-width: 640px;
+    font-size: 0.92rem;
+  }
+
+  .rc-tier-guide .rc-table th,
+  .rc-tier-guide .rc-table td {
+    padding: 13px 16px;
+    text-align: left;
+    border-bottom: 1px solid var(--rc-border);
+  }
+
+  .rc-tier-guide .rc-table thead th {
+    background: #f1f5f9;
+    color: #334155;
+    font-weight: 700;
+    font-size: 0.84rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .rc-tier-guide .rc-table tbody tr:last-child td {
+    border-bottom: none;
+  }
+
+  .rc-tier-guide .rc-table tbody td:first-child {
+    font-weight: 600;
+    color: var(--rc-ink);
+  }
+
+  /* Info Cards Grid */
+  .rc-tier-guide .rc-info-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+    gap: 18px;
+  }
+
+  .rc-tier-guide .rc-info-card {
+    background: var(--rc-surface);
+    border: 1px solid var(--rc-border);
+    border-radius: var(--rc-radius);
+    padding: 22px;
+  }
+
+  .rc-tier-guide .rc-info-card h3 {
+    margin: 0 0 8px;
+    font-size: 1.08rem;
+    font-weight: 700;
+    color: var(--rc-ink);
+  }
+
+  .rc-tier-guide .rc-info-card p,
+  .rc-tier-guide .rc-info-card li {
+    font-size: 0.92rem;
+    color: var(--rc-muted);
+  }
+
+  .rc-tier-guide .rc-info-card ul {
+    margin: 8px 0 0;
+    padding-left: 18px;
+  }
+
+  .rc-tier-guide .rc-info-card li {
+    margin-bottom: 6px;
+  }
+
+  /* Callout Boxes */
+  .rc-tier-guide .rc-callout {
+    border-radius: var(--rc-radius);
+    padding: 18px 22px;
+    margin-top: 16px;
+    font-size: 0.93rem;
+  }
+
+  .rc-tier-guide .rc-callout-info {
+    background: var(--rc-primary-soft);
+    border: 1px solid #bfdbfe;
+    color: #1e3a8a;
+  }
+
+  .rc-tier-guide .rc-callout-amber {
+    background: var(--rc-amber-soft);
+    border: 1px solid #fde68a;
+    color: #78350f;
+  }
+
+  .rc-tier-guide .rc-callout strong {
+    color: inherit;
+  }
+
+  /* Native HTML Accordion FAQ (No JS Needed) */
+  .rc-tier-guide .rc-faq {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .rc-tier-guide .rc-faq details {
+    background: var(--rc-surface);
+    border: 1px solid var(--rc-border);
+    border-radius: 12px;
+    padding: 14px 18px;
+  }
+
+  .rc-tier-guide .rc-faq summary {
+    cursor: pointer;
+    font-weight: 700;
+    font-size: 0.98rem;
+    color: var(--rc-ink);
+    list-style: none;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .rc-tier-guide .rc-faq summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .rc-tier-guide .rc-faq summary::after {
+    content: "+";
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: var(--rc-primary);
+    flex-shrink: 0;
+  }
+
+  .rc-tier-guide .rc-faq details[open] summary::after {
+    content: "−";
+  }
+
+  .rc-tier-guide .rc-faq details p {
+    margin: 10px 0 0;
+    font-size: 0.92rem;
+    color: var(--rc-muted);
+  }
+
+  .rc-tier-guide code {
+    background: #f1f5f9;
+    color: #0f172a;
+    padding: 2px 6px;
+    border-radius: 5px;
+    font-size: 0.86em;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  /* Footer CTA */
+  .rc-tier-guide .rc-footer-cta {
+    background: #f1f5f9;
+    border: 1px solid var(--rc-border);
+    border-radius: 16px;
+    padding: 28px 26px;
+    text-align: center;
+  }
+
+  .rc-tier-guide .rc-footer-cta h3 {
+    margin: 0 0 8px;
+    font-size: 1.2rem;
+    color: var(--rc-ink);
+  }
+
+  .rc-tier-guide .rc-footer-cta p {
+    margin: 0 0 16px;
+    font-size: 0.94rem;
+    color: var(--rc-muted);
+  }
+
+  .rc-tier-guide .rc-footer-cta a.rc-link-btn {
+    display: inline-block;
+    background: var(--rc-primary);
+    color: #ffffff;
+    text-decoration: none;
+    padding: 11px 22px;
+    border-radius: 10px;
+    font-weight: 600;
+    font-size: 0.94rem;
+  }
+
+  .rc-tier-guide .rc-footer-cta a.rc-link-btn:hover {
+    background: #1e40af;
+  }
+
+  @media (max-width: 640px) {
+    .rc-tier-guide .rc-hero {
+      padding: 28px 20px;
+    }
+  }
+</style>
+
+<div class="rc-tier-guide">
+  <!-- 1. HERO -->
+  <section class="rc-hero">
+    <span class="rc-hero-eyebrow">REACTCLOUD &amp; AnalysisSuite &bull; User Guide</span>
+    <h1>Account Levels, Compute Allocations &amp; Fair-Use Limits</h1>
+    <p>
+      REACTCLOUD and AnalysisSuite provide free, self-service cloud access for combustion kinetics,
+      automated reaction mechanism generation, Benson thermodynamics, and bipartite mechanism graph analysis.
+      To keep the platform fast, sustainable, and open to everyone, compute time, memory, and storage are
+      managed through transparent account tiers.
+    </p>
+    <div class="rc-hero-actions">
+      <a class="rc-btn rc-btn-primary" href="https://blurock-database.web.app" target="_blank" rel="noopener">
+        Open REACTInterface
+      </a>
+      <a class="rc-btn rc-btn-ghost" href="#rc-tiers">Compare Account Levels</a>
+      <a class="rc-btn rc-btn-ghost" href="#rc-safeguards">Long-Running Jobs &amp; Checkpoints</a>
+    </div>
+  </section>
+
+  <!-- 2. GETTING STARTED -->
+  <section class="rc-section" id="rc-getting-started">
+    <div class="rc-section-head">
+      <h2>Getting Started in 4 Simple Steps</h2>
+      <p>Sign in with your existing academic or developer identity — no credit card or payment setup is required.</p>
+    </div>
+
+    <div class="rc-steps-grid">
+      <div class="rc-step-card">
+        <span class="rc-step-num">1</span>
+        <h3>Sign In Securely</h3>
+        <p>
+          Authenticate using <strong>Google</strong>, <strong>GitHub</strong>, or <strong>Email &amp; Password</strong>.
+          Every account gets its own isolated personal workspace plus read-only access to the curated System Catalog.
+        </p>
+      </div>
+
+      <div class="rc-step-card">
+        <span class="rc-step-num">2</span>
+        <h3>Verify Your Email</h3>
+        <p>
+          You can browse system catalogs immediately. Verifying your email address unlocks compute jobs
+          (mechanism generation, reaction testing, and AnalysisSuite runs) on the <strong>Free Tier</strong>.
+        </p>
+      </div>
+
+      <div class="rc-step-card">
+        <span class="rc-step-num">3</span>
+        <h3>Confirm Terms &amp; Profile</h3>
+        <p>
+          On first login, confirm the Privacy Policy &amp; Terms of Service and optionally enter your
+          <strong>Affiliation</strong> and <strong>Research Purpose</strong> (helpful if you later request higher limits).
+        </p>
+      </div>
+
+      <div class="rc-step-card">
+        <span class="rc-step-num">4</span>
+        <h3>Monitor or Upgrade Anytime</h3>
+        <p>
+          Click the live <strong>Quota Pill</strong> in the Dashboard toolbar to inspect daily/monthly compute,
+          peak RAM, storage usage, or submit a one-click request for Academic or Contract limits.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. ACCOUNT TIERS & LIMITS -->
+  <section class="rc-section" id="rc-tiers">
+    <div class="rc-section-head">
+      <h2>Account Levels &amp; Resource Allocations</h2>
+      <p>
+        Every user starts on the verified <strong>Free Tier</strong>. Researchers and industrial teams needing
+        larger fuel mechanisms (such as decane or hexadecane) can request an upgrade right from the Dashboard.
+      </p>
+    </div>
+
+    <div class="rc-tiers-grid">
+      <!-- Free Tier -->
+      <article class="rc-tier-card">
+        <span class="rc-tier-badge rc-badge-free">Self-Service</span>
+        <h3>Free Tier (Verified)</h3>
+        <p class="rc-tier-price">€0 &bull; Automatic upon email verification</p>
+        <p class="rc-tier-desc">
+          Ideal for exploring the chemical database, drawing structures in Ketcher, testing reaction patterns,
+          and generating small-to-medium hydrocarbon mechanisms (e.g., C1–C6).
+        </p>
+        <ul class="rc-tier-list">
+          <li><strong>60 minutes / month</strong> combined compute wall-time</li>
+          <li><strong>15 minutes / day</strong> compute wall-time</li>
+          <li><strong>5 minutes</strong> maximum single-job runtime (3 min soft checkpoint)</li>
+          <li><strong>1 concurrent</strong> compute job at a time</li>
+          <li><strong>100 MB</strong> personal workspace &amp; AnalysisSuite storage</li>
+          <li><strong>2-day</strong> read-only execution log retention</li>
+        </ul>
+        <div class="rc-tier-foot">
+          No approval wait — verify your email and start running immediately.
+        </div>
+      </article>
+
+      <!-- Academic Tier -->
+      <article class="rc-tier-card rc-tier-featured">
+        <span class="rc-tier-badge rc-badge-academic">Most Popular for Research</span>
+        <h3>Academic / Research Tier</h3>
+        <p class="rc-tier-price">Free for verified academic &amp; non-commercial research</p>
+        <p class="rc-tier-desc">
+          Designed for university groups, PhD students, and non-profit research labs building multi-step
+          mechanisms and running detailed AnalysisSuite path &amp; cycle analyses.
+        </p>
+        <ul class="rc-tier-list">
+          <li><strong>5 hours / month</strong> combined compute wall-time</li>
+          <li><strong>60 minutes / day</strong> compute wall-time</li>
+          <li><strong>15 minutes</strong> maximum single-job runtime (5 min soft checkpoint)</li>
+          <li><strong>2 concurrent</strong> compute jobs at a time</li>
+          <li><strong>500 MB</strong> personal workspace &amp; AnalysisSuite storage</li>
+          <li><strong>3-day</strong> read-only execution log retention</li>
+        </ul>
+        <div class="rc-tier-foot">
+          Request directly inside the Dashboard by providing your institutional affiliation and brief research summary.
+        </div>
+      </article>
+
+      <!-- Contract Tier -->
+      <article class="rc-tier-card">
+        <span class="rc-tier-badge rc-badge-contract">Custom Allocation</span>
+        <h3>Contract / Custom Tier</h3>
+        <p class="rc-tier-price">Tailored offline agreement &bull; Custom quotas</p>
+        <p class="rc-tier-desc">
+          Built for heavy combustion modeling (e.g., low-temperature decane and hexadecane mechanism generation),
+          collaborative research grants, or commercial/industrial usage.
+        </p>
+        <ul class="rc-tier-list">
+          <li><strong>20+ hours / month</strong> compute wall-time (customizable)</li>
+          <li><strong>4+ hours / day</strong> compute wall-time (customizable)</li>
+          <li><strong>30 minutes</strong> maximum single-job runtime (10 min soft checkpoint)</li>
+          <li><strong>3 concurrent</strong> compute jobs at a time</li>
+          <li><strong>2 GB+</strong> personal workspace &amp; AnalysisSuite storage</li>
+          <li><strong>7-day</strong> read-only execution log retention</li>
+        </ul>
+        <div class="rc-tier-foot">
+          Handled offline (no in-app credit cards). When a contract term ends, your account safely returns to Free Tier — your saved data is never deleted.
+        </div>
+      </article>
+    </div>
+
+    <!-- Side-by-Side Comparison Table -->
+    <div class="rc-table-wrap">
+      <table class="rc-table">
+        <thead>
+          <tr>
+            <th>Resource / Limit</th>
+            <th>Free (Verified)</th>
+            <th>Academic (Research)</th>
+            <th>Contract (Custom)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Monthly Compute Wall-Time</td>
+            <td>60 min / month</td>
+            <td>5 hours / month</td>
+            <td>20+ hours / month (custom)</td>
+          </tr>
+          <tr>
+            <td>Daily Compute Wall-Time</td>
+            <td>15 min / day</td>
+            <td>60 min / day</td>
+            <td>4+ hours / day (custom)</td>
+          </tr>
+          <tr>
+            <td>Interactive "Continue?" Checkpoint</td>
+            <td>After 3 minutes</td>
+            <td>After 5 minutes</td>
+            <td>After 10 minutes</td>
+          </tr>
+          <tr>
+            <td>Hard Single-Job Timeout</td>
+            <td>5 minutes</td>
+            <td>15 minutes</td>
+            <td>30 minutes</td>
+          </tr>
+          <tr>
+            <td>Concurrent Heavy Jobs</td>
+            <td>1 job</td>
+            <td>2 jobs</td>
+            <td>3 jobs</td>
+          </tr>
+          <tr>
+            <td>Personal Cloud Storage</td>
+            <td>100 MB</td>
+            <td>500 MB</td>
+            <td>2 GB+ (custom)</td>
+          </tr>
+          <tr>
+            <td>Read-Only Log Retention</td>
+            <td>2 days</td>
+            <td>3 days</td>
+            <td>7 days</td>
+          </tr>
+          <tr>
+            <td>System Reference Catalog</td>
+            <td>Full read-only access</td>
+            <td>Full read-only access</td>
+            <td>Full read-only access</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="rc-callout rc-callout-info">
+      <strong>How to Request an Upgrade:</strong> Click the <strong>Quota Pill</strong> (e.g., <code>FREE: 12m / 1h</code>)
+      in the top-right Dashboard toolbar, click <strong>Request Higher Allocation</strong>, choose
+      <em>Academic</em> or <em>Contract</em>, and enter your Affiliation and expected workload. Once reviewed, your
+      new tier activates automatically — no sign-out required.
+    </div>
+  </section>
+
+  <!-- 4. METERING & RESET WINDOWS -->
+  <section class="rc-section" id="rc-metering">
+    <div class="rc-section-head">
+      <h2>How Usage Is Measured</h2>
+      <p>All compute metering is unified across both engines and visible to you in real time.</p>
+    </div>
+
+    <div class="rc-info-grid">
+      <div class="rc-info-card">
+        <h3>Unified Across REACTCLOUD &amp; AnalysisSuite</h3>
+        <p>
+          Whether you run mechanism generation in <strong>REACTCLOUD</strong> (<code>chemdb</code>) or path/cycle
+          analysis in <strong>AnalysisSuite</strong> (<code>Reaction.exe</code>), compute time rolls up into the
+          same monthly and daily allowance.
+        </p>
+        <ul>
+          <li><strong>Wall-Time</strong> (elapsed execution seconds) counts toward your daily &amp; monthly quota.</li>
+          <li><strong>CPU Time</strong> and <strong>Peak RAM (MB)</strong> are also recorded so you can see how demanding your runs are.</li>
+        </ul>
+      </div>
+
+      <div class="rc-info-card">
+        <h3>Automatic Daily &amp; Monthly Resets</h3>
+        <p>
+          Quotas automatically refresh without manual intervention:
+        </p>
+        <ul>
+          <li><strong>Daily quota</strong> resets every day at <strong>00:00 UTC</strong>.</li>
+          <li><strong>Monthly quota</strong> resets on the <strong>1st of each calendar month (UTC)</strong>.</li>
+          <li>Browsing catalogs, viewing saved mechanisms, downloading artifacts, and exporting data <strong>never consume compute quota</strong>.</li>
+        </ul>
+      </div>
+
+      <div class="rc-info-card">
+        <h3>What Happens If a Limit Is Reached?</h3>
+        <p>
+          You will never lose access to your work:
+        </p>
+        <ul>
+          <li>If your daily or monthly quota is reached, new compute runs pause until the next reset (or until a higher tier is approved).</li>
+          <li>If the platform's global monthly budget safety ceiling is reached, compute temporarily enters <strong>Read-Only Mode</strong>, while browsing and downloading remain fully available.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5. LONG-RUNNING JOBS & SAFEGUARDS -->
+  <section class="rc-section" id="rc-safeguards">
+    <div class="rc-section-head">
+      <h2>Long-Running Jobs, Checkpoints &amp; Safety Safeguards</h2>
+      <p>
+        Heavy combustion chemistry runs can legitimately take several minutes, while accidental loops or closed browser
+        tabs should stop promptly. Our interactive job monitor handles both gracefully.
+      </p>
+    </div>
+
+    <div class="rc-info-grid">
+      <div class="rc-info-card">
+        <h3>Live Monitor &amp; Instant Stop</h3>
+        <p>
+          While any native computation runs, a live progress bar displays elapsed runtime and memory usage along with
+          a <strong>Stop Job</strong> button that immediately terminates the computation cleanly.
+        </p>
+      </div>
+
+      <div class="rc-info-card">
+        <h3>Interactive "Continue?" Checkpoints</h3>
+        <p>
+          When a run passes your tier's soft checkpoint (3, 5, or 10 minutes), a dialog asks whether you want to keep
+          going, giving you a <strong>90-second confirmation window</strong> with two choices:
+        </p>
+        <ul>
+          <li><strong>Continue (+5 min)</strong> — extends the run to the next checkpoint.</li>
+          <li><strong>Run to Completion</strong> — lets the job finish uninterrupted up to your tier's hard single-job timeout.</li>
+        </ul>
+      </div>
+
+      <div class="rc-info-card">
+        <h3>Automatic Runaway Protection</h3>
+        <p>
+          To prevent stuck processes from burning your quota, background watchdogs automatically stop a job if:
+        </p>
+        <ul>
+          <li>It produces <strong>no output for 5 minutes</strong> (stalled process).</li>
+          <li>Its console log exceeds <strong>50 MB</strong> (infinite loop flood).</li>
+          <li>Its RAM exceeds the container safety ceiling (~<strong>1.6 GB</strong>).</li>
+          <li>You close or abandon the browser tab mid-job.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6. STORAGE, TEMPORARY MOLECULES & LOG RETENTION -->
+  <section class="rc-section" id="rc-storage">
+    <div class="rc-section-head">
+      <h2>Workspaces, Temporary Molecules &amp; Log Retention</h2>
+      <p>Your permanent scientific results are always kept separate from scratch files and routine logs.</p>
+    </div>
+
+    <div class="rc-info-grid">
+      <div class="rc-info-card">
+        <h3>System Catalog vs. Personal Workspace</h3>
+        <p>
+          The curated <strong>System Catalog</strong> is read-only for all users. Any molecules, substructures,
+          reaction patterns, mechanisms, or AnalysisSuite <code>.save</code> workspaces you create live strictly
+          inside your private <strong>Personal Workspace</strong>, isolated from other accounts.
+        </p>
+      </div>
+
+      <div class="rc-info-card">
+        <h3>Automatic Temporary Molecule Cleanup</h3>
+        <p>
+          Intermediate molecules staged during reaction-pattern testing or multi-step pathway generation are stored
+          in isolated scratch sessions (never polluting your permanent catalog) and are automatically cleaned up when
+          you clear them or after <strong>24 hours of inactivity</strong>.
+        </p>
+      </div>
+
+      <div class="rc-info-card">
+        <h3>Log Retention &amp; 1-Click Pruning</h3>
+        <p>
+          Routine read-only execution logs are kept for <strong>2–7 days</strong> (depending on tier). When old
+          read-only logs accumulate, the Dashboard offers a 1-click <strong>Prune Old Logs</strong> button to reclaim
+          storage space.
+        </p>
+      </div>
+    </div>
+
+    <div class="rc-callout rc-callout-amber">
+      <strong>Your Saved Work Is Never Auto-Pruned:</strong> Log retention and the <em>Prune Old Logs</em> button
+      only remove routine read-only test logs. Your saved mechanisms, personal catalog records, and AnalysisSuite
+      <code>.save</code> projects are <strong>never</strong> automatically deleted.
+    </div>
+  </section>
+
+  <!-- 7. PRIVACY, GDPR & LICENSING -->
+  <section class="rc-section" id="rc-privacy">
+    <div class="rc-section-head">
+      <h2>Privacy, Data Portability &amp; Licensing</h2>
+      <p>Full transparency and self-service GDPR control over your account and scientific data.</p>
+    </div>
+
+    <div class="rc-info-grid">
+      <div class="rc-info-card">
+        <h3>EU Hosting &amp; Zero Ad Tracking</h3>
+        <p>
+          Compute and databases are hosted in Google Cloud European regions (<code>europe-west1</code> / <code>eur3</code>).
+          Only strictly necessary authentication session storage is used — there are <strong>no advertising cookies
+          or third-party tracking pixels</strong>.
+        </p>
+      </div>
+
+      <div class="rc-info-card">
+        <h3>Export or Delete Your Account Anytime</h3>
+        <p>
+          From your Dashboard <strong>Quota &amp; Account</strong> dialog, you have one-click GDPR self-service controls:
+        </p>
+        <ul>
+          <li><strong>Export My Data (JSON)</strong> — downloads your profile, usage history, Firestore workspace, and storage file inventory (GDPR Art. 15 &amp; 20).</li>
+          <li><strong>Delete My Account</strong> — permanently erases your Cloud Storage files, Firestore workspace, and Authentication login (GDPR Art. 17).</li>
+        </ul>
+      </div>
+
+      <div class="rc-info-card">
+        <h3>Open-Source Code &amp; Academic Citation</h3>
+        <p>
+          Software source code is licensed under <strong>GNU AGPL-3.0</strong>, and curated System Chemical Catalogs
+          are licensed under <strong>CC BY-NC-SA 4.0</strong>. You retain full ownership of the private chemical
+          datasets and mechanisms you create. Use the <strong>Cite</strong> button in the app for BibTeX, APA, and RIS citations.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 8. FAQ (Native HTML Details — Works in Elementor without JavaScript) -->
+  <section class="rc-section" id="rc-faq">
+    <div class="rc-section-head">
+      <h2>Frequently Asked Questions</h2>
+    </div>
+
+    <div class="rc-faq">
+      <details>
+        <summary>Do I need to pay to use REACTCLOUD or AnalysisSuite?</summary>
+        <p>
+          No. The verified Free Tier is free for everyone, and the Academic / Research Tier is free for verified
+          university and non-commercial research groups. Custom Contract allocations are only needed for large
+          industrial/commercial workloads or dedicated high-compute allocations and are arranged offline.
+        </p>
+      </details>
+
+      <details>
+        <summary>Why do I need to verify my email before running a computation?</summary>
+        <p>
+          Email verification prevents automated bots from consuming shared cloud compute resources while still
+          letting you sign in and explore the chemical catalogs immediately. If you sign in with Google or GitHub,
+          your email is typically already verified.
+        </p>
+      </details>
+
+      <details>
+        <summary>Can I create multiple accounts to get extra Free Tier compute time?</summary>
+        <p>
+          No. Our Terms of Service allow one account per researcher. Please sign in consistently with one identity
+          provider (Google, GitHub, or Email) and submit an Academic or Contract allocation request whenever your
+          research needs more compute time.
+        </p>
+      </details>
+
+      <details>
+        <summary>What happens to my saved mechanisms when a Contract tier expires?</summary>
+        <p>
+          Your account automatically steps back to the Free Tier compute quotas, and all of your saved mechanisms,
+          personal molecules, and AnalysisSuite workspaces remain intact and downloadable.
+        </p>
+      </details>
+
+      <details>
+        <summary>Why did my long hydrocarbon job show a "Continue?" popup?</summary>
+        <p>
+          The interactive checkpoint ensures you are still actively waiting for a long-running calculation (such as
+          multi-step hexane, decane, or hexadecane mechanism generation) rather than an abandoned tab. Click
+          <strong>Continue (+5 min)</strong> or <strong>Run to Completion</strong> within 90 seconds to let it keep running.
+        </p>
+      </details>
+    </div>
+  </section>
+
+  <!-- 9. FOOTER CTA -->
+  <section class="rc-footer-cta">
+    <h3>Ready to Start Generating &amp; Analyzing Chemical Mechanisms?</h3>
+    <p>
+      Sign in to REACTInterface with Google, GitHub, or Email, or contact
+      <a href="mailto:edward.blurock@esblurock.info">edward.blurock@esblurock.info</a>
+      for research collaborations and custom contract allocations.
+    </p>
+    <a class="rc-link-btn" href="https://blurock-database.web.app" target="_blank" rel="noopener">
+      Launch REACTInterface &rarr;
+    </a>
+  </section>
+</div>

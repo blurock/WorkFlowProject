@@ -57,17 +57,8 @@
       Target Project &amp; REACT Source Data
     </h3>
 
-    <div class="form-grid">
-      <mat-form-field appearance="outline" class="field-wide">
-        <mat-label>Target Analysis Project</mat-label>
-        <mat-select [(ngModel)]="selectedProjectId" (ngModelChange)="onSelectedProjectChanged()">
-          <mat-option *ngFor="let p of projects" [value]="p.projectId">
-            {{ p.name }} (v{{ p.latestVersion }} &bull; root: {{ p.saveRoot }})
-            <ng-container *ngIf="p.engineCompatible === false"> — [OLD ENGINE: Incompatible]</ng-container>
-          </mat-option>
-        </mat-select>
-      </mat-form-field>
-
+    <!-- Line 1: Full-width Target Project & Execution Row -->
+    <div class="target-primary-row">
       <div class="quick-create-toggle">
         <button mat-stroked-button color="accent" type="button" (click)="showQuickCreate = !showQuickCreate">
           <mat-icon>add</mat-icon>
@@ -86,7 +77,34 @@
         </button>
       </div>
 
-      <mat-form-field appearance="outline" *ngIf="selectedProjectVersions.length > 0">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="field-grow">
+        <mat-label>Target Analysis Project</mat-label>
+        <mat-select [(ngModel)]="selectedProjectId" (ngModelChange)="onSelectedProjectChanged()">
+          <mat-option *ngFor="let p of projects" [value]="p.projectId">
+            {{ p.name }} (v{{ p.latestVersion }} &bull; root: {{ p.saveRoot }})
+            <ng-container *ngIf="p.engineCompatible === false"> — [OLD ENGINE: Incompatible]</ng-container>
+          </mat-option>
+        </mat-select>
+      </mat-form-field>
+
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="field-grow">
+        <mat-label>Root / Mechanism Name</mat-label>
+        <input matInput [(ngModel)]="rootName" (ngModelChange)="onRootNameManualInput()" placeholder="e.g. ButaneLowTemp" />
+      </mat-form-field>
+
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="field-exec-mode">
+        <mat-label>Execution Mode</mat-label>
+        <mat-select [(ngModel)]="runMode">
+          <mat-option value="Operate">Operate (new version vN+1)</mat-option>
+          <mat-option value="Change">Change (update current vN)</mat-option>
+          <mat-option value="Experiment">Experiment (dry run, no save)</mat-option>
+        </mat-select>
+      </mat-form-field>
+    </div>
+
+    <!-- Optional Secondary Row: Starting Save Version & Activation Energy Units -->
+    <div class="target-secondary-row" *ngIf="selectedProjectVersions.length > 0 || showEnergyUnitOption()">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="field-grow" *ngIf="selectedProjectVersions.length > 0">
         <mat-label>Starting Save Version</mat-label>
         <mat-select [(ngModel)]="selectedBaseVersion">
           <mat-option *ngFor="let v of selectedProjectVersions" [value]="v.version">
@@ -95,21 +113,7 @@
         </mat-select>
       </mat-form-field>
 
-      <mat-form-field appearance="outline">
-        <mat-label>Root / Mechanism Name</mat-label>
-        <input matInput [(ngModel)]="rootName" (ngModelChange)="onRootNameManualInput()" placeholder="e.g. ButaneLowTemp" />
-      </mat-form-field>
-
-      <mat-form-field appearance="outline">
-        <mat-label>Execution Mode</mat-label>
-        <mat-select [(ngModel)]="runMode">
-          <mat-option value="Operate">Operate (new version vN+1)</mat-option>
-          <mat-option value="Change">Change (update current vN)</mat-option>
-          <mat-option value="Experiment">Experiment (dry run, no save)</mat-option>
-        </mat-select>
-      </mat-form-field>
-
-      <mat-form-field appearance="outline" *ngIf="showEnergyUnitOption()">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="field-grow" *ngIf="showEnergyUnitOption()">
         <mat-label>Activation Energy Units</mat-label>
         <mat-select [(ngModel)]="energyUnit">
           <mat-option value="kJ/mol">kJ/mol (StandardRateConstants)</mat-option>
@@ -127,14 +131,14 @@
       </span>
     </div>
 
-    <!-- Inline Quick Create Project Panel -->
+    <!-- Inline Quick Create Project Panel (full width: 2 equal fields + compact button) -->
     <div class="quick-create-box" *ngIf="showQuickCreate">
       <div class="quick-create-fields">
-        <mat-form-field appearance="outline">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="field-grow">
           <mat-label>New Project Name</mat-label>
           <input matInput [(ngModel)]="newProjectName" placeholder="e.g. Butane Mechanism Analysis" />
         </mat-form-field>
-        <mat-form-field appearance="outline">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="field-grow">
           <mat-label>Base State Template (v0)</mat-label>
           <mat-select [(ngModel)]="newProjectTemplateId">
             <mat-option *ngFor="let t of templates" [value]="t.templateId">
@@ -146,6 +150,7 @@
           mat-raised-button
           color="primary"
           type="button"
+          class="quick-create-submit-btn"
           (click)="createQuickProject()"
           [disabled]="isCreatingProject"
         >

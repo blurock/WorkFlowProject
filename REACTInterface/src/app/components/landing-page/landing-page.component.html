@@ -1,18 +1,32 @@
 <div class="landing-container">
-  <!-- Top Navigation Banner -->
-  <mat-toolbar color="primary" class="landing-toolbar">
-    <div class="brand">
+  <!-- Sticky Top Navigation Bar -->
+  <mat-toolbar class="landing-toolbar">
+    <a class="brand" (click)="scrollToSection('signin')" role="button" tabindex="0">
       <mat-icon class="brand-icon">science</mat-icon>
-      <span class="brand-title">REACTInterface</span>
-      <span class="brand-subtitle">Cloud Molecule Engine</span>
-    </div>
+      <span class="brand-title">REACTCLOUD</span>
+      <span class="brand-subtitle">&amp; AnalysisSuite</span>
+    </a>
+
+    <nav class="toolbar-nav" aria-label="Landing page sections">
+      <button mat-button type="button" (click)="scrollToSection('domain')">Domain</button>
+      <button mat-button type="button" (click)="scrollToSection('architecture')">Architecture</button>
+      <button mat-button type="button" (click)="scrollToSection('stack')">Tech Stack</button>
+      <button mat-button type="button" (click)="scrollToSection('ai-modernization')">AI Engineering</button>
+      <button mat-button type="button" (click)="scrollToSection('research')">Research</button>
+      <button mat-button type="button" (click)="scrollToSection('history')">History</button>
+      <button mat-button type="button" (click)="scrollToSection('about')">About</button>
+      <span class="nav-sep" aria-hidden="true"></span>
+      <a mat-button routerLink="/guide/accounts" class="guide-nav-link">Account Tiers</a>
+      <a mat-button routerLink="/guide/storage" class="guide-nav-link">Storage Guide</a>
+    </nav>
+
     <span class="toolbar-spacer"></span>
-    
-    <!-- User Account Display / Logout -->
+
+    <!-- Authenticated User Chip / Dashboard CTA -->
     <div *ngIf="authService.isAuthenticated()" class="user-chip-container">
       <span class="user-name-chip">
         <mat-icon>{{ authService.isAdmin() ? 'admin_panel_settings' : 'account_circle' }}</mat-icon>
-        {{ authService.currentUser()?.username }} ({{ authService.currentUser()?.email }})
+        <span class="user-label">{{ authService.currentUser()?.username }}</span>
         <span class="role-pill" [class.admin-pill]="authService.isAdmin()">
           {{ authService.isAdmin() ? 'ADMIN' : (authService.currentUser()?.role || 'researcher' | uppercase) }}
         </span>
@@ -20,261 +34,1077 @@
       <button *ngIf="authService.isAuthorized()" mat-raised-button color="accent" (click)="goToDashboard()">
         <mat-icon>dashboard</mat-icon> Open Dashboard
       </button>
-      <button mat-icon-button color="warn" (click)="authService.logout()" title="Sign Out">
+      <button mat-icon-button class="logout-icon-btn" (click)="authService.logout()" title="Sign Out" aria-label="Sign Out">
         <mat-icon>logout</mat-icon>
+      </button>
+    </div>
+
+    <!-- Unauthenticated Sign-In Jump Button -->
+    <div *ngIf="!authService.isAuthenticated()" class="guest-actions">
+      <button mat-flat-button color="accent" type="button" (click)="scrollToSection('signin')">
+        <mat-icon>login</mat-icon> Sign In
       </button>
     </div>
   </mat-toolbar>
 
-  <!-- Hero Section -->
-  <div class="hero-section">
-    <div class="hero-content">
-      <h1 class="hero-title">Cloud-Native Chemical Database &amp; Kinetics System</h1>
-      <p class="hero-description">
-        REACTCLOUD provides high-performance molecular structure generation, reaction pattern querying,
-        and Benson group thermodynamic estimation hosted on Google Cloud Run.
-      </p>
+  <!-- BAND 1: Split Hero + Live Sign-In Card -->
+  <section id="signin" class="hero-section">
+    <div class="hero-grid">
+      <!-- Left: Scientific Pitch & Proof Metrics -->
+      <div class="hero-pitch">
+        <div class="hero-eyebrow">
+          <mat-icon>biotech</mat-icon>
+          <span>Combustion Kinetics &amp; Automated Mechanism Generation</span>
+        </div>
 
-      <!-- Blocked Account Notice if authenticated user is blocked -->
-      <div class="action-card" *ngIf="authService.isAuthenticated() && !authService.isAuthorized()">
-        <mat-card class="login-card blocked-card">
-          <mat-card-header>
-            <mat-icon mat-card-avatar color="warn">block</mat-icon>
-            <mat-card-title>Account Access Restricted</mat-card-title>
-            <mat-card-subtitle>{{ authService.currentUser()?.email }}</mat-card-subtitle>
-          </mat-card-header>
-          <mat-card-content class="blocked-content">
-            <p>
-              Your account ({{ authService.currentUser()?.uid }}) is currently blocked or pending authorization by a system administrator.
-            </p>
-            <button mat-stroked-button color="warn" (click)="authService.logout()">
-              <mat-icon>logout</mat-icon> Sign Out &amp; Switch Account
-            </button>
-          </mat-card-content>
-        </mat-card>
+        <h1 class="hero-title">
+          Automated Detailed Chemical Mechanism Generation &amp; Graph Analysis in the Cloud
+        </h1>
+
+        <p class="hero-description">
+          <strong>REACTCLOUD</strong> and <strong>AnalysisSuite</strong> unite over three decades of symbolic chemical kinetics research
+          in a modern browser workspace. Draw molecules in Ketcher, generate systematic low- and high-temperature hydrocarbon
+          mechanisms from reaction classes, compute Benson group thermodynamics, and diagnose bipartite reaction graphs
+          &mdash; without installing a single legacy C/C++ compiler.
+        </p>
+
+        <div class="hero-metrics">
+          <div class="metric-pill">
+            <strong>C1&ndash;C16+ Surrogates</strong>
+            <span>Heptane, <em>n</em>-Decane, Hexadecane &amp; Biofuels</span>
+          </div>
+          <div class="metric-pill">
+            <strong>CHEMKIN-Ready</strong>
+            <span>Exports <code>.mech</code>, <code>.sdf</code>, <code>.thm</code> &amp; <code>.save</code></span>
+          </div>
+          <div class="metric-pill">
+            <strong>Free EU Cloud Tier</strong>
+            <span>GDPR-compliant &bull; AGPL-3.0 / CC BY-NC-SA 4.0</span>
+          </div>
+        </div>
+
+        <div class="hero-cta-row">
+          <button mat-raised-button color="accent" type="button" (click)="scrollToSection('architecture')">
+            <mat-icon>hub</mat-icon> Explore System Architecture
+          </button>
+          <a mat-stroked-button routerLink="/guide/accounts" class="hero-ghost-btn">
+            <mat-icon>workspace_premium</mat-icon> Account Tiers &amp; Limits
+          </a>
+          <a mat-stroked-button routerLink="/guide/storage" class="hero-ghost-btn">
+            <mat-icon>folder_special</mat-icon> Chemist's Storage Guide
+          </a>
+        </div>
       </div>
 
-      <!-- Multi-Provider Firebase Login Card -->
-      <div class="action-card" *ngIf="!authService.isAuthenticated()">
-        <mat-card class="login-card">
-          <mat-card-header>
-            <mat-card-title>Authorized User Sign-In</mat-card-title>
-            <mat-card-subtitle>
-              Authenticate via Firebase Identity Providers to access your personal workspace and shared system catalogs
-            </mat-card-subtitle>
-          </mat-card-header>
-          
-          <mat-card-content class="login-options">
-            <!-- Federated OAuth Providers -->
-            <div class="oauth-providers-grid">
-              <button
-                mat-flat-button
-                color="accent"
-                class="provider-btn google-btn"
-                (click)="onGoogleLogin()"
-                [disabled]="activeProviderLoading !== null">
-                <mat-icon>account_circle</mat-icon>
-                <span>Continue with Google</span>
-                <mat-spinner *ngIf="activeProviderLoading === 'google'" diameter="18" class="btn-spinner"></mat-spinner>
-              </button>
-
-              <button
-                mat-stroked-button
-                class="provider-btn github-btn"
-                (click)="onGithubLogin()"
-                [disabled]="activeProviderLoading !== null">
-                <mat-icon>code</mat-icon>
-                <span>Continue with GitHub</span>
-                <mat-spinner *ngIf="activeProviderLoading === 'github'" diameter="18" class="btn-spinner"></mat-spinner>
-              </button>
-            </div>
-
-            <div *ngIf="authError" class="auth-error-msg" role="alert" aria-live="polite">
-              <mat-icon>error_outline</mat-icon>
-              <span>{{ authError }}</span>
-            </div>
-            <div *ngIf="authSuccessMsg" class="auth-success-msg" role="status" aria-live="polite">
-              <mat-icon>check_circle_outline</mat-icon>
-              <span>{{ authSuccessMsg }}</span>
-            </div>
-
-            <mat-divider class="login-divider"></mat-divider>
-
-            <!-- Email / Password Authentication Section -->
-            <div class="email-auth-section">
-              <div class="auth-mode-tabs" role="tablist" aria-label="Email authentication mode">
-                <button
-                  type="button"
-                  role="tab"
-                  [attr.aria-selected]="authMode === 'signin'"
-                  class="mode-tab-btn"
-                  [class.active]="authMode === 'signin'"
-                  (click)="setAuthMode('signin')">
-                  Email Sign In
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  [attr.aria-selected]="authMode === 'register'"
-                  class="mode-tab-btn"
-                  [class.active]="authMode === 'register'"
-                  (click)="setAuthMode('register')">
-                  Create Account
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  [attr.aria-selected]="authMode === 'reset'"
-                  class="mode-tab-btn"
-                  [class.active]="authMode === 'reset'"
-                  (click)="setAuthMode('reset')">
-                  Reset Password
-                </button>
-              </div>
-
-              <form class="email-auth-form" (ngSubmit)="onEmailSubmit()" method="POST">
-                <mat-form-field *ngIf="authMode === 'register'" appearance="outline" class="full-width-field">
-                  <mat-label>Full Name / Display Name</mat-label>
-                  <input
-                    matInput
-                    id="auth-display-name"
-                    name="displayName"
-                    [(ngModel)]="displayNameInput"
-                    autocomplete="name"
-                    enterkeyhint="next"
-                    placeholder="e.g. Dr. Jane Doe">
-                </mat-form-field>
-
-                <mat-form-field appearance="outline" class="full-width-field">
-                  <mat-label>Email Address</mat-label>
-                  <input
-                    matInput
-                    id="auth-email"
-                    type="email"
-                    name="email"
-                    [(ngModel)]="emailInput"
-                    autocomplete="email"
-                    autocorrect="off"
-                    autocapitalize="off"
-                    spellcheck="false"
-                    [attr.enterkeyhint]="authMode === 'reset' ? 'done' : 'next'"
-                    placeholder="researcher@university.edu"
-                    required>
-                </mat-form-field>
-
-                <mat-form-field *ngIf="authMode !== 'reset'" appearance="outline" class="full-width-field">
-                  <mat-label>Password</mat-label>
-                  <input
-                    matInput
-                    id="auth-password"
-                    type="password"
-                    name="password"
-                    [(ngModel)]="passwordInput"
-                    [autocomplete]="authMode === 'register' ? 'new-password' : 'current-password'"
-                    autocorrect="off"
-                    autocapitalize="off"
-                    spellcheck="false"
-                    enterkeyhint="done"
-                    minlength="6"
-                    placeholder="Minimum 6 characters"
-                    required>
-                </mat-form-field>
-
-                <button
-                  mat-raised-button
-                  color="primary"
-                  type="submit"
-                  enterkeyhint="done"
-                  class="email-submit-btn"
-                  [disabled]="activeProviderLoading !== null">
-                  <mat-icon>{{ authMode === 'register' ? 'person_add' : (authMode === 'reset' ? 'mail_outline' : 'login') }}</mat-icon>
-                  <span>
-                    {{ authMode === 'register' ? 'Register Authorized Account' : (authMode === 'reset' ? 'Send Password Reset Link' : 'Sign In with Email') }}
-                  </span>
-                  <mat-spinner *ngIf="activeProviderLoading === 'email'" diameter="18" class="btn-spinner"></mat-spinner>
-                </button>
-              </form>
-              <p class="legal-signin-note" style="margin-top: 12px; font-size: 12px; color: #64748b; text-align: center;">
-                By signing in or creating an account, you agree to our
-                <a routerLink="/terms" style="color: #1976d2;">Terms of Service</a> and
-                <a routerLink="/privacy" style="color: #1976d2;">Privacy Policy</a>.
+      <!-- Right: Live Authentication / Account Status Card -->
+      <div class="hero-auth-col">
+        <!-- Blocked Account Notice -->
+        <div class="action-card" *ngIf="authService.isAuthenticated() && !authService.isAuthorized()">
+          <mat-card class="login-card blocked-card">
+            <mat-card-header>
+              <mat-icon mat-card-avatar color="warn">block</mat-icon>
+              <mat-card-title>Account Access Restricted</mat-card-title>
+              <mat-card-subtitle>{{ authService.currentUser()?.email }}</mat-card-subtitle>
+            </mat-card-header>
+            <mat-card-content class="blocked-content">
+              <p>
+                Your account (<code>{{ authService.currentUser()?.uid }}</code>) is currently blocked or pending authorization by a system administrator.
               </p>
-            </div>
+              <button mat-stroked-button color="warn" (click)="authService.logout()">
+                <mat-icon>logout</mat-icon> Sign Out &amp; Switch Account
+              </button>
+            </mat-card-content>
+          </mat-card>
+        </div>
 
-            <!-- Local Development Sandbox (Strictly shown on localhost dev builds only; no hardcoded production UIDs) -->
-            <ng-container *ngIf="showLocalDevSandbox">
-              <mat-divider class="login-divider"></mat-divider>
-              <p class="custom-login-label">Localhost Development Sandbox Only:</p>
-              <div class="preset-users">
-                <button mat-stroked-button color="primary" type="button" (click)="onLocalDevLogin('Local Researcher', 'researcher@reactcloud.org', 'researcher')">
-                  <mat-icon>science</mat-icon> Local Researcher
+        <!-- Already Authenticated & Authorized Quick-Resume Card -->
+        <div class="action-card" *ngIf="authService.isAuthenticated() && authService.isAuthorized()">
+          <mat-card class="login-card signed-in-card">
+            <mat-card-header>
+              <mat-icon mat-card-avatar class="signed-in-avatar">verified_user</mat-icon>
+              <mat-card-title>Welcome back, {{ authService.currentUser()?.username }}</mat-card-title>
+              <mat-card-subtitle>{{ authService.currentUser()?.email }}</mat-card-subtitle>
+            </mat-card-header>
+            <mat-card-content class="signed-in-content">
+              <p>
+                Your personal chemical catalog, generated mechanisms, and AnalysisSuite workspaces are ready.
+              </p>
+              <div class="signed-in-actions">
+                <button mat-raised-button color="primary" class="full-cta-btn" (click)="goToDashboard()">
+                  <mat-icon>dashboard</mat-icon> Launch REACTInterface Studio
                 </button>
-                <button mat-stroked-button color="accent" type="button" (click)="onLocalDevLogin('Local Admin Sandbox', 'admin@reactcloud.org', 'admin')">
-                  <mat-icon>admin_panel_settings</mat-icon> Local Admin
+                <button mat-stroked-button type="button" (click)="authService.logout()">
+                  <mat-icon>logout</mat-icon> Sign Out
                 </button>
               </div>
-            </ng-container>
+            </mat-card-content>
+          </mat-card>
+        </div>
+
+        <!-- Multi-Provider Firebase Login Card -->
+        <div class="action-card" *ngIf="!authService.isAuthenticated()">
+          <mat-card class="login-card">
+            <mat-card-header>
+              <mat-card-title>Researcher Sign-In</mat-card-title>
+              <mat-card-subtitle>
+                Access your private catalog, pathway generator, and AnalysisSuite workspaces
+              </mat-card-subtitle>
+            </mat-card-header>
+
+            <mat-card-content class="login-options">
+              <!-- Federated OAuth Providers -->
+              <div class="oauth-providers-grid">
+                <button
+                  mat-flat-button
+                  color="accent"
+                  class="provider-btn google-btn"
+                  (click)="onGoogleLogin()"
+                  [disabled]="activeProviderLoading !== null">
+                  <mat-icon>account_circle</mat-icon>
+                  <span>Continue with Google</span>
+                  <mat-spinner *ngIf="activeProviderLoading === 'google'" diameter="18" class="btn-spinner"></mat-spinner>
+                </button>
+
+                <button
+                  mat-stroked-button
+                  class="provider-btn github-btn"
+                  (click)="onGithubLogin()"
+                  [disabled]="activeProviderLoading !== null">
+                  <mat-icon>code</mat-icon>
+                  <span>Continue with GitHub</span>
+                  <mat-spinner *ngIf="activeProviderLoading === 'github'" diameter="18" class="btn-spinner"></mat-spinner>
+                </button>
+              </div>
+
+              <div *ngIf="authError" class="auth-error-msg" role="alert" aria-live="polite">
+                <mat-icon>error_outline</mat-icon>
+                <span>{{ authError }}</span>
+              </div>
+              <div *ngIf="authSuccessMsg" class="auth-success-msg" role="status" aria-live="polite">
+                <mat-icon>check_circle_outline</mat-icon>
+                <span>{{ authSuccessMsg }}</span>
+              </div>
+
+              <mat-divider class="login-divider"></mat-divider>
+
+              <!-- Email / Password Authentication Section -->
+              <div class="email-auth-section">
+                <div class="auth-mode-tabs" role="tablist" aria-label="Email authentication mode">
+                  <button
+                    type="button"
+                    role="tab"
+                    [attr.aria-selected]="authMode === 'signin'"
+                    class="mode-tab-btn"
+                    [class.active]="authMode === 'signin'"
+                    (click)="setAuthMode('signin')">
+                    Email Sign In
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    [attr.aria-selected]="authMode === 'register'"
+                    class="mode-tab-btn"
+                    [class.active]="authMode === 'register'"
+                    (click)="setAuthMode('register')">
+                    Create Account
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    [attr.aria-selected]="authMode === 'reset'"
+                    class="mode-tab-btn"
+                    [class.active]="authMode === 'reset'"
+                    (click)="setAuthMode('reset')">
+                    Reset Password
+                  </button>
+                </div>
+
+                <form class="email-auth-form" (ngSubmit)="onEmailSubmit()" method="POST">
+                  <mat-form-field *ngIf="authMode === 'register'" appearance="outline" class="full-width-field">
+                    <mat-label>Full Name / Display Name</mat-label>
+                    <input
+                      matInput
+                      id="auth-display-name"
+                      name="displayName"
+                      [(ngModel)]="displayNameInput"
+                      autocomplete="name"
+                      enterkeyhint="next"
+                      placeholder="e.g. Dr. Jane Doe">
+                  </mat-form-field>
+
+                  <mat-form-field appearance="outline" class="full-width-field">
+                    <mat-label>Email Address</mat-label>
+                    <input
+                      matInput
+                      id="auth-email"
+                      type="email"
+                      name="email"
+                      [(ngModel)]="emailInput"
+                      autocomplete="email"
+                      autocorrect="off"
+                      autocapitalize="off"
+                      spellcheck="false"
+                      [attr.enterkeyhint]="authMode === 'reset' ? 'done' : 'next'"
+                      placeholder="researcher@university.edu"
+                      required>
+                  </mat-form-field>
+
+                  <mat-form-field *ngIf="authMode !== 'reset'" appearance="outline" class="full-width-field">
+                    <mat-label>Password</mat-label>
+                    <input
+                      matInput
+                      id="auth-password"
+                      type="password"
+                      name="password"
+                      [(ngModel)]="passwordInput"
+                      [autocomplete]="authMode === 'register' ? 'new-password' : 'current-password'"
+                      autocorrect="off"
+                      autocapitalize="off"
+                      spellcheck="false"
+                      enterkeyhint="done"
+                      minlength="6"
+                      placeholder="Minimum 6 characters"
+                      required>
+                  </mat-form-field>
+
+                  <button
+                    mat-raised-button
+                    color="primary"
+                    type="submit"
+                    enterkeyhint="done"
+                    class="email-submit-btn"
+                    [disabled]="activeProviderLoading !== null">
+                    <mat-icon>{{ authMode === 'register' ? 'person_add' : (authMode === 'reset' ? 'mail_outline' : 'login') }}</mat-icon>
+                    <span>
+                      {{ authMode === 'register' ? 'Create Free Research Account' : (authMode === 'reset' ? 'Send Password Reset Link' : 'Sign In with Email') }}
+                    </span>
+                    <mat-spinner *ngIf="activeProviderLoading === 'email'" diameter="18" class="btn-spinner"></mat-spinner>
+                  </button>
+                </form>
+
+                <p class="legal-signin-note">
+                  By signing in or creating an account, you agree to our
+                  <a routerLink="/terms">Terms of Service</a> and
+                  <a routerLink="/privacy">Privacy Policy (GDPR)</a>.
+                </p>
+              </div>
+
+              <!-- Local Development Sandbox (Strictly shown on localhost dev builds only) -->
+              <ng-container *ngIf="showLocalDevSandbox">
+                <mat-divider class="login-divider"></mat-divider>
+                <p class="custom-login-label">Localhost Development Sandbox Only:</p>
+                <div class="preset-users">
+                  <button mat-stroked-button color="primary" type="button" (click)="onLocalDevLogin('Local Researcher', 'researcher@reactcloud.org', 'researcher')">
+                    <mat-icon>science</mat-icon> Local Researcher
+                  </button>
+                  <button mat-stroked-button color="accent" type="button" (click)="onLocalDevLogin('Local Admin Sandbox', 'admin@reactcloud.org', 'admin')">
+                    <mat-icon>admin_panel_settings</mat-icon> Local Admin
+                  </button>
+                </div>
+              </ng-container>
+            </mat-card-content>
+          </mat-card>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- BAND 2: The Scientific Domain -->
+  <section id="domain" class="band-section band-white">
+    <div class="section-inner">
+      <div class="section-header">
+        <span class="section-eyebrow">The Scientific Challenge</span>
+        <h2>Why Automated Detailed Chemical Kinetic Mechanisms Matter</h2>
+        <p class="section-lead">
+          Accurate simulation of cleaner combustion, low-temperature autoignition, cool flames, and pollutant formation
+          depends on detailed kinetic mechanisms containing hundreds of species and thousands of elementary reactions.
+          Constructing such networks by hand becomes brittle and incomplete as carbon chains grow beyond C<sub>4</sub>.
+        </p>
+      </div>
+
+      <div class="comparison-grid">
+        <article class="compare-card compare-manual">
+          <div class="compare-head">
+            <mat-icon>warning_amber</mat-icon>
+            <h3>Manual Mechanism Construction</h3>
+          </div>
+          <ul>
+            <li><strong>Combinatorial explosion:</strong> Branched alkanes, oxygenated biofuels, and diesel surrogates (C<sub>7</sub>&ndash;C<sub>16</sub>) spawn hundreds of radical isomers and peroxy intermediates.</li>
+            <li><strong>Hidden inconsistencies:</strong> Hand-typed species names, unverified thermodynamics, and forgotten isomerization paths silently distort ignition delay predictions.</li>
+            <li><strong>Difficult to audit or extend:</strong> Updating a rate rule for an entire reaction family requires error-prone manual edits across thousands of text lines.</li>
+          </ul>
+        </article>
+
+        <article class="compare-card compare-automated">
+          <div class="compare-head">
+            <mat-icon>auto_fix_high</mat-icon>
+            <h3>Pathway-Driven Generation in REACTCLOUD</h3>
+          </div>
+          <ul>
+            <li><strong>Explicit chemical rules:</strong> Encode elementary reaction classes (H-abstraction, O<sub>2</sub> addition, 5/6-membered H-shifts, &beta;-scission) as reusable molecular substructure patterns.</li>
+            <li><strong>Controlled pathway expansion:</strong> Guide generation along physical oxidation pathways (e.g., low-temperature <em>RO</em><sub>2</sub> &rarr; <em>QOOH</em> &rarr; ketohydroperoxide cascades) without uncontrolled species blow-up.</li>
+            <li><strong>Automated consistency:</strong> Generate 2D structures, Benson group thermodynamics, CHEMKIN outputs, and graph-verified pathways from a single reproducible catalog.</li>
+          </ul>
+        </article>
+      </div>
+
+      <div class="inline-learn-more">
+        <span>Explore background essays on chemical mechanisms and kinetics modeling:</span>
+        <a href="https://esblurock.info/another/portfolio/mechanisms/" target="_blank" rel="noopener noreferrer">
+          esblurock.info/another/portfolio/mechanisms <mat-icon>open_in_new</mat-icon>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- BAND 3: System Structure & Makeup -->
+  <section id="architecture" class="band-section band-tint">
+    <div class="section-inner">
+      <div class="section-header">
+        <span class="section-eyebrow">Platform Architecture</span>
+        <h2>Two Specialized Kinetic Engines, One Unified Cloud Workspace</h2>
+        <p class="section-lead">
+          REACTCLOUD separates day-to-day chemical curation and mechanism generation from deep structural graph analysis,
+          linking both cleanly through versioned workspace transfers.
+        </p>
+      </div>
+
+      <!-- Visual Architecture Diagram (Inline SVG) -->
+      <div class="arch-diagram-card">
+        <svg viewBox="0 0 960 280" width="100%" role="img" aria-label="REACTInterface connects to REACTCLOUD chemdb and AnalysisSuite Reaction.exe">
+          <defs>
+            <marker id="lp-arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+              <path d="M 0 1 L 9 5 L 0 9 z" fill="#1d4ed8"></path>
+            </marker>
+            <marker id="lp-arrow-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+              <path d="M 0 1 L 9 5 L 0 9 z" fill="#0f766e"></path>
+            </marker>
+          </defs>
+
+          <!-- Column 1: REACTInterface -->
+          <rect x="16" y="24" width="245" height="232" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"></rect>
+          <rect x="16" y="24" width="245" height="44" rx="14" fill="#0f172a"></rect>
+          <rect x="16" y="54" width="245" height="14" fill="#0f172a"></rect>
+          <text x="138" y="51" text-anchor="middle" fill="#ffffff" font-size="14" font-weight="700">REACTInterface Studio</text>
+
+          <rect x="32" y="82" width="213" height="42" rx="8" fill="#f8fafc" stroke="#e2e8f0"></rect>
+          <text x="138" y="100" text-anchor="middle" fill="#0f172a" font-size="12" font-weight="700">Ketcher 2D Molecular Editor</text>
+          <text x="138" y="116" text-anchor="middle" fill="#64748b" font-size="10.5">Draw SDF structures &amp; meta-atoms</text>
+
+          <rect x="32" y="136" width="213" height="42" rx="8" fill="#f8fafc" stroke="#e2e8f0"></rect>
+          <text x="138" y="154" text-anchor="middle" fill="#0f172a" font-size="12" font-weight="700">Pathway &amp; Submechanism UI</text>
+          <text x="138" y="170" text-anchor="middle" fill="#64748b" font-size="10.5">Configure rules, combine &amp; inspect</text>
+
+          <rect x="32" y="190" width="213" height="48" rx="8" fill="#f8fafc" stroke="#e2e8f0"></rect>
+          <text x="138" y="210" text-anchor="middle" fill="#0f172a" font-size="12" font-weight="700">Live Job Monitor &amp; Quotas</text>
+          <text x="138" y="226" text-anchor="middle" fill="#64748b" font-size="10.5">Real-time logs, RAM &amp; wall-time</text>
+
+          <!-- Arrow 1 -> 2 -->
+          <line x1="261" y1="140" x2="313" y2="140" stroke="#1d4ed8" stroke-width="2.5" marker-end="url(#lp-arrow-blue)"></line>
+          <text x="287" y="128" text-anchor="middle" fill="#1d4ed8" font-size="10" font-weight="700">HTTPS</text>
+
+          <!-- Column 2: REACTCLOUD -->
+          <rect x="318" y="16" width="292" height="248" rx="14" fill="#eff6ff" stroke="#1d4ed8" stroke-width="2"></rect>
+          <rect x="318" y="16" width="292" height="46" rx="14" fill="#1d4ed8"></rect>
+          <rect x="318" y="48" width="292" height="14" fill="#1d4ed8"></rect>
+          <text x="464" y="44" text-anchor="middle" fill="#ffffff" font-size="14" font-weight="700">REACTCLOUD (chemdb Engine)</text>
+
+          <rect x="334" y="76" width="124" height="72" rx="8" fill="#ffffff" stroke="#bfdbfe"></rect>
+          <text x="396" y="96" text-anchor="middle" fill="#1e3a8a" font-size="11.5" font-weight="700">System Catalog</text>
+          <text x="396" y="112" text-anchor="middle" fill="#475569" font-size="10">Curated molecules,</text>
+          <text x="396" y="126" text-anchor="middle" fill="#475569" font-size="10">patterns &amp; pathways</text>
+          <text x="396" y="140" text-anchor="middle" fill="#1d4ed8" font-size="9.5" font-weight="700">Read-Only Baseline</text>
+
+          <rect x="470" y="76" width="124" height="72" rx="8" fill="#ffffff" stroke="#bfdbfe"></rect>
+          <text x="532" y="96" text-anchor="middle" fill="#1e3a8a" font-size="11.5" font-weight="700">Personal Overlay</text>
+          <text x="532" y="112" text-anchor="middle" fill="#475569" font-size="10">Your custom fuels,</text>
+          <text x="532" y="126" text-anchor="middle" fill="#475569" font-size="10">rules &amp; reactions</text>
+          <text x="532" y="140" text-anchor="middle" fill="#0f766e" font-size="9.5" font-weight="700">Private per Account</text>
+
+          <rect x="334" y="160" width="260" height="88" rx="8" fill="#ffffff" stroke="#93c5fd"></rect>
+          <text x="464" y="180" text-anchor="middle" fill="#0f172a" font-size="12" font-weight="700">Mechanism &amp; Thermo Pipeline</text>
+          <text x="464" y="198" text-anchor="middle" fill="#475569" font-size="10.5">&bull; Pathway Submechanism &amp; Combine Generation</text>
+          <text x="464" y="214" text-anchor="middle" fill="#475569" font-size="10.5">&bull; Benson Group Additivity Thermodynamics</text>
+          <text x="464" y="230" text-anchor="middle" fill="#475569" font-size="10.5">&bull; Cloud File Artifacts (.sdf, .mech, .thm) + Logs</text>
+
+          <!-- Arrow 2 -> 3 -->
+          <line x1="610" y1="140" x2="664" y2="140" stroke="#0f766e" stroke-width="2.5" marker-end="url(#lp-arrow-teal)"></line>
+          <text x="637" y="124" text-anchor="middle" fill="#0f766e" font-size="9.5" font-weight="700">Transfer</text>
+          <text x="637" y="135" text-anchor="middle" fill="#0f766e" font-size="9.5" font-weight="700">to .save</text>
+
+          <!-- Column 3: AnalysisSuite -->
+          <rect x="670" y="16" width="274" height="248" rx="14" fill="#f0fdfa" stroke="#0f766e" stroke-width="2"></rect>
+          <rect x="670" y="16" width="274" height="46" rx="14" fill="#0f766e"></rect>
+          <rect x="670" y="48" width="274" height="14" fill="#0f766e"></rect>
+          <text x="807" y="44" text-anchor="middle" fill="#ffffff" font-size="14" font-weight="700">AnalysisSuite (Reaction.exe)</text>
+
+          <rect x="686" y="76" width="242" height="72" rx="8" fill="#ffffff" stroke="#99f6e4"></rect>
+          <text x="807" y="96" text-anchor="middle" fill="#115e59" font-size="12" font-weight="700">Self-Contained .save Workspaces</text>
+          <text x="807" y="114" text-anchor="middle" fill="#475569" font-size="10.5">Versioned snapshots (v0 &rarr; v1 &rarr; v2)</text>
+          <text x="807" y="130" text-anchor="middle" fill="#475569" font-size="10.5">Plus native .sdf / .rxn / .inp imports</text>
+
+          <rect x="686" y="160" width="242" height="88" rx="8" fill="#ffffff" stroke="#99f6e4"></rect>
+          <text x="807" y="180" text-anchor="middle" fill="#0f172a" font-size="12" font-weight="700">Bipartite Graph Diagnostics</text>
+          <text x="807" y="198" text-anchor="middle" fill="#475569" font-size="10.5">&bull; Species &harr; Reaction Pathway Tracing</text>
+          <text x="807" y="214" text-anchor="middle" fill="#475569" font-size="10.5">&bull; Dead-End, Cycle &amp; Connectivity Audits</text>
+          <text x="807" y="230" text-anchor="middle" fill="#475569" font-size="10.5">&bull; Interactive .prg Command Console</text>
+        </svg>
+      </div>
+
+      <!-- 4 Core Capability Cards -->
+      <div class="features-grid">
+        <mat-card class="feature-card">
+          <mat-card-header>
+            <mat-icon mat-card-avatar class="cap-icon cap-blue">science</mat-icon>
+            <mat-card-title>Molecules &amp; Sub-Structures</mat-card-title>
+          </mat-card-header>
+          <mat-card-content>
+            <p>
+              Author and inspect 2D molecular structures in SDF format with standard meta-atom definitions.
+              Your private catalog overlays the read-only System baseline without collisions.
+            </p>
+          </mat-card-content>
+        </mat-card>
+
+        <mat-card class="feature-card">
+          <mat-card-header>
+            <mat-icon mat-card-avatar class="cap-icon cap-indigo">schema</mat-icon>
+            <mat-card-title>Reaction Patterns &amp; Pathways</mat-card-title>
+          </mat-card-header>
+          <mat-card-content>
+            <p>
+              Encode elementary reaction classes, radical decompositions, and ring isomerizations into ordered
+              pathway sets, then generate and combine full submechanisms automatically.
+            </p>
+          </mat-card-content>
+        </mat-card>
+
+        <mat-card class="feature-card">
+          <mat-card-header>
+            <mat-icon mat-card-avatar class="cap-icon cap-amber">thermostat</mat-icon>
+            <mat-card-title>Benson Thermodynamics</mat-card-title>
+          </mat-card-header>
+          <mat-card-content>
+            <p>
+              Compute standard molar enthalpies, entropies, and temperature-dependent heat capacities
+              using automated Benson group additivity rules, exporting directly to CHEMKIN <code>.thm</code>.
+            </p>
+          </mat-card-content>
+        </mat-card>
+
+        <mat-card class="feature-card">
+          <mat-card-header>
+            <mat-icon mat-card-avatar class="cap-icon cap-teal">account_tree</mat-icon>
+            <mat-card-title>AnalysisSuite Workspaces</mat-card-title>
+          </mat-card-header>
+          <mat-card-content>
+            <p>
+              Transfer generated mechanisms or upload native <code>.sdf</code> / <code>.rxn</code> / <code>.inp</code> files
+              into versioned <code>.save</code> workspaces for bipartite path tracing, cycle checks, and <code>.prg</code> scripting.
+            </p>
           </mat-card-content>
         </mat-card>
       </div>
+
+      <div class="section-footer-cta">
+        <a mat-stroked-button color="primary" routerLink="/guide/storage">
+          <mat-icon>menu_book</mat-icon> Read the Chemist's Guide to Storage &amp; AnalysisSuite Workspaces
+        </a>
+      </div>
     </div>
-  </div>
+  </section>
 
-  <!-- Feature Grid -->
-  <div class="features-section">
-    <h2 class="section-title">Core Capabilities</h2>
+  <!-- NEW BAND 4: Software Architecture & Tech Stack (Computer Science View) -->
+  <section id="stack" class="band-section band-white">
+    <div class="section-inner">
+      <div class="section-header">
+        <span class="section-eyebrow">Software Architecture &amp; Protocols</span>
+        <h2>Under the Hood: Cloud-Native Engineering Stack</h2>
+        <p class="section-lead">
+          For computer scientists and systems engineers: how the AI-engineered frontend, backend orchestrators,
+          cloud storage, zero-trust authorization, and multi-stage Docker containers wrap legacy native C/C++ solvers
+          into a production multi-tenant platform.
+        </p>
+      </div>
 
-    <div class="features-grid">
-      <mat-card class="feature-card">
-        <mat-card-header>
-          <mat-icon mat-card-avatar color="primary">science</mat-icon>
-          <mat-card-title>Molecules Database</mat-card-title>
-        </mat-card-header>
-        <mat-card-content>
-          <p>Explore molecular structures in SDF format with standard meta-atom representations and database graph operations.</p>
-        </mat-card-content>
-      </mat-card>
+      <div class="stack-grid">
+        <!-- 1. Interface -->
+        <article class="stack-card">
+          <div class="stack-card-head">
+            <span class="stack-icon stack-blue"><mat-icon>web</mat-icon></span>
+            <div>
+              <h3>Frontend Interface</h3>
+              <span class="stack-sub">REACTInterface SPA + Ketcher</span>
+            </div>
+          </div>
+          <p>
+            Single-page application built with <strong>Angular 18</strong> standalone components, <strong>TypeScript 5.5</strong>,
+            <strong>Angular Material</strong>, and <strong>RxJS</strong>. Embeds the <strong>Ketcher Standalone</strong> 2D chemical
+            editor as a co-hosted static bundle served globally from <strong>Firebase Hosting CDN</strong> with strict security headers
+            (<code>X-Frame-Options: SAMEORIGIN</code>, <code>nosniff</code>) and reverse-proxy Cloud Run rewrites
+            (<code>/api/**</code> &amp; <code>/api/analysis/**</code>).
+          </p>
+          <div class="tech-chips">
+            <span>Angular 18</span>
+            <span>TypeScript 5.5</span>
+            <span>Angular Material</span>
+            <span>Ketcher 2D</span>
+            <span>Firebase Hosting CDN</span>
+            <span>HTTPS / JSON REST</span>
+          </div>
+        </article>
 
-      <mat-card class="feature-card">
-        <mat-card-header>
-          <mat-icon mat-card-avatar color="primary">schema</mat-icon>
-          <mat-card-title>Reaction Patterns</mat-card-title>
-        </mat-card-header>
-        <mat-card-content>
-          <p>Query elementary reaction mechanism patterns, radical decomposition templates, and kinetic rule catalogs.</p>
-        </mat-card-content>
-      </mat-card>
+        <!-- 2. Orchestrators -->
+        <article class="stack-card">
+          <div class="stack-card-head">
+            <span class="stack-icon stack-indigo"><mat-icon>memory</mat-icon></span>
+            <div>
+              <h3>Microservice Orchestrators</h3>
+              <span class="stack-sub">REACTCLOUD &amp; ANALYSISCLOUD</span>
+            </div>
+          </div>
+          <p>
+            Two decoupled <strong>Node.js 20 + Express</strong> orchestrators mediate all compute requests and isolate native
+            <code>chemdb</code> (C) and <code>Reaction.exe</code> (C++98) subprocesses inside ephemeral per-job working directories.
+            Implements real-time stdout/stderr log capture, <strong>GNU time / RSS</strong> peak-memory &amp; CPU wall-time metering,
+            SHA-256 input caching, declarative output catalogs, soft-checkpoint continuation prompts, and runaway-process watchdogs.
+          </p>
+          <div class="tech-chips">
+            <span>Node.js 20</span>
+            <span>Express 4</span>
+            <span>child_process IPC</span>
+            <span>GNU time / RSS</span>
+            <span>SHA-256 Caching</span>
+            <span>Native C / C++98</span>
+          </div>
+        </article>
 
-      <mat-card class="feature-card">
-        <mat-card-header>
-          <mat-icon mat-card-avatar color="primary">grain</mat-icon>
-          <mat-card-title>Sub-Structures</mat-card-title>
-        </mat-card-header>
-        <mat-card-content>
-          <p>Analyze structural fragments, functional groups, and molecular connectivity patterns across sets.</p>
-        </mat-card-content>
-      </mat-card>
+        <!-- 3. Storage & State -->
+        <article class="stack-card">
+          <div class="stack-card-head">
+            <span class="stack-icon stack-teal"><mat-icon>storage</mat-icon></span>
+            <div>
+              <h3>Persistence &amp; Cloud Storage</h3>
+              <span class="stack-sub">Firestore + GCS + Versioned .save</span>
+            </div>
+          </div>
+          <p>
+            <strong>Cloud Firestore</strong> stores structured System (read-only baseline) and Personal (user-writable overlay) catalogs
+            with partitioned ID namespaces, execution job telemetry, and per-user quota ledgers. <strong>Google Cloud Storage (GCS)</strong>
+            persists chemical artifacts (<code>.sdf</code>, <code>.mech</code>, <code>.thm</code>), job logs, and self-contained
+            AnalysisSuite binary <code>.save</code> state snapshots (<code>v0 &rarr; v1 &rarr; v2</code>), retiring legacy local
+            <code>libgdbm</code> (<code>.dbf</code>) dependencies.
+          </p>
+          <div class="tech-chips">
+            <span>Cloud Firestore</span>
+            <span>Google Cloud Storage</span>
+            <span>Overlay Catalogs</span>
+            <span>Versioned .save</span>
+            <span>Zero-GDBM Runtime</span>
+            <span>Server-Mediated I/O</span>
+          </div>
+        </article>
 
-      <mat-card class="feature-card">
-        <mat-card-header>
-          <mat-icon mat-card-avatar color="primary">thermostat</mat-icon>
-          <mat-card-title>Benson Thermodynamics</mat-card-title>
-        </mat-card-header>
-        <mat-card-content>
-          <p>Calculate molar heat capacities, enthalpies, and entropies using automated Benson group additivity rules.</p>
-        </mat-card-content>
-      </mat-card>
+        <!-- 4. Auth, Security & GDPR -->
+        <article class="stack-card">
+          <div class="stack-card-head">
+            <span class="stack-icon stack-purple"><mat-icon>verified_user</mat-icon></span>
+            <div>
+              <h3>Auth, Authorization &amp; GDPR</h3>
+              <span class="stack-sub">OAuth 2.0, JWT &amp; Security Rules</span>
+            </div>
+          </div>
+          <p>
+            <strong>Firebase Authentication</strong> provides federated <strong>OAuth 2.0</strong> (Google, GitHub) and Email/Password
+            with email verification gating compute access. Every API call carries a <strong>Bearer JWT (Firebase ID Token)</strong>
+            verified server-side via <strong>Firebase Admin SDK</strong> middleware, enforcing RBAC (<code>researcher</code> /
+            <code>admin</code>), tiered compute/storage quotas, hardened <code>firestore.rules</code> &amp; <code>storage.rules</code>
+            (zero direct client GCS writes), GDPR consent logs, data export, and Auth &harr; Firestore &harr; Storage sync deletion.
+          </p>
+          <div class="tech-chips">
+            <span>Firebase Auth</span>
+            <span>OAuth 2.0 / OIDC</span>
+            <span>Bearer JWT</span>
+            <span>Firebase Admin SDK</span>
+            <span>RBAC &amp; Quotas</span>
+            <span>GDPR Lifecycle</span>
+          </div>
+        </article>
+
+        <!-- 5. Docker & Cloud Run CI/CD -->
+        <article class="stack-card stack-card-wide">
+          <div class="stack-card-head">
+            <span class="stack-icon stack-amber"><mat-icon>deployed_code</mat-icon></span>
+            <div>
+              <h3>Docker Multi-Stage Builds &amp; Serverless Cloud Deployment</h3>
+              <span class="stack-sub">Ubuntu 22.04 Containers, Cloud Build &amp; Google Cloud Run (europe-west1)</span>
+            </div>
+          </div>
+          <p>
+            Both kinetic engines are packaged via <strong>Docker BuildKit multi-stage builds</strong> on Ubuntu 22.04:
+            builder stages compile legacy C libraries (<code>make all</code>, <code>libtirpc</code>, <code>chemdb</code>) and
+            C++98 static archives (<code>AnalysisDevelop</code> + <code>REACTION</code> &rarr; <code>Reaction.exe</code> with SHA-256
+            engine build stamping), then copy only compiled binaries, runtime datasets, and production Node.js 20 modules into slim,
+            <strong>non-root (UID 10001)</strong> runtime images. <strong>Google Cloud Build</strong> pushes OCI images to
+            <strong>Artifact Registry</strong> and deploys stateless, scale-to-zero containers on <strong>Google Cloud Run</strong>
+            (<code>europe-west1</code>), while <code>docker-compose</code> and unified local startup scripts guarantee developer parity.
+          </p>
+          <div class="tech-chips">
+            <span>Docker BuildKit</span>
+            <span>Multi-Stage Builds</span>
+            <span>Non-Root OCI Images</span>
+            <span>Google Cloud Build</span>
+            <span>Artifact Registry</span>
+            <span>Google Cloud Run (EU)</span>
+            <span>docker-compose</span>
+          </div>
+        </article>
+      </div>
     </div>
-  </div>
+  </section>
 
-  <!-- Public Legal Footer -->
-  <footer class="landing-legal-footer" style="border-top: 1px solid #e2e8f0; padding: 20px 24px; text-align: center; font-size: 13px; color: #64748b; background: #f8fafc;">
-    <span>&copy; 2026 REACTCLOUD &amp; AnalysisSuite &bull; Edward S. Blurock (AGPL-3.0 / CC BY-NC-SA 4.0)</span>
-    <span style="margin: 0 10px;">|</span>
-    <a routerLink="/privacy" style="color: #1976d2; text-decoration: none;">Privacy Policy (GDPR)</a>
-    <span style="margin: 0 10px;">|</span>
-    <a routerLink="/terms" style="color: #1976d2; text-decoration: none;">Terms of Service</a>
-    <span style="margin: 0 10px;">|</span>
-    <button type="button" (click)="openHowToCite()" style="background: none; border: none; color: #1976d2; cursor: pointer; font-size: 13px; padding: 0;">How to Cite &amp; Licenses</button>
+  <!-- NEW BAND 5: AI-Accelerated Legacy Modernization -->
+  <section id="ai-modernization" class="band-section band-tint">
+    <div class="section-inner">
+      <div class="section-header">
+        <span class="section-eyebrow eyebrow-ai">Human-Guided AI Software Engineering</span>
+        <h2>From Legacy Terminal C/C++ to Cloud SaaS &mdash; Built Step by Step with AI</h2>
+        <p class="section-lead">
+          Behind REACTCLOUD sits decades of proven, terminal- and script-driven C and C++ combustion software.
+          Instead of discarding those scientific engines or spending years hand-coding a modern web stack from scratch,
+          the entire cloud ecosystem was co-engineered iteratively through domain-guided AI prompts.
+        </p>
+      </div>
+
+      <!-- Story Banner -->
+      <div class="ai-story-banner">
+        <div class="ai-story-copy">
+          <div class="ai-role-pill">
+            <mat-icon>psychology</mat-icon>
+            <span>Scientist as Architect &bull; Agentic AI as Full-Stack Builder</span>
+          </div>
+          <h3>Preserving 30 Years of Scientific Rigor While Skipping Years of Boilerplate</h3>
+          <p>
+            The original <strong>REACT</strong> (C) and <strong>REACTION / AnalysisDevelop</strong> (C++) codebases were
+            built for Unix shells, <code>tcsh</code> batch scripts, and local binary files &mdash; powerful in the lab, but
+            inaccessible without deep local setup. Using agentic AI coding tools, Dr. Edward S. Blurock guided the
+            modernization <strong>prompt by prompt</strong>: specifying every chemical invariant, reaction-class rule,
+            and workflow requirement while AI constructed the Angular interface, Node.js orchestrators, Firebase
+            persistence, security rules, and Docker containers around the legacy kernels.
+          </p>
+          <p>
+            What would have required a dedicated multi-disciplinary web, DevOps, and cloud-security team &mdash; or
+            years of solo engineering &mdash; was realized incrementally with full traceability, automated tests, and
+            continuous verification against real hydrocarbon mechanisms.
+          </p>
+        </div>
+
+        <div class="ai-wiki-callout">
+          <div class="wiki-badge">
+            <mat-icon>history_edu</mat-icon>
+            <span>Open Engineering Chronicle</span>
+          </div>
+          <h4>Read the Step-by-Step Prompt Log</h4>
+          <p>
+            Follow the actual progression of prompts, architectural decisions, debugging sessions, and milestones
+            documented on the project's GitHub Wiki.
+          </p>
+          <a
+            mat-raised-button
+            color="primary"
+            href="https://github.com/blurock/WorkFlowProject/wiki/REACTCLOUD"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="wiki-cta-btn">
+            <mat-icon>open_in_new</mat-icon> GitHub Wiki: REACTCLOUD Chronicle
+          </a>
+        </div>
+      </div>
+
+      <!-- 4 Concrete Legacy -> Modern AI Transformations -->
+      <div class="transform-grid">
+        <article class="transform-card">
+          <span class="transform-step">01 &bull; User Interface</span>
+          <div class="transform-flow">
+            <span class="flow-old">Unix CLI &amp; .prg / tcsh Scripts</span>
+            <mat-icon>arrow_forward</mat-icon>
+            <span class="flow-new">Angular 18 + Ketcher Studio</span>
+          </div>
+          <p>
+            AI generated the complete interactive Angular web studio &mdash; 2D molecule drawing, pathway editors,
+            live job logs, quota meters, and bipartite graph visualizers &mdash; without requiring manual frontend
+            framework boilerplate.
+          </p>
+        </article>
+
+        <article class="transform-card">
+          <span class="transform-step">02 &bull; Codebase Reorganization</span>
+          <div class="transform-flow">
+            <span class="flow-old">Machine-Specific Makefiles</span>
+            <mat-icon>arrow_forward</mat-icon>
+            <span class="flow-new">Multi-Stage Docker &amp; Cloud Run</span>
+          </div>
+          <p>
+            Legacy C and C++98 build trees were refactored for deterministic Ubuntu 22.04 multi-stage Docker builds,
+            cross-linking <code>REACT</code> libraries with <code>AnalysisDevelop</code> and <code>REACTION</code> into
+            reproducible Cloud Run images.
+          </p>
+        </article>
+
+        <article class="transform-card">
+          <span class="transform-step">03 &bull; Cloud Data Migration</span>
+          <div class="transform-flow">
+            <span class="flow-old">Local libgdbm (.dbf) &amp; Flat Files</span>
+            <mat-icon>arrow_forward</mat-icon>
+            <span class="flow-new">Firestore + GCS + .save Engine</span>
+          </div>
+          <p>
+            Replaced single-machine database files with multi-tenant Firestore System/Personal catalogs, GCS artifact
+            storage, and self-contained versioned <code>.save</code> workspaces that keep <code>Reaction.exe</code>
+            faithful to its original design.
+          </p>
+        </article>
+
+        <article class="transform-card">
+          <span class="transform-step">04 &bull; Production Operations</span>
+          <div class="transform-flow">
+            <span class="flow-old">Single-User Research Binary</span>
+            <mat-icon>arrow_forward</mat-icon>
+            <span class="flow-new">Auth, Quotas, Admin &amp; GDPR</span>
+          </div>
+          <p>
+            Added Firebase OAuth/JWT authentication, per-user CPU/RAM metering, tiered limits, hardened security rules,
+            Admin identity/storage sync audits, and GDPR self-service export &amp; deletion.
+          </p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- BAND 6: Proven in Peer-Reviewed Research -->
+  <section id="research" class="band-section band-white">
+    <div class="section-inner">
+      <div class="section-header">
+        <span class="section-eyebrow">Peer-Reviewed Validation</span>
+        <h2>Proven in Combustion Research &amp; Surrogate Fuel Studies</h2>
+        <p class="section-lead">
+          The pathway-driven generation algorithms and kinetic frameworks behind REACTCLOUD have been published,
+          benchmarked against hand-built mechanisms, and cited across the international combustion community.
+        </p>
+      </div>
+
+      <div class="papers-grid">
+        <!-- Paper 1: Fuel 2014 Hexadecane -->
+        <article class="paper-card">
+          <div class="paper-meta-row">
+            <span class="paper-badge badge-fuel">Fuel &bull; 2014</span>
+            <span class="paper-tag">Diesel Surrogate (C<sub>16</sub>H<sub>34</sub>)</span>
+          </div>
+          <h3>Hexadecane mechanisms: Comparison of hand-generated and automatically generated with pathways</h3>
+          <p class="paper-authors">I. E. Mersin, E. S. Blurock, H. S. Soyhan &amp; A. A. Konnov</p>
+          <p class="paper-journal"><em>Fuel</em>, Vol. 115, pp. 132&ndash;144 (2014)</p>
+          <p class="paper-summary">
+            Demonstrates pathway-guided automatic generation of a detailed <em>n</em>-hexadecane combustion mechanism and
+            benchmarks its ignition behavior and reaction-class coverage directly against established hand-generated diesel surrogate models.
+          </p>
+          <a class="paper-link" href="https://doi.org/10.1016/j.fuel.2013.06.055" target="_blank" rel="noopener noreferrer">
+            <span>Read on ScienceDirect (DOI: 10.1016/j.fuel.2013.06.055)</span>
+            <mat-icon>open_in_new</mat-icon>
+          </a>
+        </article>
+
+        <!-- Paper 2: Springer 2013 Cleaner Combustion Ch. 2 -->
+        <article class="paper-card">
+          <div class="paper-meta-row">
+            <span class="paper-badge badge-springer">Springer &bull; 2013</span>
+            <span class="paper-tag">Reference Monograph</span>
+          </div>
+          <h3>Modeling Combustion with Detailed Kinetic Mechanisms</h3>
+          <p class="paper-authors">E. S. Blurock et al. (Eds. F. Battin-Leclerc, J. M. Simmie &amp; E. Blurock)</p>
+          <p class="paper-journal">Chapter 2 in <em>Cleaner Combustion: Developing Detailed Chemical Kinetic Models</em>, Springer London (2013)</p>
+          <p class="paper-summary">
+            Comprehensive methodology chapter detailing how reaction classes, molecular structural representations,
+            thermodynamic estimation, and computer-aided mechanism generation work together to model cleaner fuels.
+          </p>
+          <a class="paper-link" href="https://doi.org/10.1007/978-1-4471-5307-8_2" target="_blank" rel="noopener noreferrer">
+            <span>View Chapter on SpringerLink (DOI: 10.1007/978-1-4471-5307-8_2)</span>
+            <mat-icon>open_in_new</mat-icon>
+          </a>
+        </article>
+
+        <!-- Paper 3: Combust. Sci. Technol. 2006 n-Decane -->
+        <article class="paper-card">
+          <div class="paper-meta-row">
+            <span class="paper-badge badge-cst">Combust. Sci. Technol. &bull; 2006</span>
+            <span class="paper-tag"><em>n</em>-Decane Oxidation (C<sub>10</sub>H<sub>22</sub>)</span>
+          </div>
+          <h3>Automatic Generation of a Detailed Mechanism for the Oxidation of <em>n</em>-Decane</h3>
+          <p class="paper-authors">G. Njeim, E. Blurock &amp; F. Mauss</p>
+          <p class="paper-journal"><em>Combustion Science and Technology</em>, Vol. 178(10&ndash;11), pp. 2025&ndash;2038 (2006)</p>
+          <p class="paper-summary">
+            Applies the rule-based REACT generation engine to construct a detailed oxidation mechanism for <em>n</em>-decane,
+            capturing low- and high-temperature radical pathways and verifying kinetic behavior across operating regimes.
+          </p>
+          <a class="paper-link" href="https://doi.org/10.1080/00102200600793262" target="_blank" rel="noopener noreferrer">
+            <span>View Article (DOI: 10.1080/00102200600793262)</span>
+            <mat-icon>open_in_new</mat-icon>
+          </a>
+        </article>
+      </div>
+
+      <!-- Citation Callout Banner -->
+      <div class="cite-banner">
+        <div class="cite-banner-text">
+          <mat-icon>format_quote</mat-icon>
+          <div>
+            <strong>Using REACTCLOUD or AnalysisSuite in a Publication?</strong>
+            <p>Ready-to-paste BibTeX, APA, RIS citations and open-source / data license summaries are built right in.</p>
+          </div>
+        </div>
+        <button mat-raised-button color="primary" type="button" (click)="openHowToCite()">
+          <mat-icon>menu_book</mat-icon> How to Cite &amp; Licenses
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- BAND 5: 30-Year Scientific History & Evolution -->
+  <section id="history" class="band-section band-dark">
+    <div class="section-inner">
+      <div class="section-header section-header-light">
+        <span class="section-eyebrow eyebrow-light">Scientific Heritage</span>
+        <h2>Three Decades of Evolution: From Symbolic AI to Cloud Kinetics</h2>
+        <p class="section-lead lead-light">
+          REACTCLOUD is not an overnight wrapper &mdash; it is the modern cloud incarnation of a continuous scientific
+          software lineage spanning symbolic mathematics, combustion physics, and FAIR ontologies.
+        </p>
+      </div>
+
+      <div class="timeline-grid">
+        <article class="timeline-card">
+          <span class="timeline-era">1990s</span>
+          <h3>RISC Linz &bull; Symbolic AI Roots</h3>
+          <p>
+            Originated at the Research Institute for Symbolic Computation (JKU Linz, Austria) with formal reaction
+            description languages, automated reaction classification, and the foundational <em>REACT</em> &amp; <em>REACTION</em> engines.
+          </p>
+        </article>
+
+        <article class="timeline-card">
+          <span class="timeline-era">2000s</span>
+          <h3>Lund University &bull; Combustion Physics</h3>
+          <p>
+            Expanded into full automated generation of detailed hydrocarbon mechanisms (<em>n</em>-heptane, <em>n</em>-decane,
+            hexadecane) paired with <em>JTHERGAS</em> / <em>JThermodynamics</em> Benson group additivity estimators.
+          </p>
+        </article>
+
+        <article class="timeline-card">
+          <span class="timeline-era">2010s</span>
+          <h3>Semantic Ontologies &amp; FAIR Cloud</h3>
+          <p>
+            Pioneered machine-readable scientific ontologies and cloud repositories &mdash; <em>ChemConnect</em> and
+            <em>JThermodynamicsCloud</em> &mdash; enabling traceable, collaborative chemical data curation.
+          </p>
+        </article>
+
+        <article class="timeline-card timeline-card-now">
+          <span class="timeline-era era-now">2020s</span>
+          <h3>REACTCLOUD &amp; AnalysisSuite</h3>
+          <p>
+            Unites the battle-tested C/C++ kinetic engines on Google Cloud Run with an Angular + Ketcher studio,
+            isolated System/Personal catalogs, versioned <code>.save</code> workspaces, and fair-use compute metering.
+          </p>
+        </article>
+      </div>
+
+      <div class="inline-learn-more learn-more-light">
+        <span>Read the full architectural chronicle of the REACTCLOUD system:</span>
+        <a href="https://esblurock.info/another/reactcloud-system/" target="_blank" rel="noopener noreferrer">
+          esblurock.info/another/reactcloud-system <mat-icon>open_in_new</mat-icon>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- BAND 6: Account Tiers & Compute Allocations Teaser -->
+  <section id="tiers" class="band-section band-tint">
+    <div class="section-inner">
+      <div class="section-header">
+        <span class="section-eyebrow">Transparent Fair-Use Access</span>
+        <h2>Free Self-Service Entry, Scalable for Research Groups</h2>
+        <p class="section-lead">
+          Verify your email to start immediately on the Free Tier &mdash; no credit card required.
+          Academic researchers and partner labs can request expanded compute and storage right from the Dashboard.
+        </p>
+      </div>
+
+      <div class="tiers-preview-grid">
+        <article class="tier-mini-card">
+          <span class="tier-pill pill-free">Self-Service</span>
+          <h3>Free Tier (Verified)</h3>
+          <p class="tier-price">&euro;0 &bull; Immediate upon email verification</p>
+          <ul>
+            <li><strong>60 min / month</strong> compute wall-time (15 min/day)</li>
+            <li><strong>5 min</strong> max single-job runtime &bull; 1 concurrent job</li>
+            <li><strong>100 MB</strong> personal catalog &amp; workspace storage</li>
+            <li>Ideal for C<sub>1</sub>&ndash;C<sub>6</sub> mechanisms &amp; catalog exploration</li>
+          </ul>
+        </article>
+
+        <article class="tier-mini-card tier-mini-featured">
+          <span class="tier-pill pill-academic">Most Popular for Research</span>
+          <h3>Academic / Research</h3>
+          <p class="tier-price">&euro;0 &bull; Free for affiliated researchers</p>
+          <ul>
+            <li><strong>5 hours / month</strong> compute wall-time (60 min/day)</li>
+            <li><strong>15 min</strong> max single-job runtime &bull; 2 concurrent jobs</li>
+            <li><strong>1 GB</strong> storage &bull; 7-day execution log retention</li>
+            <li>Built for C<sub>7</sub>&ndash;C<sub>12</sub>+ mechanisms &amp; deep AnalysisSuite graphs</li>
+          </ul>
+        </article>
+
+        <article class="tier-mini-card">
+          <span class="tier-pill pill-contract">Collaborative &amp; Industrial</span>
+          <h3>Contract / Custom</h3>
+          <p class="tier-price">Custom &bull; Sponsored projects &amp; consortia</p>
+          <ul>
+            <li><strong>20+ hours / month</strong> compute wall-time (4+ hours/day)</li>
+            <li><strong>30+ min</strong> single-job runtime &bull; 4+ concurrent jobs</li>
+            <li><strong>5+ GB</strong> storage &bull; 30-day execution log retention</li>
+            <li>Designed for full C<sub>16</sub> hexadecane surrogates &amp; bespoke support</li>
+          </ul>
+        </article>
+      </div>
+
+      <div class="tiers-cta-row">
+        <a mat-raised-button color="primary" routerLink="/guide/accounts">
+          <mat-icon>tune</mat-icon> Compare Full Account Levels, Quotas &amp; Safeguards
+        </a>
+        <button *ngIf="!authService.isAuthenticated()" mat-stroked-button color="primary" type="button" (click)="scrollToSection('signin')">
+          <mat-icon>arrow_upward</mat-icon> Create Your Free Account
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- BAND 7: About Dr. Edward S. Blurock & Broader Research Ecosystem -->
+  <section id="about" class="band-section band-white">
+    <div class="section-inner">
+      <div class="section-header">
+        <span class="section-eyebrow">Principal Investigator &amp; Ecosystem</span>
+        <h2>About Dr. Edward S. Blurock</h2>
+      </div>
+
+      <div class="author-card">
+        <!--
+          PORTRAIT PLACEHOLDER:
+          Once your portrait image is saved (e.g. src/assets/edward-blurock.jpg),
+          replace the .portrait-placeholder div below with:
+          <img src="assets/edward-blurock.jpg" alt="Dr. Edward S. Blurock" class="author-portrait-img">
+        -->
+        <div class="portrait-column">
+          <div class="portrait-placeholder" aria-label="Portrait placeholder for Dr. Edward S. Blurock">
+            <mat-icon class="portrait-icon">person</mat-icon>
+            <span class="portrait-caption">Dr. Edward S. Blurock</span>
+            <span class="portrait-hint">Portrait Placeholder</span>
+          </div>
+        </div>
+
+        <div class="author-bio">
+          <div class="author-name-row">
+            <h3>Edward S. Blurock, Ph.D.</h3>
+            <span class="author-affiliation">Blurock Consulting AB &bull; Sweden</span>
+          </div>
+          <p>
+            Dr. Edward S. Blurock is a multidisciplinary scientist and software architect working at the intersection
+            of <strong>physical chemistry, combustion kinetics, symbolic artificial intelligence, and semantic data engineering</strong>.
+            Over a career spanning RISC Linz (Johannes Kepler University, Austria), the Division of Combustion Physics
+            at Lund University (Sweden), and international European research collaborations, he has developed rule-based
+            mechanism generators, thermodynamic estimators, and FAIR ontology platforms for the combustion community.
+          </p>
+          <p>
+            Through <strong>Blurock Consulting AB</strong>, he continues to evolve REACTCLOUD, AnalysisSuite, ChemConnect,
+            and JThermodynamicsCloud as open-research cloud infrastructure and supports collaborative industrial and
+            academic modeling projects.
+          </p>
+          <div class="author-links">
+            <a mat-stroked-button color="primary" href="https://esblurock.info/another/" target="_blank" rel="noopener noreferrer">
+              <mat-icon>public</mat-icon> About &amp; Profile (esblurock.info)
+            </a>
+            <a mat-stroked-button href="mailto:edward.blurock@esblurock.info">
+              <mat-icon>mail_outline</mat-icon> edward.blurock&#64;esblurock.info
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <!-- Related Projects in the Ecosystem -->
+      <div class="ecosystem-header">
+        <h3>Related Scientific Projects &amp; Tools</h3>
+        <a href="https://esblurock.info/another/portfolio/" target="_blank" rel="noopener noreferrer">
+          View Full Portfolio <mat-icon>open_in_new</mat-icon>
+        </a>
+      </div>
+
+      <div class="ecosystem-grid">
+        <a class="eco-card" href="https://esblurock.info/another/portfolio/" target="_blank" rel="noopener noreferrer">
+          <div class="eco-card-top">
+            <mat-icon>hub</mat-icon>
+            <h4>ChemConnect</h4>
+          </div>
+          <p>
+            Ontology-driven FAIR scientific data repository for organizing experimental combustion datasets,
+            provenance metadata, and collaborative research repositories.
+          </p>
+          <span class="eco-link">Explore in Portfolio &rarr;</span>
+        </a>
+
+        <a class="eco-card" href="https://esblurock.info/another/portfolio/" target="_blank" rel="noopener noreferrer">
+          <div class="eco-card-top">
+            <mat-icon>thermostat</mat-icon>
+            <h4>JThermodynamicsCloud</h4>
+          </div>
+          <p>
+            Cloud service and Java engine for automated 2D Benson group additivity, symmetry corrections,
+            vibrational contributions, and optical isomer thermodynamic calculations.
+          </p>
+          <span class="eco-link">Explore in Portfolio &rarr;</span>
+        </a>
+
+        <a class="eco-card" href="https://esblurock.info/another/portfolio/mechanisms/" target="_blank" rel="noopener noreferrer">
+          <div class="eco-card-top">
+            <mat-icon>insights</mat-icon>
+            <h4>Mechanism Reduction &amp; Analysis</h4>
+          </div>
+          <p>
+            Research initiatives in chemical mechanism generation, species clustering, skeletal reduction,
+            and structured pathway comparison for alternative and surrogate fuels.
+          </p>
+          <span class="eco-link">Read Mechanisms Overview &rarr;</span>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- BAND 8: Public Legal & Documentation Footer -->
+  <footer class="landing-footer">
+    <div class="footer-inner">
+      <div class="footer-brand">
+        <mat-icon>science</mat-icon>
+        <div>
+          <strong>REACTCLOUD &amp; AnalysisSuite</strong>
+          <span>&copy; 2026 Edward S. Blurock / Blurock Consulting AB &bull; Code: AGPL-3.0 &bull; Curated Data: CC BY-NC-SA 4.0</span>
+        </div>
+      </div>
+
+      <div class="footer-links">
+        <a routerLink="/guide/accounts">Account Tiers</a>
+        <a routerLink="/guide/storage">Storage Guide</a>
+        <a routerLink="/privacy">Privacy Policy (GDPR)</a>
+        <a routerLink="/terms">Terms of Service</a>
+        <button type="button" class="footer-cite-btn" (click)="openHowToCite()">How to Cite &amp; Licenses</button>
+      </div>
+    </div>
   </footer>
 </div>
