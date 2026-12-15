@@ -721,9 +721,9 @@
         </div>
       </div>
 
-      <!-- 4 Concrete Legacy -> Modern AI Transformations -->
+      <!-- 4 Concrete Legacy -> Modern AI Transformations (Linked Deep-Dives) -->
       <div class="transform-grid">
-        <article class="transform-card">
+        <a class="transform-card transform-card-link" routerLink="/guide/engineering/user-interface">
           <span class="transform-step">01 &bull; User Interface</span>
           <div class="transform-flow">
             <span class="flow-old">Unix CLI &amp; .prg / tcsh Scripts</span>
@@ -735,9 +735,13 @@
             live job logs, quota meters, and bipartite graph visualizers &mdash; without requiring manual frontend
             framework boilerplate.
           </p>
-        </article>
+          <span class="transform-cta">
+            <span>Architecture &amp; Technical Deep-Dive</span>
+            <mat-icon>arrow_forward</mat-icon>
+          </span>
+        </a>
 
-        <article class="transform-card">
+        <a class="transform-card transform-card-link" routerLink="/guide/engineering/codebase-docker">
           <span class="transform-step">02 &bull; Codebase Reorganization</span>
           <div class="transform-flow">
             <span class="flow-old">Machine-Specific Makefiles</span>
@@ -749,9 +753,13 @@
             cross-linking <code>REACT</code> libraries with <code>AnalysisDevelop</code> and <code>REACTION</code> into
             reproducible Cloud Run images.
           </p>
-        </article>
+          <span class="transform-cta">
+            <span>Docker &amp; Build Pipeline Deep-Dive</span>
+            <mat-icon>arrow_forward</mat-icon>
+          </span>
+        </a>
 
-        <article class="transform-card">
+        <a class="transform-card transform-card-link" routerLink="/guide/engineering/cloud-data">
           <span class="transform-step">03 &bull; Cloud Data Migration</span>
           <div class="transform-flow">
             <span class="flow-old">Local libgdbm (.dbf) &amp; Flat Files</span>
@@ -763,9 +771,13 @@
             storage, and self-contained versioned <code>.save</code> workspaces that keep <code>Reaction.exe</code>
             faithful to its original design.
           </p>
-        </article>
+          <span class="transform-cta">
+            <span>Firestore &amp; .save State Deep-Dive</span>
+            <mat-icon>arrow_forward</mat-icon>
+          </span>
+        </a>
 
-        <article class="transform-card">
+        <a class="transform-card transform-card-link" routerLink="/guide/engineering/production-ops">
           <span class="transform-step">04 &bull; Production Operations</span>
           <div class="transform-flow">
             <span class="flow-old">Single-User Research Binary</span>
@@ -776,7 +788,11 @@
             Added Firebase OAuth/JWT authentication, per-user CPU/RAM metering, tiered limits, hardened security rules,
             Admin identity/storage sync audits, and GDPR self-service export &amp; deletion.
           </p>
-        </article>
+          <span class="transform-cta">
+            <span>Auth, Metering &amp; GDPR Deep-Dive</span>
+            <mat-icon>arrow_forward</mat-icon>
+          </span>
+        </a>
       </div>
     </div>
   </section>
@@ -937,6 +953,23 @@
           Verify your email to start immediately on the Free Tier &mdash; no credit card required.
           Academic researchers and partner labs can request expanded compute and storage right from the Dashboard.
         </p>
+      </div>
+
+      <!-- Non-Profit & Real Cloud Cost Sustainability Note -->
+      <div class="cloud-sustainability-note" role="note" aria-label="Non-profit sustainability and cloud cost notice">
+        <mat-icon>volunteer_activism</mat-icon>
+        <div>
+          <strong>Independent Non-Profit Research Infrastructure &amp; Real Cloud Costs</strong>
+          <p>
+            At present, <strong>Blurock Consulting AB</strong> operates REACTCLOUD and AnalysisSuite as a
+            <strong>non-profit research effort</strong>. Everyday exploration and smaller workloads are kept free
+            by staying within the <strong>Google Cloud free-tier allowances</strong> (Firebase Hosting, Firestore,
+            Cloud Storage, and scale-to-zero Cloud Run). However, extensive compute jobs, large surrogate-fuel
+            generations, and high-volume storage incur <strong>real, metered Google Cloud infrastructure costs</strong>
+            &mdash; which is why fair-use tiers exist and why heavy collaborative or industrial projects are supported
+            through sponsored or contract allocations.
+          </p>
+        </div>
       </div>
 
       <div class="tiers-preview-grid">
