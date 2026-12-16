@@ -248,6 +248,11 @@
           <app-mechanism-pathway-creator></app-mechanism-pathway-creator>
         </ng-container>
 
+        <!-- 10b. Examine Mechanism Paths (Read-Only Viewer) -->
+        <ng-container *ngIf="selectedTask.type === 'examine-mechanism-path' || selectedTask.id === 'examine-mechanism-path'">
+          <app-mechanism-pathway-viewer></app-mechanism-pathway-viewer>
+        </ng-container>
+
         <!-- 11. Search Structure in Database Task -->
         <ng-container *ngIf="selectedTask.type === 'search-structure' || selectedTask.id === 'search-structure-db'">
           <app-search-structure></app-search-structure>

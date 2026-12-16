@@ -55,6 +55,13 @@ export class TaskCategoryRegistry {
           description: 'Retrieve catalog of reaction mechanisms from REACT database',
           icon: 'account_tree',
           type: 'catalog-view'
+        },
+        {
+          id: 'examine-mechanism-path',
+          title: 'Examine Mechanism Paths',
+          description: 'Read-only inspection of stored mechanism pathways, condensed steps, and linked reaction pattern visualizations',
+          icon: 'alt_route',
+          type: 'examine-mechanism-path'
         }
       ]
     },

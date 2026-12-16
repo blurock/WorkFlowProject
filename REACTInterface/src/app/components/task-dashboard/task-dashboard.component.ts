@@ -30,6 +30,7 @@ import { GeneralRxnPatGeneratorComponent } from '../general-rxn-pat-generator/ge
 import { GraphicalMoleculeInputComponent } from '../graphical-molecule-input/graphical-molecule-input.component';
 import { TestReactionPatternComponent } from '../test-reaction-pattern/test-reaction-pattern.component';
 import { MechanismPathwayCreatorComponent } from '../mechanism-pathway-creator/mechanism-pathway-creator.component';
+import { MechanismPathwayViewerComponent } from '../mechanism-pathway-viewer/mechanism-pathway-viewer.component';
 import { SearchStructureComponent } from '../search-structure/search-structure.component';
 import { AdministrationPanelComponent } from '../administration-panel/administration-panel.component';
 import { AnalysisTransferComponent } from '../analysis-transfer/analysis-transfer.component';
@@ -65,6 +66,7 @@ import { AnalysisSetupComponent } from '../analysis-setup/analysis-setup.compone
     GraphicalMoleculeInputComponent,
     TestReactionPatternComponent,
     MechanismPathwayCreatorComponent,
+    MechanismPathwayViewerComponent,
     SearchStructureComponent,
     AdministrationPanelComponent,
     AnalysisTransferComponent,
