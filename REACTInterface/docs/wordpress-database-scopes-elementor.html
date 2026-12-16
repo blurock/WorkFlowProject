@@ -1,0 +1,868 @@
+<!-- ==========================================================================
+     REACTCLOUD — Understanding Combined, Personal & System Database Scopes
+     Elementor-Ready Self-Contained HTML + Scoped CSS + Inline Vector Diagram
+     Usage: Drag an "HTML" widget into Elementor and paste this entire file.
+     Zero external images or JavaScript required; all styles are strictly scoped
+     to .rc-scope-guide so they will not affect your WordPress theme.
+     ========================================================================== -->
+
+<style>
+  .rc-scope-guide {
+    --rcg-surface: #ffffff;
+    --rcg-bg: #f8fafc;
+    --rcg-ink: #0f172a;
+    --rcg-muted: #475569;
+    --rcg-subtle: #64748b;
+    --rcg-border: #e2e8f0;
+    --rcg-blue: #1d4ed8;
+    --rcg-blue-soft: #eff6ff;
+    --rcg-teal: #0f766e;
+    --rcg-teal-soft: #f0fdfa;
+    --rcg-purple: #6d28d9;
+    --rcg-purple-soft: #f5f3ff;
+    --rcg-amber: #b45309;
+    --rcg-amber-soft: #fffbeb;
+    --rcg-radius: 14px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+    color: var(--rcg-ink);
+    line-height: 1.65;
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 12px 16px 48px;
+    box-sizing: border-box;
+  }
+
+  .rc-scope-guide *,
+  .rc-scope-guide *::before,
+  .rc-scope-guide *::after {
+    box-sizing: border-box;
+  }
+
+  /* Hero */
+  .rc-scope-guide .rcg-hero {
+    background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 52%, #0f766e 100%);
+    color: #ffffff;
+    border-radius: 18px;
+    padding: 42px 36px;
+    margin-bottom: 34px;
+    box-shadow: 0 14px 32px rgba(15, 23, 42, 0.14);
+  }
+
+  .rc-scope-guide .rcg-eyebrow {
+    display: inline-block;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.16);
+    color: #e0f2fe;
+    margin-bottom: 14px;
+  }
+
+  .rc-scope-guide .rcg-hero h1 {
+    margin: 0 0 12px;
+    font-size: clamp(1.75rem, 3.2vw, 2.4rem);
+    line-height: 1.2;
+    font-weight: 800;
+    color: #ffffff;
+  }
+
+  .rc-scope-guide .rcg-hero p {
+    margin: 0 0 22px;
+    max-width: 800px;
+    font-size: 1.03rem;
+    color: #e2e8f0;
+  }
+
+  .rc-scope-guide .rcg-hero-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .rc-scope-guide .rcg-nav-pill {
+    display: inline-block;
+    padding: 8px 15px;
+    border-radius: 999px;
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    text-decoration: none;
+    transition: background-color 0.15s ease;
+  }
+
+  .rc-scope-guide .rcg-nav-pill:hover {
+    background: rgba(255, 255, 255, 0.24);
+  }
+
+  /* Section Headings */
+  .rc-scope-guide .rcg-section {
+    margin-bottom: 42px;
+  }
+
+  .rc-scope-guide .rcg-section-head {
+    margin-bottom: 18px;
+  }
+
+  .rc-scope-guide .rcg-section-head h2 {
+    margin: 0 0 6px;
+    font-size: 1.55rem;
+    font-weight: 750;
+    color: var(--rcg-ink);
+  }
+
+  .rc-scope-guide .rcg-section-head p {
+    margin: 0;
+    color: var(--rcg-muted);
+    font-size: 0.98rem;
+  }
+
+  /* Analogy Callout */
+  .rc-scope-guide .rcg-analogy {
+    background: linear-gradient(135deg, #eff6ff 0%, #f0fdfa 100%);
+    border: 1px solid #bfdbfe;
+    border-left: 5px solid var(--rcg-blue);
+    border-radius: var(--rcg-radius);
+    padding: 20px 24px;
+    margin-bottom: 28px;
+  }
+
+  .rc-scope-guide .rcg-analogy h3 {
+    margin: 0 0 6px;
+    font-size: 1.08rem;
+    font-weight: 800;
+    color: #1e3a8a;
+  }
+
+  .rc-scope-guide .rcg-analogy p {
+    margin: 0;
+    font-size: 0.95rem;
+    color: #334155;
+  }
+
+  /* 3 Scope Cards */
+  .rc-scope-guide .rcg-three-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 20px;
+  }
+
+  .rc-scope-guide .rcg-scope-card {
+    background: var(--rcg-surface);
+    border: 1px solid var(--rcg-border);
+    border-radius: var(--rcg-radius);
+    padding: 24px 22px;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+  }
+
+  .rc-scope-guide .rcg-scope-card.is-system {
+    border-top: 4px solid var(--rcg-blue);
+  }
+
+  .rc-scope-guide .rcg-scope-card.is-personal {
+    border-top: 4px solid var(--rcg-teal);
+  }
+
+  .rc-scope-guide .rcg-scope-card.is-combined {
+    border-top: 4px solid var(--rcg-purple);
+    box-shadow: 0 10px 26px rgba(109, 40, 217, 0.1);
+  }
+
+  .rc-scope-guide .rcg-badge {
+    display: inline-block;
+    width: fit-content;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    padding: 4px 10px;
+    border-radius: 999px;
+    margin-bottom: 10px;
+  }
+
+  .rc-scope-guide .rcg-badge-blue {
+    background: var(--rcg-blue-soft);
+    color: var(--rcg-blue);
+  }
+
+  .rc-scope-guide .rcg-badge-teal {
+    background: var(--rcg-teal-soft);
+    color: var(--rcg-teal);
+  }
+
+  .rc-scope-guide .rcg-badge-purple {
+    background: var(--rcg-purple-soft);
+    color: var(--rcg-purple);
+  }
+
+  .rc-scope-guide .rcg-scope-card h3 {
+    margin: 0 0 6px;
+    font-size: 1.24rem;
+    font-weight: 800;
+    color: var(--rcg-ink);
+  }
+
+  .rc-scope-guide .rcg-scope-sub {
+    margin: 0 0 12px;
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--rcg-subtle);
+  }
+
+  .rc-scope-guide .rcg-scope-card p {
+    margin: 0 0 14px;
+    font-size: 0.93rem;
+    color: var(--rcg-muted);
+  }
+
+  .rc-scope-guide .rcg-scope-card ul {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 0.9rem;
+    color: #334155;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    flex: 1;
+  }
+
+  .rc-scope-guide .rcg-card-foot {
+    margin-top: 16px;
+    padding-top: 12px;
+    border-top: 1px solid var(--rcg-border);
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--rcg-ink);
+  }
+
+  /* Diagram Container */
+  .rc-scope-guide .rcg-diagram-box {
+    background: var(--rcg-surface);
+    border: 1px solid #cbd5e1;
+    border-radius: 16px;
+    padding: 22px;
+    box-shadow: 0 6px 20px rgba(15, 23, 42, 0.05);
+    overflow-x: auto;
+  }
+
+  .rc-scope-guide .rcg-diagram-box svg {
+    display: block;
+    min-width: 740px;
+    margin: 0 auto;
+  }
+
+  .rc-scope-guide .rcg-diagram-caption {
+    margin: 14px 0 0;
+    font-size: 0.88rem;
+    color: var(--rcg-muted);
+    text-align: center;
+  }
+
+  /* Override Spotlight */
+  .rc-scope-guide .rcg-override-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .rc-scope-guide .rcg-step-box {
+    background: var(--rcg-surface);
+    border: 1px solid var(--rcg-border);
+    border-radius: var(--rcg-radius);
+    padding: 20px;
+  }
+
+  .rc-scope-guide .rcg-step-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 999px;
+    background: var(--rcg-purple);
+    color: #ffffff;
+    font-size: 0.84rem;
+    font-weight: 800;
+    margin-bottom: 10px;
+  }
+
+  .rc-scope-guide .rcg-step-box h3 {
+    margin: 0 0 6px;
+    font-size: 1.02rem;
+    font-weight: 750;
+    color: var(--rcg-ink);
+  }
+
+  .rc-scope-guide .rcg-step-box p {
+    margin: 0;
+    font-size: 0.9rem;
+    color: var(--rcg-muted);
+  }
+
+  /* Comparison Table */
+  .rc-scope-guide .rcg-table-wrap {
+    background: var(--rcg-surface);
+    border: 1px solid #cbd5e1;
+    border-radius: var(--rcg-radius);
+    overflow-x: auto;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+  }
+
+  .rc-scope-guide table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.91rem;
+    text-align: left;
+  }
+
+  .rc-scope-guide thead th {
+    background: #f1f5f9;
+    padding: 13px 16px;
+    font-weight: 750;
+    color: var(--rcg-ink);
+    border-bottom: 1px solid #cbd5e1;
+    white-space: nowrap;
+  }
+
+  .rc-scope-guide tbody td {
+    padding: 13px 16px;
+    border-bottom: 1px solid var(--rcg-border);
+    color: #334155;
+    vertical-align: top;
+  }
+
+  .rc-scope-guide tbody tr:last-child td {
+    border-bottom: none;
+  }
+
+  .rc-scope-guide code {
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-size: 0.84em;
+    color: #0f172a;
+  }
+
+  /* Scenarios Grid */
+  .rc-scope-guide .rcg-scenario-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+  }
+
+  .rc-scope-guide .rcg-scenario-card {
+    background: var(--rcg-surface);
+    border: 1px solid var(--rcg-border);
+    border-radius: var(--rcg-radius);
+    padding: 20px 22px;
+  }
+
+  .rc-scope-guide .rcg-scenario-card h3 {
+    margin: 0 0 6px;
+    font-size: 1.03rem;
+    font-weight: 750;
+    color: var(--rcg-ink);
+  }
+
+  .rc-scope-guide .rcg-scenario-pick {
+    display: inline-block;
+    font-size: 0.78rem;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: 999px;
+    margin-bottom: 10px;
+  }
+
+  .rc-scope-guide .rcg-scenario-card p {
+    margin: 0;
+    font-size: 0.9rem;
+    color: var(--rcg-muted);
+  }
+
+  /* Object Chips + Temp Note */
+  .rc-scope-guide .rcg-object-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 18px;
+  }
+
+  .rc-scope-guide .rcg-object-pill {
+    background: var(--rcg-surface);
+    border: 1px solid #cbd5e1;
+    border-radius: 999px;
+    padding: 7px 14px;
+    font-size: 0.88rem;
+    font-weight: 650;
+    color: var(--rcg-ink);
+  }
+
+  .rc-scope-guide .rcg-temp-note {
+    background: var(--rcg-amber-soft);
+    border: 1px solid #fde68a;
+    border-left: 4px solid var(--rcg-amber);
+    border-radius: var(--rcg-radius);
+    padding: 16px 20px;
+    font-size: 0.91rem;
+    color: #451a03;
+  }
+
+  .rc-scope-guide .rcg-temp-note strong {
+    color: #78350f;
+  }
+
+  /* FAQ Accordion (Zero-JS native HTML details) */
+  .rc-scope-guide .rcg-faq-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .rc-scope-guide details.rcg-faq {
+    background: var(--rcg-surface);
+    border: 1px solid var(--rcg-border);
+    border-radius: 12px;
+    padding: 15px 18px;
+  }
+
+  .rc-scope-guide details.rcg-faq summary {
+    cursor: pointer;
+    font-weight: 700;
+    font-size: 0.97rem;
+    color: var(--rcg-ink);
+    list-style: none;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .rc-scope-guide details.rcg-faq summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .rc-scope-guide details.rcg-faq summary::after {
+    content: "+";
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: var(--rcg-blue);
+    flex-shrink: 0;
+  }
+
+  .rc-scope-guide details.rcg-faq[open] summary::after {
+    content: "−";
+  }
+
+  .rc-scope-guide details.rcg-faq p {
+    margin: 10px 0 0;
+    font-size: 0.92rem;
+    color: var(--rcg-muted);
+  }
+
+  /* Responsive */
+  @media (max-width: 900px) {
+    .rc-scope-guide .rcg-three-grid,
+    .rc-scope-guide .rcg-override-grid,
+    .rc-scope-guide .rcg-scenario-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  @media (max-width: 600px) {
+    .rc-scope-guide .rcg-hero {
+      padding: 28px 20px;
+    }
+  }
+</style>
+
+<div class="rc-scope-guide">
+  <!-- Hero -->
+  <section class="rcg-hero">
+    <span class="rcg-eyebrow">REACTCLOUD &bull; User Guide</span>
+    <h1>Understanding Combined, Personal &amp; System Database Scopes</h1>
+    <p>
+      Every researcher in REACTCLOUD gets immediate access to a curated reference library of molecules,
+      reaction patterns, and thermodynamics &mdash; plus a private catalog for their own custom chemistry.
+      Database <strong>scopes</strong> let you control whether you are viewing the shared reference library,
+      only your own additions, or both merged together.
+    </p>
+    <div class="rcg-hero-pills">
+      <a class="rcg-nav-pill" href="#rcg-overview">The 3 Scopes</a>
+      <a class="rcg-nav-pill" href="#rcg-diagram">Visual Overlay Map</a>
+      <a class="rcg-nav-pill" href="#rcg-override">Safe Overrides</a>
+      <a class="rcg-nav-pill" href="#rcg-compare">Quick Comparison</a>
+      <a class="rcg-nav-pill" href="#rcg-scenarios">When to Use Each</a>
+      <a class="rcg-nav-pill" href="#rcg-faq">FAQ</a>
+    </div>
+  </section>
+
+  <!-- Plain-Language Mental Model -->
+  <div class="rcg-analogy">
+    <h3>The Easiest Way to Think About It: Reference Textbook + Transparent Overlay</h3>
+    <p>
+      Think of the <strong>System</strong> database as a printed, peer-reviewed chemistry handbook shared by every user
+      (you can read from it anytime, but you cannot write in it). Think of your <strong>Personal</strong> database as a
+      clear transparency sheet where you draw your own new fuels, custom reaction rules, and tweaks.
+      <strong>Combined</strong> scope simply lays your Personal transparency right on top of the System handbook so you
+      see everything in one place &mdash; with your own notes taking priority whenever names match.
+    </p>
+  </div>
+
+  <!-- Section 1: The Three Scopes -->
+  <section id="rcg-overview" class="rcg-section">
+    <div class="rcg-section-head">
+      <h2>The Three Database Scopes Explained</h2>
+      <p>You can switch your view scope at any time without losing or changing any stored data.</p>
+    </div>
+
+    <div class="rcg-three-grid">
+      <!-- Combined -->
+      <article class="rcg-scope-card is-combined">
+        <span class="rcg-badge rcg-badge-purple">Default Everyday View</span>
+        <h3>Combined Scope</h3>
+        <p class="rcg-scope-sub">Personal overlaid on top of System</p>
+        <p>
+          Merges the curated System reference library with your private Personal catalog into a single unified
+          workspace for searching, drawing, and running mechanism generation.
+        </p>
+        <ul>
+          <li><strong>Sees everything:</strong> All System baseline species &amp; rules plus all of your Personal additions.</li>
+          <li><strong>Personal wins on ties:</strong> If you saved a Personal item with the exact same name as a System item, your Personal version is used automatically.</li>
+          <li><strong>All saves go to Personal:</strong> Any new molecule or rule you create is stored safely in your Personal space.</li>
+        </ul>
+        <div class="rcg-card-foot">Best for: 95% of daily research &amp; mechanism generation.</div>
+      </article>
+
+      <!-- Personal -->
+      <article class="rcg-scope-card is-personal">
+        <span class="rcg-badge rcg-badge-teal">Your Private Catalog</span>
+        <h3>Personal Scope</h3>
+        <p class="rcg-scope-sub">Private, writable &amp; isolated to your account</p>
+        <p>
+          Shows <em>only</em> the chemical objects that you have personally created, imported, or customized.
+          No other researcher can see or modify items in your Personal catalog.
+        </p>
+        <ul>
+          <li><strong>Full control:</strong> Add, edit, rename, or delete freely at any time.</li>
+          <li><strong>Zero clutter:</strong> Hides the hundreds of System baseline entries so you can quickly audit your own work.</li>
+          <li><strong>Separate ID numbers:</strong> Personal objects automatically receive IDs starting at <code>1,000,000+</code> so they never collide with System IDs.</li>
+        </ul>
+        <div class="rcg-card-foot">Best for: Reviewing, editing, or cleaning up your own molecules &amp; rules.</div>
+      </article>
+
+      <!-- System -->
+      <article class="rcg-scope-card is-system">
+        <span class="rcg-badge rcg-badge-blue">Shared Curated Baseline</span>
+        <h3>System Scope</h3>
+        <p class="rcg-scope-sub">Read-only reference library for all users</p>
+        <p>
+          Shows <em>only</em> the official curated REACTCLOUD reference dataset &mdash; standard hydrocarbon
+          molecules, substructures, reaction patterns, Benson groups, and pathway sets.
+        </p>
+        <ul>
+          <li><strong>Protected from accidents:</strong> Read-only for researchers (only administrators can update the baseline).</li>
+          <li><strong>Clean benchmark view:</strong> Temporarily ignores any Personal overrides so you can inspect the untouched official definitions.</li>
+          <li><strong>Baseline ID numbers:</strong> System objects use IDs starting at <code>10,000</code> (always below <code>1,000,000</code>).</li>
+        </ul>
+        <div class="rcg-card-foot">Best for: Checking standard definitions or reproducing baseline runs.</div>
+      </article>
+    </div>
+  </section>
+
+  <!-- Section 2: Inline Visual Diagram -->
+  <section id="rcg-diagram" class="rcg-section">
+    <div class="rcg-section-head">
+      <h2>How Combined Scope Merges System &amp; Personal Data</h2>
+      <p>Visual example showing how a Personal fuel and a customized reaction rule combine with the read-only System library.</p>
+    </div>
+
+    <div class="rcg-diagram-box">
+      <svg viewBox="0 0 920 300" width="100%" role="img" aria-label="Diagram showing System read-only baseline and Personal writable overlay merging into Combined view where Personal overrides matching names">
+        <defs>
+          <marker id="rcg-arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M 0 1 L 9 5 L 0 9 z" fill="#1d4ed8"></path>
+          </marker>
+          <marker id="rcg-arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M 0 1 L 9 5 L 0 9 z" fill="#0f766e"></path>
+          </marker>
+        </defs>
+
+        <!-- Left Top: System Catalog -->
+        <rect x="16" y="16" width="330" height="122" rx="14" fill="#eff6ff" stroke="#1d4ed8" stroke-width="2"></rect>
+        <rect x="16" y="16" width="330" height="34" rx="14" fill="#1d4ed8"></rect>
+        <rect x="16" y="36" width="330" height="14" fill="#1d4ed8"></rect>
+        <text x="181" y="38" text-anchor="middle" fill="#ffffff" font-size="12.5" font-weight="700">SYSTEM Scope (Read-Only &bull; IDs 10,000+)</text>
+
+        <text x="32" y="72" fill="#1e3a8a" font-size="11.5" font-weight="700">&bull; hexane</text>
+        <text x="200" y="72" fill="#475569" font-size="10.5">(ID 10042 &mdash; baseline)</text>
+        <text x="32" y="94" fill="#1e3a8a" font-size="11.5" font-weight="700">&bull; oxygen-radical</text>
+        <text x="200" y="94" fill="#475569" font-size="10.5">(ID 10018 &mdash; baseline)</text>
+        <text x="32" y="116" fill="#64748b" font-size="11.5" font-weight="700">&bull; H-Abstraction-Prim</text>
+        <text x="200" y="116" fill="#64748b" font-size="10.5">(ID 10205 &mdash; original)</text>
+
+        <!-- Left Bottom: Personal Catalog -->
+        <rect x="16" y="160" width="330" height="122" rx="14" fill="#f0fdfa" stroke="#0f766e" stroke-width="2"></rect>
+        <rect x="16" y="160" width="330" height="34" rx="14" fill="#0f766e"></rect>
+        <rect x="16" y="180" width="330" height="14" fill="#0f766e"></rect>
+        <text x="181" y="182" text-anchor="middle" fill="#ffffff" font-size="12.5" font-weight="700">PERSONAL Scope (Writable &bull; IDs 1,000,000+)</text>
+
+        <text x="32" y="216" fill="#115e59" font-size="11.5" font-weight="700">&bull; my-biofuel-ester</text>
+        <text x="200" y="216" fill="#475569" font-size="10.5">(ID 1000001 &mdash; new)</text>
+        <text x="32" y="240" fill="#115e59" font-size="11.5" font-weight="700">&bull; H-Abstraction-Prim</text>
+        <text x="200" y="240" fill="#0f766e" font-size="10.5" font-weight="700">(ID 1000004 &mdash; custom)</text>
+        <text x="32" y="264" fill="#64748b" font-size="10">Private to your account only</text>
+
+        <!-- Arrows into Combined -->
+        <path d="M 346 77 C 410 77, 410 120, 472 120" fill="none" stroke="#1d4ed8" stroke-width="2.5" marker-end="url(#rcg-arr-blue)"></path>
+        <text x="410" y="70" text-anchor="middle" fill="#1d4ed8" font-size="10" font-weight="700">Baseline</text>
+
+        <path d="M 346 221 C 410 221, 410 176, 472 176" fill="none" stroke="#0f766e" stroke-width="2.5" marker-end="url(#rcg-arr-teal)"></path>
+        <text x="410" y="238" text-anchor="middle" fill="#0f766e" font-size="10" font-weight="700">Overlay</text>
+
+        <!-- Right: Combined Result -->
+        <rect x="480" y="28" width="424" height="244" rx="16" fill="#f5f3ff" stroke="#6d28d9" stroke-width="2.2"></rect>
+        <rect x="480" y="28" width="424" height="38" rx="16" fill="#6d28d9"></rect>
+        <rect x="480" y="52" width="424" height="14" fill="#6d28d9"></rect>
+        <text x="692" y="52" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700">COMBINED View (What Your Jobs Actually See)</text>
+
+        <!-- Row 1 -->
+        <rect x="498" y="80" width="388" height="34" rx="8" fill="#ffffff" stroke="#bfdbfe"></rect>
+        <text x="512" y="101" fill="#0f172a" font-size="11.5" font-weight="700">hexane</text>
+        <text x="688" y="101" fill="#1d4ed8" font-size="10.5" font-weight="700">From SYSTEM (ID 10042)</text>
+
+        <!-- Row 2 -->
+        <rect x="498" y="122" width="388" height="34" rx="8" fill="#ffffff" stroke="#bfdbfe"></rect>
+        <text x="512" y="143" fill="#0f172a" font-size="11.5" font-weight="700">oxygen-radical</text>
+        <text x="688" y="143" fill="#1d4ed8" font-size="10.5" font-weight="700">From SYSTEM (ID 10018)</text>
+
+        <!-- Row 3 -->
+        <rect x="498" y="164" width="388" height="34" rx="8" fill="#ffffff" stroke="#99f6e4"></rect>
+        <text x="512" y="185" fill="#0f172a" font-size="11.5" font-weight="700">my-biofuel-ester</text>
+        <text x="688" y="185" fill="#0f766e" font-size="10.5" font-weight="700">From PERSONAL (ID 1000001)</text>
+
+        <!-- Row 4: Override -->
+        <rect x="498" y="206" width="388" height="48" rx="8" fill="#ffffff" stroke="#c4b5fd" stroke-width="1.8"></rect>
+        <text x="512" y="226" fill="#5b21b6" font-size="11.5" font-weight="800">H-Abstraction-Prim</text>
+        <text x="688" y="226" fill="#6d28d9" font-size="10.5" font-weight="800">PERSONAL OVERRIDE (1000004)</text>
+        <text x="512" y="244" fill="#64748b" font-size="9.8">Replaces System ID 10205 for you &mdash; delete to restore System original</text>
+      </svg>
+      <p class="rcg-diagram-caption">
+        In <strong>Combined</strong> scope, REACTCLOUD looks in your Personal catalog first and falls back to the System library for everything else.
+      </p>
+    </div>
+  </section>
+
+  <!-- Section 3: How Safe Overrides Work -->
+  <section id="rcg-override" class="rcg-section">
+    <div class="rcg-section-head">
+      <h2>Safe Customization: How Personal Overrides Work</h2>
+      <p>You can test modified structures or kinetic parameters without ever risking the shared baseline.</p>
+    </div>
+
+    <div class="rcg-override-grid">
+      <div class="rcg-step-box">
+        <span class="rcg-step-num">1</span>
+        <h3>Save Under the Same Name</h3>
+        <p>
+          Suppose you want to test an alternative rate constant for a System reaction pattern. Save your modified
+          version into your <strong>Personal</strong> catalog using the same name.
+        </p>
+      </div>
+      <div class="rcg-step-box">
+        <span class="rcg-step-num">2</span>
+        <h3>Automatic Priority in Combined</h3>
+        <p>
+          Whenever you browse or generate a mechanism in <strong>Combined</strong> scope, REACTCLOUD automatically
+          picks your Personal version instead of the System version &mdash; strictly for your account.
+        </p>
+      </div>
+      <div class="rcg-step-box">
+        <span class="rcg-step-num">3</span>
+        <h3>One-Click Undo</h3>
+        <p>
+          Finished with your experiment? Simply delete your Personal copy. Because the System original was never
+          touched, it immediately reappears in Combined view.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 4: Side-by-Side Comparison Table -->
+  <section id="rcg-compare" class="rcg-section">
+    <div class="rcg-section-head">
+      <h2>Quick Comparison at a Glance</h2>
+      <p>How the three database scopes differ in visibility, editing rights, and numbering.</p>
+    </div>
+
+    <div class="rcg-table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Feature</th>
+            <th>Combined (Default)</th>
+            <th>Personal</th>
+            <th>System</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>What you see</strong></td>
+            <td>System library + your Personal additions merged together</td>
+            <td>Only items saved in your private account</td>
+            <td>Only the shared curated reference library</td>
+          </tr>
+          <tr>
+            <td><strong>Can you add / edit / delete?</strong></td>
+            <td>Yes &mdash; new items and edits save into your Personal catalog</td>
+            <td>Yes &mdash; full read, write, and delete control</td>
+            <td>Read-only for researchers (Admin-managed baseline)</td>
+          </tr>
+          <tr>
+            <td><strong>Visible to other users?</strong></td>
+            <td>System items are shared; your Personal items stay private</td>
+            <td>No &mdash; strictly private to your account</td>
+            <td>Yes &mdash; identical reference baseline for everyone</td>
+          </tr>
+          <tr>
+            <td><strong>If a name exists in both</strong></td>
+            <td>Your <strong>Personal</strong> version takes precedence</td>
+            <td>Shows your Personal version</td>
+            <td>Shows the original System version</td>
+          </tr>
+          <tr>
+            <td><strong>ID Number Range</strong></td>
+            <td>Both <code>10,000+</code> (System) &amp; <code>1,000,000+</code> (Personal)</td>
+            <td><code>1,000,000</code> and above</td>
+            <td><code>10,000</code> to <code>999,999</code></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Section 5: Practical Chemist Scenarios -->
+  <section id="rcg-scenarios" class="rcg-section">
+    <div class="rcg-section-head">
+      <h2>Which Scope Should You Choose?</h2>
+      <p>Practical examples from day-to-day combustion and kinetics workflows.</p>
+    </div>
+
+    <div class="rcg-scenario-grid">
+      <article class="rcg-scenario-card">
+        <span class="rcg-scenario-pick rcg-badge-purple">Use Combined</span>
+        <h3>Generating a Mechanism for a New Fuel</h3>
+        <p>
+          You drew a new biofuel molecule in Ketcher and saved it to your Personal catalog. Run mechanism generation
+          in <strong>Combined</strong> scope so REACTCLOUD finds your new Personal fuel while applying all of the
+          standard System reaction patterns and oxidation pathways.
+        </p>
+      </article>
+
+      <article class="rcg-scenario-card">
+        <span class="rcg-scenario-pick rcg-badge-purple">Use Combined + Personal Override</span>
+        <h3>Sensitivity Testing a Modified Rate Rule</h3>
+        <p>
+          Want to test how changing a specific H-abstraction rule affects a mechanism? Save your adjusted rule in
+          <strong>Personal</strong> with the same name and run in <strong>Combined</strong> scope. Delete your copy
+          afterward to revert cleanly to the reference rule.
+        </p>
+      </article>
+
+      <article class="rcg-scenario-card">
+        <span class="rcg-scenario-pick rcg-badge-teal">Use Personal</span>
+        <h3>Reviewing or Cleaning Up Your Own Work</h3>
+        <p>
+          Want to see only the molecules, substructures, and reactions you have added &mdash; without scrolling
+          through the full System library? Switch to <strong>Personal</strong> scope to inspect, rename, or remove
+          your private entries.
+        </p>
+      </article>
+
+      <article class="rcg-scenario-card">
+        <span class="rcg-scenario-pick rcg-badge-blue">Use System</span>
+        <h3>Checking Official Baseline Definitions</h3>
+        <p>
+          Need to verify the untouched reference structure or run a pure benchmark unaffected by any Personal
+          overrides you created earlier? Switch to <strong>System</strong> scope for a clean baseline view.
+        </p>
+      </article>
+    </div>
+  </section>
+
+  <!-- Section 6: Supported Catalog Types + Temporary Molecules Note -->
+  <section class="rcg-section">
+    <div class="rcg-section-head">
+      <h2>Which Catalog Objects Use Scopes?</h2>
+      <p>The System / Personal / Combined model applies consistently across REACTCLOUD's chemical catalogs:</p>
+    </div>
+
+    <div class="rcg-object-pills">
+      <span class="rcg-object-pill">Molecules</span>
+      <span class="rcg-object-pill">Sub-Structures</span>
+      <span class="rcg-object-pill">Reaction Patterns</span>
+      <span class="rcg-object-pill">Reactions</span>
+      <span class="rcg-object-pill">Thermodynamics</span>
+      <span class="rcg-object-pill">Mechanism Pathways</span>
+      <span class="rcg-object-pill">Mechanism Path Sets</span>
+    </div>
+
+    <div class="rcg-temp-note">
+      <strong>Bonus Note &mdash; Temporary Molecules (Scratchpad IDs <code>9,000,000+</code>):</strong>
+      When you draw a quick test molecule or generate intermediate species during an interactive run, REACTCLOUD
+      can hold them in a <strong>Temporary Session</strong> scratchpad. Temporary molecules never clutter your
+      Personal catalog unless you explicitly choose to save them, and they are cleaned up automatically when your
+      session finishes.
+    </div>
+  </section>
+
+  <!-- Section 7: FAQ -->
+  <section id="rcg-faq" class="rcg-section">
+    <div class="rcg-section-head">
+      <h2>Frequently Asked Questions</h2>
+    </div>
+
+    <div class="rcg-faq-list">
+      <details class="rcg-faq" open>
+        <summary>Can I accidentally overwrite or delete something in the System database?</summary>
+        <p>
+          No. The System database is strictly read-only for all standard and academic researcher accounts. Any new
+          molecule, substructure, reaction, or pathway you store is always written to your private Personal catalog.
+        </p>
+      </details>
+
+      <details class="rcg-faq">
+        <summary>Does switching my scope from Combined to Personal delete System objects?</summary>
+        <p>
+          Not at all. The scope selector is simply a view and lookup filter. Switching to <strong>Personal</strong>
+          just hides System items from your current lists and searches; switching back to <strong>Combined</strong>
+          or <strong>System</strong> brings them right back.
+        </p>
+      </details>
+
+      <details class="rcg-faq">
+        <summary>Why do some molecules have IDs around 10,000 and others over 1,000,000?</summary>
+        <p>
+          REACTCLOUD deliberately separates ID ranges &mdash; <code>10,000+</code> for System reference objects and
+          <code>1,000,000+</code> for Personal objects &mdash; so that your private additions can never clash with
+          future updates to the shared System library.
+        </p>
+      </details>
+
+      <details class="rcg-faq">
+        <summary>How do database scopes interact with AnalysisSuite?</summary>
+        <p>
+          When you use <strong>Transfer to AnalysisSuite</strong>, REACTCLOUD exports whatever objects you select
+          (whether they come from System, Personal, or a Combined mechanism) directly into a self-contained
+          AnalysisSuite workspace <code>.save</code> file, where your analysis runs independently.
+        </p>
+      </details>
+    </div>
+  </section>
+</div>
