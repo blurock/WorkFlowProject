@@ -62,6 +62,13 @@ export class TaskCategoryRegistry {
           description: 'Read-only inspection of stored mechanism pathways, condensed steps, and linked reaction pattern visualizations',
           icon: 'alt_route',
           type: 'examine-mechanism-path'
+        },
+        {
+          id: 'examine-mechanism-path-sets',
+          title: 'Examine Mechanism Path Sets',
+          description: 'Read-only inspection of stored mechanism path sets with progressive tabs into each pathway and its reaction patterns',
+          icon: 'collections_bookmark',
+          type: 'examine-mechanism-path-sets'
         }
       ]
     },

@@ -1,6 +1,6 @@
 <div class="pathway-viewer-container">
-  <!-- Top Header & Read-Only Pathway Picker -->
-  <mat-card class="header-card mat-elevation-z1">
+  <!-- Standalone Mode: Top Header & Read-Only Pathway Picker -->
+  <mat-card class="header-card mat-elevation-z1" *ngIf="!embeddedMode">
     <div class="header-top-row">
       <div class="title-group">
         <mat-icon class="header-icon">alt_route</mat-icon>
@@ -59,46 +59,45 @@
 
     <mat-progress-bar *ngIf="isLoadingList || isLoadingPathway" mode="indeterminate" color="primary"></mat-progress-bar>
 
-    <!-- Loaded Pathway Read-Only Metadata Strip -->
-    <div class="pathway-meta-strip" *ngIf="loadedPathway">
-      <div class="meta-primary">
-        <div class="meta-item">
-          <span class="meta-label">Pathway</span>
-          <strong class="meta-value">{{ loadedPathway.Name }}</strong>
-        </div>
-        <div class="meta-item" *ngIf="loadedPathway.TargetMolecule">
-          <span class="meta-label">Default Target</span>
-          <span class="meta-chip target-chip">
-            <mat-icon>science</mat-icon> {{ loadedPathway.TargetMolecule }}
-          </span>
-        </div>
-        <div class="meta-item">
-          <span class="meta-label">Steps</span>
-          <span class="meta-stat">{{ steps.length }}</span>
-        </div>
-        <div class="meta-item">
-          <span class="meta-label">Reaction Patterns</span>
-          <span class="meta-stat">{{ getTotalPatternsCount() }} ({{ getUniquePatternsCount() }} unique)</span>
-        </div>
-      </div>
-
-      <div class="meta-description" *ngIf="loadedPathway.Description">
-        {{ loadedPathway.Description }}
-      </div>
-
-      <div class="meta-aux-row" *ngIf="overallAuxMolecules.length > 0">
-        <span class="meta-label">Global Auxiliary Molecules:</span>
-        <div class="aux-pill-list">
-          <span class="aux-pill" *ngFor="let mol of overallAuxMolecules">
-            <mat-icon>grain</mat-icon> {{ mol }}
-          </span>
-        </div>
-      </div>
-    </div>
+    <ng-container *ngTemplateOutlet="pathwayMetadataStrip"></ng-container>
   </mat-card>
 
-  <!-- Two-Tab Read-Only Examination Workspace -->
+  <!-- Embedded Mode: Renders Pathway Metadata + Steps directly (host owns the Reaction Pattern tab) -->
+  <ng-container *ngIf="embeddedMode">
+    <mat-card class="header-card embedded-header-card mat-elevation-z1" *ngIf="loadedPathway || isLoadingPathway">
+      <div class="header-top-row">
+        <div class="title-group">
+          <mat-icon class="header-icon">alt_route</mat-icon>
+          <div>
+            <div class="title-line">
+              <h2>{{ loadedPathway?.Name || selectedPathwayName }}</h2>
+              <span class="readonly-badge">
+                <mat-icon>visibility</mat-icon>
+                Read-Only Pathway
+              </span>
+            </div>
+            <p class="subtitle">
+              Expand any step via its eye icon, then click a reaction pattern to inspect it in the Reaction Pattern tab.
+            </p>
+          </div>
+        </div>
+
+        <button mat-stroked-button type="button" (click)="backToParent.emit()">
+          <mat-icon>arrow_back</mat-icon> {{ embeddedBackLabel }}
+        </button>
+      </div>
+
+      <mat-progress-bar *ngIf="isLoadingPathway" mode="indeterminate" color="primary"></mat-progress-bar>
+
+      <ng-container *ngTemplateOutlet="pathwayMetadataStrip"></ng-container>
+    </mat-card>
+
+    <ng-container *ngTemplateOutlet="pathwayStepsPanel"></ng-container>
+  </ng-container>
+
+  <!-- Standalone Mode: Two-Tab Read-Only Examination Workspace -->
   <mat-tab-group
+    *ngIf="!embeddedMode"
     [(selectedIndex)]="selectedTabIndex"
     animationDuration="200ms"
     class="viewer-tab-group">
@@ -112,152 +111,7 @@
       </ng-template>
 
       <div class="tab-panel">
-        <!-- Empty State before a pathway is chosen -->
-        <mat-card class="empty-state-card" *ngIf="!loadedPathway && !isLoadingPathway">
-          <mat-icon class="empty-icon">account_tree</mat-icon>
-          <h3>No Mechanism Pathway Loaded</h3>
-          <p>
-            Select a stored pathway using <strong>Load Stored Pathway from Tree</strong> to inspect its steps and
-            reaction patterns in read-only mode.
-          </p>
-          <button mat-raised-button color="primary" type="button" (click)="openPathwayTreeDialog()" [disabled]="isLoadingList">
-            <mat-icon>account_tree</mat-icon>
-            <span>Load Stored Pathway from Tree</span>
-          </button>
-        </mat-card>
-
-        <!-- Loaded Steps Pipeline -->
-        <mat-card class="steps-card mat-elevation-z1" *ngIf="loadedPathway">
-          <div class="steps-card-header">
-            <div class="steps-title-group">
-              <mat-icon color="primary">polyline</mat-icon>
-              <div>
-                <h3>{{ loadedPathway.Name }} &mdash; {{ steps.length }} Step{{ steps.length === 1 ? '' : 's' }}</h3>
-                <p>Click any step or its eye icon to expand. Click any reaction pattern to inspect it in the next tab.</p>
-              </div>
-            </div>
-
-            <div class="steps-header-actions" *ngIf="steps.length > 0">
-              <button mat-stroked-button type="button" (click)="expandAllSteps()">
-                <mat-icon>visibility</mat-icon> Expand All
-              </button>
-              <button mat-stroked-button type="button" (click)="collapseAllSteps()">
-                <mat-icon>visibility_off</mat-icon> Collapse All
-              </button>
-            </div>
-          </div>
-
-          <div class="empty-steps-inline" *ngIf="steps.length === 0">
-            <mat-icon>info_outline</mat-icon>
-            <span>This stored pathway currently contains no reaction steps.</span>
-          </div>
-
-          <div class="steps-timeline" *ngIf="steps.length > 0">
-            <div *ngFor="let step of steps" class="step-wrapper">
-
-              <!-- 1. CONDENSED ONE-LINE SUMMARY ROW (Default) -->
-              <div
-                *ngIf="!step.isExpanded"
-                class="one-line-summary-row"
-                (click)="toggleStep(step)">
-                <div class="one-line-summary-text">
-                  <span class="step-num-pill">Step {{ step.stepNumber }}</span>
-                  <span class="one-line-summary-title">{{ step.name }}</span>
-
-                  <span class="summary-stat-chip">
-                    <mat-icon>schema</mat-icon>
-                    {{ step.reactionPatterns.length }} Pattern{{ step.reactionPatterns.length === 1 ? '' : 's' }}
-                  </span>
-
-                  <span class="summary-stat-chip aux-chip" *ngIf="step.auxMolecules.length > 0">
-                    <mat-icon>grain</mat-icon>
-                    {{ step.auxMolecules.length }} Aux Molecule{{ step.auxMolecules.length === 1 ? '' : 's' }}
-                  </span>
-                </div>
-
-                <div class="one-line-summary-actions" (click)="$event.stopPropagation()">
-                  <button
-                    mat-icon-button
-                    type="button"
-                    (click)="toggleStep(step)"
-                    matTooltip="Expand step details">
-                    <mat-icon>visibility</mat-icon>
-                  </button>
-                </div>
-              </div>
-
-              <!-- 2. EXPANDED READ-ONLY STEP CARD -->
-              <div *ngIf="step.isExpanded" class="step-expanded-card">
-                <div class="expanded-card-header" (click)="toggleStep(step)">
-                  <div class="header-left">
-                    <span class="step-num-pill">Step {{ step.stepNumber }}</span>
-                    <span class="expanded-step-title">{{ step.name }}</span>
-                    <span class="summary-stat-chip">
-                      <mat-icon>schema</mat-icon>
-                      {{ step.reactionPatterns.length }} Pattern{{ step.reactionPatterns.length === 1 ? '' : 's' }}
-                    </span>
-                  </div>
-
-                  <div class="header-right" (click)="$event.stopPropagation()">
-                    <button
-                      mat-icon-button
-                      type="button"
-                      (click)="toggleStep(step)"
-                      matTooltip="Collapse step to one-line summary">
-                      <mat-icon>visibility_off</mat-icon>
-                    </button>
-                  </div>
-                </div>
-
-                <mat-divider></mat-divider>
-
-                <div class="expanded-card-body">
-                  <!-- Reaction Patterns (Clickable -> Opens in Next Tab) -->
-                  <div class="detail-subsection">
-                    <div class="subsection-label">
-                      <mat-icon color="primary">schema</mat-icon>
-                      <span>Reaction Patterns</span>
-                      <span class="subsection-hint">Click a pattern to inspect it in the Reaction Pattern tab</span>
-                    </div>
-
-                    <div class="pattern-chips-grid" *ngIf="step.reactionPatterns.length > 0">
-                      <button
-                        type="button"
-                        class="pattern-inspect-btn"
-                        *ngFor="let pat of step.reactionPatterns"
-                        [class.active-pattern]="selectedPatternItem?.name?.toLowerCase() === pat.toLowerCase()"
-                        (click)="inspectReactionPattern(pat)"
-                        matTooltip="Inspect '{{ pat }}' in the Reaction Pattern Details tab">
-                        <mat-icon class="pat-icon">schema</mat-icon>
-                        <code class="pat-name">{{ pat }}</code>
-                        <mat-icon class="pat-open-icon">chevron_right</mat-icon>
-                      </button>
-                    </div>
-
-                    <div class="none-label" *ngIf="step.reactionPatterns.length === 0">
-                      No reaction patterns listed in this step.
-                    </div>
-                  </div>
-
-                  <!-- Step-Specific Auxiliary Molecules (Read-Only) -->
-                  <div class="detail-subsection" *ngIf="step.auxMolecules.length > 0">
-                    <div class="subsection-label">
-                      <mat-icon color="accent">grain</mat-icon>
-                      <span>Step Auxiliary Molecules</span>
-                    </div>
-
-                    <div class="aux-pill-list">
-                      <span class="aux-pill" *ngFor="let mol of step.auxMolecules">
-                        <mat-icon>science</mat-icon> {{ mol }}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-            </div>
-          </div>
-        </mat-card>
+        <ng-container *ngTemplateOutlet="pathwayStepsPanel"></ng-container>
       </div>
     </mat-tab>
 
@@ -266,80 +120,213 @@
       <ng-template mat-tab-label>
         <mat-icon class="tab-icon">schema</mat-icon>
         <span>Reaction Pattern</span>
-        <span class="tab-pattern-pill" *ngIf="selectedPatternItem">{{ selectedPatternItem.name }}</span>
+        <span class="tab-pattern-pill" *ngIf="selectedPatternName">{{ selectedPatternName }}</span>
       </ng-template>
 
       <div class="tab-panel">
-        <!-- Detail Toolbar Header -->
-        <mat-card class="pattern-detail-header-card mat-elevation-z1" *ngIf="selectedPatternItem">
-          <div class="pattern-header-toolbar">
-            <div class="pattern-title-group">
-              <mat-icon color="accent" class="pattern-header-icon">schema</mat-icon>
-              <div>
-                <h3>{{ selectedPatternItem.name }}</h3>
-                <span class="pattern-id-sub" *ngIf="selectedPatternItem.id">
-                  Reaction Pattern ID: #{{ selectedPatternItem.id }}
-                </span>
-                <span class="pattern-id-sub" *ngIf="!selectedPatternItem.id">
-                  Reaction Pattern Details (Read-Only)
-                </span>
-              </div>
-            </div>
-
-            <div class="pattern-header-actions">
-              <button mat-stroked-button type="button" (click)="backToStepsTab()">
-                <mat-icon>arrow_back</mat-icon> Back to Steps
-              </button>
-              <button
-                mat-stroked-button
-                color="primary"
-                type="button"
-                (click)="inspectReactionPattern(selectedPatternItem.name, true)"
-                [disabled]="isPatternLoading">
-                <mat-icon>refresh</mat-icon> Refresh
-              </button>
-              <button mat-stroked-button type="button" (click)="toggleAllPatternSections(true)" [disabled]="isPatternLoading">
-                <mat-icon>unfold_more</mat-icon> Expand All
-              </button>
-              <button mat-stroked-button type="button" (click)="toggleAllPatternSections(false)" [disabled]="isPatternLoading">
-                <mat-icon>unfold_less</mat-icon> Collapse All
-              </button>
-              <button mat-flat-button color="primary" type="button" (click)="copyPatternOutput()" [disabled]="!patternDetailOutput">
-                <mat-icon>content_copy</mat-icon> Copy Output
-              </button>
-            </div>
-          </div>
-
-          <mat-progress-bar *ngIf="isPatternLoading" mode="indeterminate" color="primary"></mat-progress-bar>
-        </mat-card>
-
-        <!-- Empty State when no pattern clicked yet -->
-        <mat-card class="empty-state-card" *ngIf="!selectedPatternItem && !isPatternLoading">
-          <mat-icon class="empty-icon">touch_app</mat-icon>
-          <h3>No Reaction Pattern Selected</h3>
-          <p>
-            Expand a step in the <strong>Pathway Steps</strong> tab and click any reaction pattern to view its 2D
-            Ketcher reaction structure, kinetics rate parameters, atom correspondences, and database dependencies.
-          </p>
-          <button mat-raised-button color="primary" type="button" (click)="backToStepsTab()">
-            <mat-icon>arrow_back</mat-icon> Go to Pathway Steps
-          </button>
-        </mat-card>
-
-        <!-- Existing Reaction Pattern Detail Component -->
-        <div *ngIf="selectedPatternItem && !isPatternLoading" class="rxn-pattern-detail-wrapper">
-          <app-rxn-pattern-detail
-            [item]="selectedPatternItem"
-            [sections]="patternSections"
-            [rawOutput]="patternDetailOutput"
-            [sdfContent]="patternSdfContent"
-            (toggleAll)="toggleAllPatternSections($event)"
-            (copyOutput)="copyPatternOutput()"
-            (backToList)="backToStepsTab()">
-          </app-rxn-pattern-detail>
-        </div>
+        <app-rxn-pattern-inspector
+          [patternName]="selectedPatternName"
+          backLabel="Back to Steps"
+          (back)="backToStepsTab()">
+        </app-rxn-pattern-inspector>
       </div>
     </mat-tab>
 
   </mat-tab-group>
 </div>
+
+<!-- Shared Reusable Template: Pathway Metadata Strip -->
+<ng-template #pathwayMetadataStrip>
+  <div class="pathway-meta-strip" *ngIf="loadedPathway">
+    <div class="meta-primary">
+      <div class="meta-item">
+        <span class="meta-label">Pathway</span>
+        <strong class="meta-value">{{ loadedPathway.Name }}</strong>
+      </div>
+      <div class="meta-item" *ngIf="loadedPathway.TargetMolecule">
+        <span class="meta-label">Default Target</span>
+        <span class="meta-chip target-chip">
+          <mat-icon>science</mat-icon> {{ loadedPathway.TargetMolecule }}
+        </span>
+      </div>
+      <div class="meta-item">
+        <span class="meta-label">Steps</span>
+        <span class="meta-stat">{{ steps.length }}</span>
+      </div>
+      <div class="meta-item">
+        <span class="meta-label">Reaction Patterns</span>
+        <span class="meta-stat">{{ getTotalPatternsCount() }} ({{ getUniquePatternsCount() }} unique)</span>
+      </div>
+    </div>
+
+    <div class="meta-description" *ngIf="loadedPathway.Description">
+      {{ loadedPathway.Description }}
+    </div>
+
+    <div class="meta-aux-row" *ngIf="overallAuxMolecules.length > 0">
+      <span class="meta-label">Global Auxiliary Molecules:</span>
+      <div class="aux-pill-list">
+        <span class="aux-pill" *ngFor="let mol of overallAuxMolecules">
+          <mat-icon>grain</mat-icon> {{ mol }}
+        </span>
+      </div>
+    </div>
+  </div>
+</ng-template>
+
+<!-- Shared Reusable Template: Condensed Steps & Expanded Pattern Cards -->
+<ng-template #pathwayStepsPanel>
+  <!-- Empty State before a pathway is chosen -->
+  <mat-card class="empty-state-card" *ngIf="!loadedPathway && !isLoadingPathway">
+    <mat-icon class="empty-icon">account_tree</mat-icon>
+    <h3>No Mechanism Pathway Loaded</h3>
+    <p *ngIf="!embeddedMode">
+      Select a stored pathway using <strong>Load Stored Pathway from Tree</strong> to inspect its steps and
+      reaction patterns in read-only mode.
+    </p>
+    <p *ngIf="embeddedMode">
+      Select a mechanism pathway from the <strong>Path Set</strong> tab to inspect its steps and reaction patterns here.
+    </p>
+    <button *ngIf="!embeddedMode" mat-raised-button color="primary" type="button" (click)="openPathwayTreeDialog()" [disabled]="isLoadingList">
+      <mat-icon>account_tree</mat-icon>
+      <span>Load Stored Pathway from Tree</span>
+    </button>
+    <button *ngIf="embeddedMode" mat-raised-button color="primary" type="button" (click)="backToParent.emit()">
+      <mat-icon>arrow_back</mat-icon>
+      <span>{{ embeddedBackLabel }}</span>
+    </button>
+  </mat-card>
+
+  <!-- Loaded Steps Pipeline -->
+  <mat-card class="steps-card mat-elevation-z1" *ngIf="loadedPathway">
+    <div class="steps-card-header">
+      <div class="steps-title-group">
+        <mat-icon color="primary">polyline</mat-icon>
+        <div>
+          <h3>{{ loadedPathway.Name }} &mdash; {{ steps.length }} Step{{ steps.length === 1 ? '' : 's' }}</h3>
+          <p>Click any step or its eye icon to expand. Click any reaction pattern to inspect it in the next tab.</p>
+        </div>
+      </div>
+
+      <div class="steps-header-actions" *ngIf="steps.length > 0">
+        <button mat-stroked-button type="button" (click)="expandAllSteps()">
+          <mat-icon>visibility</mat-icon> Expand All
+        </button>
+        <button mat-stroked-button type="button" (click)="collapseAllSteps()">
+          <mat-icon>visibility_off</mat-icon> Collapse All
+        </button>
+      </div>
+    </div>
+
+    <div class="empty-steps-inline" *ngIf="steps.length === 0">
+      <mat-icon>info_outline</mat-icon>
+      <span>This stored pathway currently contains no reaction steps.</span>
+    </div>
+
+    <div class="steps-timeline" *ngIf="steps.length > 0">
+      <div *ngFor="let step of steps" class="step-wrapper">
+
+        <!-- 1. CONDENSED ONE-LINE SUMMARY ROW (Default) -->
+        <div
+          *ngIf="!step.isExpanded"
+          class="one-line-summary-row"
+          (click)="toggleStep(step)">
+          <div class="one-line-summary-text">
+            <span class="step-num-pill">Step {{ step.stepNumber }}</span>
+            <span class="one-line-summary-title">{{ step.name }}</span>
+
+            <span class="summary-stat-chip">
+              <mat-icon>schema</mat-icon>
+              {{ step.reactionPatterns.length }} Pattern{{ step.reactionPatterns.length === 1 ? '' : 's' }}
+            </span>
+
+            <span class="summary-stat-chip aux-chip" *ngIf="step.auxMolecules.length > 0">
+              <mat-icon>grain</mat-icon>
+              {{ step.auxMolecules.length }} Aux Molecule{{ step.auxMolecules.length === 1 ? '' : 's' }}
+            </span>
+          </div>
+
+          <div class="one-line-summary-actions" (click)="$event.stopPropagation()">
+            <button
+              mat-icon-button
+              type="button"
+              (click)="toggleStep(step)"
+              matTooltip="Expand step details">
+              <mat-icon>visibility</mat-icon>
+            </button>
+          </div>
+        </div>
+
+        <!-- 2. EXPANDED READ-ONLY STEP CARD -->
+        <div *ngIf="step.isExpanded" class="step-expanded-card">
+          <div class="expanded-card-header" (click)="toggleStep(step)">
+            <div class="header-left">
+              <span class="step-num-pill">Step {{ step.stepNumber }}</span>
+              <span class="expanded-step-title">{{ step.name }}</span>
+              <span class="summary-stat-chip">
+                <mat-icon>schema</mat-icon>
+                {{ step.reactionPatterns.length }} Pattern{{ step.reactionPatterns.length === 1 ? '' : 's' }}
+              </span>
+            </div>
+
+            <div class="header-right" (click)="$event.stopPropagation()">
+              <button
+                mat-icon-button
+                type="button"
+                (click)="toggleStep(step)"
+                matTooltip="Collapse step to one-line summary">
+                <mat-icon>visibility_off</mat-icon>
+              </button>
+            </div>
+          </div>
+
+          <mat-divider></mat-divider>
+
+          <div class="expanded-card-body">
+            <!-- Reaction Patterns (Clickable -> Opens in Next Tab) -->
+            <div class="detail-subsection">
+              <div class="subsection-label">
+                <mat-icon color="primary">schema</mat-icon>
+                <span>Reaction Patterns</span>
+                <span class="subsection-hint">Click a pattern to inspect it in the Reaction Pattern tab</span>
+              </div>
+
+              <div class="pattern-chips-grid" *ngIf="step.reactionPatterns.length > 0">
+                <button
+                  type="button"
+                  class="pattern-inspect-btn"
+                  *ngFor="let pat of step.reactionPatterns"
+                  [class.active-pattern]="highlightedPatternName?.toLowerCase() === pat.toLowerCase()"
+                  (click)="inspectReactionPattern(pat)"
+                  matTooltip="Inspect '{{ pat }}' in the Reaction Pattern tab">
+                  <mat-icon class="pat-icon">schema</mat-icon>
+                  <code class="pat-name">{{ pat }}</code>
+                  <mat-icon class="pat-open-icon">chevron_right</mat-icon>
+                </button>
+              </div>
+
+              <div class="none-label" *ngIf="step.reactionPatterns.length === 0">
+                No reaction patterns listed in this step.
+              </div>
+            </div>
+
+            <!-- Step-Specific Auxiliary Molecules (Read-Only) -->
+            <div class="detail-subsection" *ngIf="step.auxMolecules.length > 0">
+              <div class="subsection-label">
+                <mat-icon color="accent">grain</mat-icon>
+                <span>Step Auxiliary Molecules</span>
+              </div>
+
+              <div class="aux-pill-list">
+                <span class="aux-pill" *ngFor="let mol of step.auxMolecules">
+                  <mat-icon>science</mat-icon> {{ mol }}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </mat-card>
+</ng-template>

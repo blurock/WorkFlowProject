@@ -1,0 +1,205 @@
+<div class="path-set-viewer-container">
+  <!-- Top Header & Read-Only Path Set Picker -->
+  <mat-card class="header-card mat-elevation-z1">
+    <div class="header-top-row">
+      <div class="title-group">
+        <mat-icon class="header-icon">collections_bookmark</mat-icon>
+        <div>
+          <div class="title-line">
+            <h2>Examine Mechanism Path Sets</h2>
+            <span class="readonly-badge">
+              <mat-icon>visibility</mat-icon>
+              Read-Only Visualization
+            </span>
+          </div>
+          <p class="subtitle">
+            Inspect stored sets of mechanism pathways, drill into any pathway's steps, and visualize individual reaction patterns.
+          </p>
+        </div>
+      </div>
+
+      <div class="picker-controls">
+        <mat-form-field appearance="outline" class="set-select-field">
+          <mat-label>Select Mechanism Path Set</mat-label>
+          <mat-select
+            [(ngModel)]="selectedSetName"
+            (selectionChange)="onPathSetSelectChange($event.value)"
+            placeholder="Choose stored path set">
+            <mat-option *ngFor="let item of pathSets" [value]="item.Name">
+              <span class="opt-scope-pill" [class.personal-pill]="item.scope === 'personal'">
+                {{ item.scope === 'personal' ? 'PERSONAL' : 'SYSTEM' }}
+              </span>
+              <span class="opt-name">{{ item.Name }}</span>
+              <span class="opt-count">({{ item.Count || 0 }})</span>
+            </mat-option>
+          </mat-select>
+          <mat-icon matPrefix>collections_bookmark</mat-icon>
+        </mat-form-field>
+
+        <button
+          mat-icon-button
+          type="button"
+          (click)="loadPathSetsList(true)"
+          [disabled]="isLoadingList"
+          matTooltip="Refresh stored path sets">
+          <mat-icon [class.spin]="isLoadingList">sync</mat-icon>
+        </button>
+      </div>
+    </div>
+
+    <mat-progress-bar *ngIf="isLoadingList || isLoadingSet" mode="indeterminate" color="primary"></mat-progress-bar>
+
+    <!-- Loaded Path Set Metadata Strip -->
+    <div class="set-meta-strip" *ngIf="loadedSet">
+      <div class="meta-primary">
+        <div class="meta-item">
+          <span class="meta-label">Path Set</span>
+          <strong class="meta-value">{{ loadedSet.Name }}</strong>
+        </div>
+        <div class="meta-item" *ngIf="loadedSet.scope">
+          <span class="scope-tag" [class.personal-tag]="loadedSet.scope === 'personal'">
+            {{ loadedSet.scope | uppercase }}
+          </span>
+        </div>
+        <div class="meta-item" *ngIf="loadedSet.TargetMolecule">
+          <span class="meta-label">Target</span>
+          <span class="target-chip">
+            <mat-icon>science</mat-icon> {{ loadedSet.TargetMolecule }}
+          </span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Mechanism Paths</span>
+          <span class="meta-stat">{{ loadedSet.Paths.length }}</span>
+        </div>
+      </div>
+
+      <div class="meta-description" *ngIf="loadedSet.Description">
+        {{ loadedSet.Description }}
+      </div>
+    </div>
+  </mat-card>
+
+  <!-- 3-Tab Progressive Drill-Down Workspace -->
+  <mat-tab-group
+    [(selectedIndex)]="selectedTabIndex"
+    animationDuration="200ms"
+    class="viewer-tab-group">
+
+    <!-- TAB 1: List of Mechanism Paths in the Selected Path Set -->
+    <mat-tab>
+      <ng-template mat-tab-label>
+        <mat-icon class="tab-icon">format_list_bulleted</mat-icon>
+        <span>Mechanism Paths</span>
+        <span class="tab-count-badge" *ngIf="loadedSet">{{ loadedSet.Paths.length }}</span>
+      </ng-template>
+
+      <div class="tab-panel">
+        <!-- Empty State when no path sets exist -->
+        <mat-card class="empty-state-card" *ngIf="!loadedSet && !isLoadingList && !isLoadingSet">
+          <mat-icon class="empty-icon">collections_bookmark</mat-icon>
+          <h3>No Mechanism Path Set Selected</h3>
+          <p>
+            Choose a stored Mechanism Path Set from the dropdown above to inspect its ordered list of mechanism pathways.
+          </p>
+        </mat-card>
+
+        <!-- Pure Read-Only List of Mechanism Paths -->
+        <mat-card class="paths-list-card mat-elevation-z1" *ngIf="loadedSet">
+          <div class="paths-card-header">
+            <div class="paths-title-group">
+              <mat-icon color="primary">alt_route</mat-icon>
+              <div>
+                <h3>{{ loadedSet.Title || loadedSet.Name }} ({{ loadedSet.Paths.length }} Path{{ loadedSet.Paths.length === 1 ? '' : 's' }})</h3>
+                <p>Click any mechanism path below to inspect its condensed steps in the next tab.</p>
+              </div>
+            </div>
+
+            <mat-form-field appearance="outline" class="filter-field" *ngIf="loadedSet.Paths.length > 5">
+              <mat-label>Filter paths</mat-label>
+              <input matInput [(ngModel)]="pathFilterQuery" (ngModelChange)="updateFilteredPaths()" placeholder="Type pathway name...">
+              <mat-icon matPrefix>search</mat-icon>
+              <button
+                *ngIf="pathFilterQuery"
+                mat-icon-button
+                matSuffix
+                type="button"
+                (click)="clearPathFilter()"
+                aria-label="Clear filter">
+                <mat-icon>close</mat-icon>
+              </button>
+            </mat-form-field>
+          </div>
+
+          <div class="empty-inline" *ngIf="loadedSet.Paths.length === 0">
+            <mat-icon>info_outline</mat-icon>
+            <span>This path set does not contain any mechanism paths.</span>
+          </div>
+
+          <div class="empty-inline" *ngIf="loadedSet.Paths.length > 0 && filteredPaths.length === 0">
+            <mat-icon>search_off</mat-icon>
+            <span>No mechanism paths match "{{ pathFilterQuery }}".</span>
+          </div>
+
+          <div class="paths-list" *ngIf="filteredPaths.length > 0">
+            <button
+              type="button"
+              class="path-list-row"
+              *ngFor="let entry of filteredPaths; trackBy: trackByPath"
+              [class.selected-path]="selectedPathwayName === entry.name"
+              (click)="selectMechanismPath(entry.name)"
+              matTooltip="Inspect mechanism pathway '{{ entry.name }}' in the next tab">
+              <div class="path-row-left">
+                <span class="path-index-pill">#{{ entry.index }}</span>
+                <mat-icon class="path-icon">alt_route</mat-icon>
+                <span class="path-name">{{ entry.name }}</span>
+              </div>
+              <div class="path-row-right">
+                <span class="inspect-label">Inspect Pathway</span>
+                <mat-icon class="chevron-icon">chevron_right</mat-icon>
+              </div>
+            </button>
+          </div>
+        </mat-card>
+      </div>
+    </mat-tab>
+
+    <!-- TAB 2: Mechanism Pathway Visualization (Reuses <app-mechanism-pathway-viewer> in embedded mode) -->
+    <mat-tab>
+      <ng-template mat-tab-label>
+        <mat-icon class="tab-icon">alt_route</mat-icon>
+        <span>Mechanism Pathway</span>
+        <span class="tab-selected-pill" *ngIf="selectedPathwayName">{{ selectedPathwayName }}</span>
+      </ng-template>
+
+      <div class="tab-panel">
+        <app-mechanism-pathway-viewer
+          [embeddedMode]="true"
+          [externalPathwayName]="selectedPathwayName"
+          [activePatternName]="selectedPatternName"
+          embeddedBackLabel="Back to Path Set"
+          (patternSelected)="onPatternSelected($event)"
+          (backToParent)="backToPathSetTab()">
+        </app-mechanism-pathway-viewer>
+      </div>
+    </mat-tab>
+
+    <!-- TAB 3: Reaction Pattern Visualization (Third tab created for pattern inspection) -->
+    <mat-tab>
+      <ng-template mat-tab-label>
+        <mat-icon class="tab-icon">schema</mat-icon>
+        <span>Reaction Pattern</span>
+        <span class="tab-pattern-pill" *ngIf="selectedPatternName">{{ selectedPatternName }}</span>
+      </ng-template>
+
+      <div class="tab-panel">
+        <app-rxn-pattern-inspector
+          [patternName]="selectedPatternName"
+          backLabel="Back to Mechanism Pathway"
+          emptyHint="Select a mechanism pathway in Tab 1, expand a step in Tab 2, and click any reaction pattern to visualize it here."
+          (back)="backToPathwayTab()">
+        </app-rxn-pattern-inspector>
+      </div>
+    </mat-tab>
+
+  </mat-tab-group>
+</div>

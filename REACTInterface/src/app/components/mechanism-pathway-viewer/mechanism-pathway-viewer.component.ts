@@ -1,4 +1,4 @@
-import { Component, OnInit, effect } from '@angular/core';
+import { Component, EventEmitter, Input, OnChanges, OnInit, Output, SimpleChanges, effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatCardModule } from '@angular/material/card';
@@ -12,8 +12,6 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
 import { MatDividerModule } from '@angular/material/divider';
-import { forkJoin, of } from 'rxjs';
-import { catchError, map, switchMap } from 'rxjs/operators';
 
 import {
   MechanismPathwaysService,
@@ -23,14 +21,7 @@ import {
   groupPathwayItems
 } from '../../services/mechanism-pathways.service';
 import { MechanismPathwayTreeComponent } from '../mechanism-pathway-tree/mechanism-pathway-tree.component';
-import { RxnPatternDetailComponent } from '../task-list-view/details/rxn-pattern-detail.component';
-import { CatalogItem } from '../../services/react-cloud-api.service';
-import { RxnPatternsService } from '../../services/catalog/rxn-patterns.service';
-import { MoleculesService } from '../../services/catalog/molecules.service';
-import { SubstructuresService } from '../../services/catalog/substructures.service';
-import { TaskOutputParserService } from '../../services/task-output-parser.service';
-import { ChemStructureParserService } from '../../services/chem-structure-parser.service';
-import { MoleculeSection } from '../../models/task-list.models';
+import { RxnPatternInspectorComponent } from '../shared/rxn-pattern-inspector/rxn-pattern-inspector.component';
 import { AuthService } from '../../services/auth.service';
 
 export interface PathwayViewerStep {
@@ -58,13 +49,26 @@ export interface PathwayViewerStep {
     MatFormFieldModule,
     MatSelectModule,
     MatDividerModule,
-    RxnPatternDetailComponent
+    RxnPatternInspectorComponent
   ],
   templateUrl: './mechanism-pathway-viewer.component.html',
   styleUrls: ['./mechanism-pathway-viewer.component.scss']
 })
-export class MechanismPathwayViewerComponent implements OnInit {
-  // Stored pathways catalog for picker & tree dialog
+export class MechanismPathwayViewerComponent implements OnInit, OnChanges {
+  /**
+   * When embedded inside another multi-tab viewer (e.g. Examine Mechanism Path Sets),
+   * hides the top pathway-picker bar and emits (patternSelected) instead of rendering
+   * a nested tab bar so the host can display the Reaction Pattern in its own next tab.
+   */
+  @Input() embeddedMode: boolean = false;
+  @Input() externalPathwayName: string | null = null;
+  @Input() activePatternName: string | null = null;
+  @Input() embeddedBackLabel: string = 'Back to Path Set';
+
+  @Output() patternSelected = new EventEmitter<string>();
+  @Output() backToParent = new EventEmitter<void>();
+
+  // Stored pathways catalog for standalone picker & tree dialog
   public storedPathways: PathwaySummaryItem[] = [];
   public groupedStoredPathways: GroupedPathway[] = [];
   public selectedPathwayName: string = '';
@@ -76,44 +80,53 @@ export class MechanismPathwayViewerComponent implements OnInit {
   public overallAuxMolecules: string[] = [];
   public steps: PathwayViewerStep[] = [];
 
-  // Tab navigation (0: Pathway Steps, 1: Reaction Pattern Visualization)
+  // Standalone 2-tab state (0: Pathway Steps, 1: Reaction Pattern)
   public selectedTabIndex: number = 0;
-
-  // Reaction Pattern visualization state (for <app-rxn-pattern-detail>)
-  public rxnPatternCatalog: CatalogItem[] = [];
-  public selectedPatternItem: CatalogItem | null = null;
-  public patternDetailOutput: string | null = null;
-  public patternSections: MoleculeSection[] = [];
-  public patternSdfContent: string | null = null;
-  public isPatternLoading: boolean = false;
+  public selectedPatternName: string | null = null;
 
   private initialized = false;
 
   constructor(
     public authService: AuthService,
     private pathwayService: MechanismPathwaysService,
-    private rxnPatternsService: RxnPatternsService,
-    private moleculesService: MoleculesService,
-    private substructuresService: SubstructuresService,
-    private taskOutputParser: TaskOutputParserService,
-    private chemParser: ChemStructureParserService,
     private dialog: MatDialog,
     private snackBar: MatSnackBar
   ) {
     effect(() => {
       // Re-fetch pathway list automatically if user switches Combined / Personal / System view scope
       this.authService.activeViewScope();
-      if (this.initialized) {
+      if (this.initialized && !this.embeddedMode) {
         this.loadStoredPathwaysList();
-        this.loadRxnPatternCatalog(true);
       }
     });
   }
 
   ngOnInit(): void {
     this.initialized = true;
-    this.loadStoredPathwaysList();
-    this.loadRxnPatternCatalog(false);
+    if (!this.embeddedMode) {
+      this.loadStoredPathwaysList();
+    } else if (this.externalPathwayName) {
+      this.loadPathwayByName(this.externalPathwayName);
+    }
+  }
+
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes['externalPathwayName'] && this.embeddedMode) {
+      const nextName = (this.externalPathwayName || '').trim();
+      if (!nextName) {
+        this.loadedPathway = null;
+        this.overallAuxMolecules = [];
+        this.steps = [];
+        this.selectedPathwayName = '';
+      } else if (nextName !== this.selectedPathwayName || !this.loadedPathway) {
+        this.selectedPathwayName = nextName;
+        this.loadPathwayByName(nextName);
+      }
+    }
+  }
+
+  public get highlightedPatternName(): string | null {
+    return this.embeddedMode ? this.activePatternName : this.selectedPatternName;
   }
 
   public loadStoredPathwaysList(): void {
@@ -128,17 +141,6 @@ export class MechanismPathwayViewerComponent implements OnInit {
         console.error('[PathwayViewer] Failed to load stored pathways:', err);
         this.isLoadingList = false;
         this.snackBar.open('Failed to load stored mechanism pathways.', 'Close', { duration: 4000 });
-      }
-    });
-  }
-
-  private loadRxnPatternCatalog(forceRefresh: boolean = false): void {
-    this.rxnPatternsService.getCatalogList('job1', forceRefresh).subscribe({
-      next: (items) => {
-        this.rxnPatternCatalog = items || [];
-      },
-      error: () => {
-        this.rxnPatternCatalog = [];
       }
     });
   }
@@ -177,6 +179,7 @@ export class MechanismPathwayViewerComponent implements OnInit {
     const clean = (name || '').trim();
     if (!clean) return;
 
+    this.selectedPathwayName = clean;
     this.isLoadingPathway = true;
     this.selectedTabIndex = 0;
 
@@ -184,6 +187,9 @@ export class MechanismPathwayViewerComponent implements OnInit {
       next: (pathway) => {
         this.isLoadingPathway = false;
         if (!pathway) {
+          this.loadedPathway = null;
+          this.steps = [];
+          this.overallAuxMolecules = [];
           this.snackBar.open(`Mechanism pathway '${clean}' was not found.`, 'Close', { duration: 3500 });
           return;
         }
@@ -205,11 +211,9 @@ export class MechanismPathwayViewerComponent implements OnInit {
           isExpanded: false
         }));
 
-        // Clear previously selected reaction pattern when switching pathways
-        this.selectedPatternItem = null;
-        this.patternDetailOutput = null;
-        this.patternSections = [];
-        this.patternSdfContent = null;
+        if (!this.embeddedMode) {
+          this.selectedPatternName = null;
+        }
       },
       error: (err) => {
         this.isLoadingPathway = false;
@@ -243,123 +247,22 @@ export class MechanismPathwayViewerComponent implements OnInit {
   }
 
   /**
-   * Opens the clicked Reaction Pattern in Tab 2 using <app-rxn-pattern-detail>.
+   * Clicking a reaction pattern either emits to the host multi-tab viewer (embeddedMode)
+   * or switches to standalone Tab 2 to render <app-rxn-pattern-inspector>.
    */
-  public inspectReactionPattern(patternName: string, forceRefresh: boolean = false): void {
+  public inspectReactionPattern(patternName: string): void {
     const cleanName = (patternName || '').trim();
     if (!cleanName) return;
 
-    const matched = this.rxnPatternCatalog.find(
-      item => (item.name || '').toLowerCase() === cleanName.toLowerCase()
-    );
-
-    const catalogItem: CatalogItem = matched || {
-      id: '',
-      name: cleanName,
-      rawLine: cleanName
-    };
-
-    this.selectedPatternItem = catalogItem;
-    this.patternDetailOutput = null;
-    this.patternSections = [];
-    this.patternSdfContent = null;
-    this.isPatternLoading = true;
-    this.selectedTabIndex = 1;
-
-    this.rxnPatternsService.getItemDetails(cleanName, 'job1', forceRefresh).subscribe({
-      next: (detailOutput) => {
-        this.patternDetailOutput = detailOutput;
-        this.patternSdfContent = this.chemParser.extractSdfContent(detailOutput, cleanName);
-        this.patternSections = this.taskOutputParser.parseSectionsFromOutput(
-          detailOutput,
-          'rxn-patterns',
-          this.patternSdfContent
-        );
-        this.isPatternLoading = false;
-
-        // If the backend did not embed a $RXN block directly, assemble it from constituent reactant/product SDFs
-        const rxnHeader = this.chemParser.parseReactionHeader(detailOutput);
-        if (
-          rxnHeader &&
-          (!this.patternSdfContent || !this.patternSdfContent.includes('$RXN')) &&
-          (rxnHeader.reactantIds.length > 0 || rxnHeader.productIds.length > 0)
-        ) {
-          this.loadReactionMoleculeSdfs(rxnHeader, cleanName);
-        }
-      },
-      error: (err) => {
-        this.isPatternLoading = false;
-        this.patternDetailOutput = `Failed to load reaction pattern '${cleanName}': ${err?.error?.error || err?.message || 'Unknown error'}`;
-        this.patternSections = [
-          {
-            id: 1,
-            title: 'Error Output',
-            icon: 'error',
-            content: this.patternDetailOutput,
-            isExpanded: true
-          }
-        ];
-      }
-    });
-  }
-
-  private loadReactionMoleculeSdfs(
-    rxnHeader: { reactantIds: string[]; productIds: string[] },
-    patternName: string
-  ): void {
-    const sdfMap = this.chemParser.extractSdfBlockMap(this.patternDetailOutput || '');
-
-    const fetchStructure = (id: string) => {
-      if (sdfMap.has(id)) {
-        return of(sdfMap.get(id)!);
-      }
-      return this.moleculesService.getItemDetails(id).pipe(
-        map(output => this.chemParser.extractSdfContent(output) || ''),
-        catchError(() => of('')),
-        switchMap(sdf => {
-          if (sdf) return of(sdf);
-          return this.substructuresService.getItemDetails(id).pipe(
-            map(output => this.chemParser.extractSdfContent(output) || ''),
-            catchError(() => of(''))
-          );
-        })
-      );
-    };
-
-    const reactantRequests = rxnHeader.reactantIds.map(fetchStructure);
-    const productRequests = rxnHeader.productIds.map(fetchStructure);
-
-    forkJoin({
-      reactants: forkJoin(reactantRequests.length > 0 ? reactantRequests : [of('')]),
-      products: forkJoin(productRequests.length > 0 ? productRequests : [of('')])
-    }).subscribe(({ reactants, products }) => {
-      const validReactants = reactants.filter(s => s && s.includes('M  END'));
-      const validProducts = products.filter(s => s && s.includes('M  END'));
-
-      if (validReactants.length > 0 || validProducts.length > 0) {
-        const rxnFile = this.chemParser.buildRxnFileFromSdfBlocks(validReactants, validProducts, patternName);
-        this.patternSdfContent = rxnFile;
-        this.patternSections = this.taskOutputParser.parseSectionsFromOutput(
-          this.patternDetailOutput || '',
-          'rxn-patterns',
-          this.patternSdfContent
-        );
-      }
-    });
+    if (this.embeddedMode) {
+      this.patternSelected.emit(cleanName);
+    } else {
+      this.selectedPatternName = cleanName;
+      this.selectedTabIndex = 1;
+    }
   }
 
   public backToStepsTab(): void {
     this.selectedTabIndex = 0;
-  }
-
-  public toggleAllPatternSections(expanded: boolean): void {
-    this.patternSections.forEach(sec => (sec.isExpanded = expanded));
-  }
-
-  public copyPatternOutput(): void {
-    if (!this.patternDetailOutput) return;
-    navigator.clipboard.writeText(this.patternDetailOutput).then(() => {
-      this.snackBar.open('Copied reaction pattern output to clipboard.', 'OK', { duration: 2500 });
-    });
   }
 }

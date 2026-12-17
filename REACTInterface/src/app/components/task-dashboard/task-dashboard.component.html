@@ -253,6 +253,11 @@
           <app-mechanism-pathway-viewer></app-mechanism-pathway-viewer>
         </ng-container>
 
+        <!-- 10c. Examine Mechanism Path Sets (Read-Only 3-Tab Viewer) -->
+        <ng-container *ngIf="selectedTask.type === 'examine-mechanism-path-sets' || selectedTask.id === 'examine-mechanism-path-sets'">
+          <app-mechanism-path-set-viewer></app-mechanism-path-set-viewer>
+        </ng-container>
+
         <!-- 11. Search Structure in Database Task -->
         <ng-container *ngIf="selectedTask.type === 'search-structure' || selectedTask.id === 'search-structure-db'">
           <app-search-structure></app-search-structure>

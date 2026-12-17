@@ -1,0 +1,464 @@
+:host {
+  display: block;
+  width: 100%;
+}
+
+.path-set-viewer-container {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  color: #0f172a;
+}
+
+/* ---------- Header & Picker Card ---------- */
+.header-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 18px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.header-top-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+
+.title-group {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+
+  .header-icon {
+    font-size: 32px;
+    width: 32px;
+    height: 32px;
+    color: #1d4ed8;
+    margin-top: 2px;
+  }
+
+  .title-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+
+    h2 {
+      margin: 0;
+      font-size: 1.3rem;
+      font-weight: 700;
+      color: #0f172a;
+    }
+
+    .readonly-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: #eff6ff;
+      color: #1d4ed8;
+      border: 1px solid #bfdbfe;
+
+      mat-icon {
+        font-size: 14px;
+        width: 14px;
+        height: 14px;
+      }
+    }
+  }
+
+  .subtitle {
+    margin: 4px 0 0;
+    font-size: 0.88rem;
+    color: #64748b;
+  }
+}
+
+.picker-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+
+  .set-select-field {
+    min-width: 310px;
+    margin-bottom: -1.25em;
+  }
+}
+
+.opt-scope-pill {
+  display: inline-block;
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 6px;
+  margin-right: 8px;
+  background: #dbeafe;
+  color: #1e40af;
+
+  &.personal-pill {
+    background: #ccfbf1;
+    color: #115e59;
+  }
+}
+
+.opt-name {
+  font-weight: 500;
+}
+
+.opt-count {
+  margin-left: 6px;
+  font-size: 0.82rem;
+  color: #64748b;
+}
+
+/* ---------- Metadata Strip ---------- */
+.set-meta-strip {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+  .meta-primary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 18px;
+  }
+
+  .meta-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .meta-label {
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: #64748b;
+  }
+
+  .meta-value {
+    font-size: 0.96rem;
+    color: #0f172a;
+  }
+
+  .meta-stat {
+    font-size: 0.86rem;
+    font-weight: 600;
+    color: #1e293b;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 999px;
+    padding: 2px 10px;
+  }
+
+  .scope-tag {
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: #dbeafe;
+    color: #1e40af;
+
+    &.personal-tag {
+      background: #ccfbf1;
+      color: #115e59;
+    }
+  }
+
+  .target-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.84rem;
+    font-weight: 600;
+    background: #eff6ff;
+    color: #1e3a8a;
+    border: 1px solid #bfdbfe;
+    border-radius: 999px;
+    padding: 2px 10px;
+
+    mat-icon {
+      font-size: 15px;
+      width: 15px;
+      height: 15px;
+    }
+  }
+
+  .meta-description {
+    font-size: 0.88rem;
+    color: #475569;
+  }
+}
+
+/* ---------- Tabs ---------- */
+.viewer-tab-group {
+  .tab-icon {
+    margin-right: 6px;
+    font-size: 19px;
+    width: 19px;
+    height: 19px;
+  }
+
+  .tab-count-badge {
+    margin-left: 8px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    background: #e0f2fe;
+    color: #0369a1;
+    padding: 1px 7px;
+    border-radius: 999px;
+  }
+
+  .tab-selected-pill {
+    margin-left: 8px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    background: #dbeafe;
+    color: #1e40af;
+    padding: 2px 8px;
+    border-radius: 999px;
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .tab-pattern-pill {
+    margin-left: 8px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    background: #ede9fe;
+    color: #5b21b6;
+    padding: 2px 8px;
+    border-radius: 999px;
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.tab-panel {
+  padding-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* ---------- Empty State Card ---------- */
+.empty-state-card {
+  text-align: center;
+  padding: 46px 24px;
+  border-radius: 12px;
+  border: 1px dashed #cbd5e1;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+
+  .empty-icon {
+    font-size: 48px;
+    width: 48px;
+    height: 48px;
+    color: #94a3b8;
+  }
+
+  h3 {
+    margin: 0;
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: #0f172a;
+  }
+
+  p {
+    margin: 0;
+    max-width: 520px;
+    font-size: 0.9rem;
+    color: #64748b;
+    line-height: 1.55;
+  }
+}
+
+/* ---------- Path List Card ---------- */
+.paths-list-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 20px 22px;
+}
+
+.paths-card-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+
+  .paths-title-group {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+
+    h3 {
+      margin: 0;
+      font-size: 1.06rem;
+      font-weight: 700;
+      color: #0f172a;
+    }
+
+    p {
+      margin: 2px 0 0;
+      font-size: 0.84rem;
+      color: #64748b;
+    }
+  }
+
+  .filter-field {
+    min-width: 240px;
+    margin-bottom: -1.25em;
+  }
+}
+
+.empty-inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 16px;
+  border-radius: 8px;
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 0.9rem;
+}
+
+.paths-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.path-list-row {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 16px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  border-left: 4px solid #0284c7;
+  background: #ffffff;
+  color: #0f172a;
+  font-family: inherit;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.16s ease;
+
+  .path-row-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+
+    .path-index-pill {
+      background: #f1f5f9;
+      color: #475569;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 6px;
+      border: 1px solid #e2e8f0;
+      flex-shrink: 0;
+    }
+
+    .path-icon {
+      font-size: 19px;
+      width: 19px;
+      height: 19px;
+      color: #1d4ed8;
+      flex-shrink: 0;
+    }
+
+    .path-name {
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: #0f172a;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
+  .path-row-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+    color: #64748b;
+
+    .inspect-label {
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
+
+    .chevron-icon {
+      font-size: 18px;
+      width: 18px;
+      height: 18px;
+      transition: transform 0.16s ease;
+    }
+  }
+
+  &:hover {
+    background: #eff6ff;
+    border-color: #93c5fd;
+    border-left-color: #1d4ed8;
+    box-shadow: 0 2px 6px rgba(29, 78, 216, 0.1);
+
+    .path-row-right {
+      color: #1d4ed8;
+
+      .chevron-icon {
+        transform: translateX(3px);
+      }
+    }
+  }
+
+  &.selected-path {
+    background: #eff6ff;
+    border-color: #1d4ed8;
+    border-left-color: #1d4ed8;
+
+    .path-row-right {
+      color: #1d4ed8;
+    }
+  }
+}
+
+.spin {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  100% {
+    transform: rotate(360deg);
+  }
+}

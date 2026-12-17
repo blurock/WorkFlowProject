@@ -31,6 +31,7 @@ import { GraphicalMoleculeInputComponent } from '../graphical-molecule-input/gra
 import { TestReactionPatternComponent } from '../test-reaction-pattern/test-reaction-pattern.component';
 import { MechanismPathwayCreatorComponent } from '../mechanism-pathway-creator/mechanism-pathway-creator.component';
 import { MechanismPathwayViewerComponent } from '../mechanism-pathway-viewer/mechanism-pathway-viewer.component';
+import { MechanismPathSetViewerComponent } from '../mechanism-path-set-viewer/mechanism-path-set-viewer.component';
 import { SearchStructureComponent } from '../search-structure/search-structure.component';
 import { AdministrationPanelComponent } from '../administration-panel/administration-panel.component';
 import { AnalysisTransferComponent } from '../analysis-transfer/analysis-transfer.component';
@@ -67,6 +68,7 @@ import { AnalysisSetupComponent } from '../analysis-setup/analysis-setup.compone
     TestReactionPatternComponent,
     MechanismPathwayCreatorComponent,
     MechanismPathwayViewerComponent,
+    MechanismPathSetViewerComponent,
     SearchStructureComponent,
     AdministrationPanelComponent,
     AnalysisTransferComponent,
