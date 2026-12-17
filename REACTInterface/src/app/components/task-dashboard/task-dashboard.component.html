@@ -138,7 +138,12 @@
           *ngFor="let category of categories"
           [expanded]="category.isExpanded"
           class="category-panel">
-          <mat-expansion-panel-header class="category-header">
+          <mat-expansion-panel-header
+            class="category-header"
+            [matTooltip]="category.tooltip || category.description"
+            matTooltipPosition="right"
+            [matTooltipShowDelay]="350"
+            matTooltipClass="sidebar-workflow-tooltip">
             <mat-panel-title class="category-panel-title">
               <mat-icon color="primary" class="category-icon">{{ category.icon }}</mat-icon>
               <span class="category-name">{{ category.title }}</span>
@@ -161,6 +166,10 @@
               *ngFor="let task of category.tasks"
               (click)="selectTask(category, task)"
               [class.active-task]="selectedTask.id === task.id"
+              [matTooltip]="task.tooltip || task.description"
+              matTooltipPosition="right"
+              [matTooltipShowDelay]="250"
+              matTooltipClass="sidebar-workflow-tooltip"
               class="task-nav-item">
               <mat-icon matListItemIcon color="primary">{{ task.icon }}</mat-icon>
               <div matListItemTitle class="task-nav-title">{{ task.title }}</div>

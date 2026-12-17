@@ -6,7 +6,7 @@
         <div>
           <h2 class="page-title">AnalysisSuite Workspace &amp; Projects</h2>
           <p class="page-subtitle">
-            Manage versioned AnalysisSuite project states (v0 &rarr; v1 &rarr; v2) and execute <code>.prg</code> workflows against <code>Reaction.exe</code>.
+            Manage versioned AnalysisSuite projects and workspace snapshots (v0 &rarr; v1 &rarr; v2). For custom <code>.prg</code> scripts and native file imports, use <strong>Import Native AnalysisSuite Files</strong>.
           </p>
         </div>
       </div>
@@ -101,11 +101,11 @@
     </div>
 
     <p class="empty-hint" *ngIf="!isLoading && projects.length === 0">
-      No AnalysisSuite projects yet. Click <strong>New Project</strong> above (or publish a <code>v0</code> template in <strong>Setup Pipeline &amp; Base Templates</strong> first).
+      No AnalysisSuite projects yet. Click <strong>New Project</strong> above (or publish a <code>v0</code> template in <strong>Workspace Pipeline Initialization</strong> first).
     </p>
   </mat-card>
 
-  <!-- Version Timeline & .prg Runner -->
+  <!-- Version Timeline -->
   <ng-container *ngIf="selectedProject">
     <mat-card class="section-card mat-elevation-z1">
       <div class="section-header-row">
@@ -137,7 +137,7 @@
             </tr>
           </thead>
           <tbody>
-            <tr *ngFor="let v of selectedProject.versions" [class.selected-base]="v.version === baseVersion">
+            <tr *ngFor="let v of selectedProject.versions">
               <td><strong>v{{ v.version }}</strong></td>
               <td><code>{{ v.mode }}</code></td>
               <td>{{ v.operationLabel }}</td>
@@ -151,15 +151,6 @@
               <td class="row-actions">
                 <button mat-icon-button type="button" (click)="togglePin(v)" [matTooltip]="v.pinned ? 'Unpin checkpoint' : 'Pin checkpoint'">
                   <mat-icon [color]="v.pinned ? 'accent' : undefined">{{ v.pinned ? 'star' : 'star_border' }}</mat-icon>
-                </button>
-                <button
-                  mat-stroked-button
-                  [color]="v.version === baseVersion ? 'primary' : undefined"
-                  type="button"
-                  (click)="useAsBase(v)"
-                  matTooltip="Run the next command starting from this save version"
-                >
-                  {{ v.version === baseVersion ? 'Selected Base' : 'Use Base' }}
                 </button>
                 <button
                   *ngIf="v.version < selectedProject.latestVersion"
@@ -178,115 +169,6 @@
           </tbody>
         </table>
       </div>
-    </mat-card>
-
-    <!-- .prg Command Script Runner -->
-    <mat-card class="section-card mat-elevation-z1">
-      <h3 class="section-heading">Run <code>.prg</code> Program Script</h3>
-
-      <div class="form-grid">
-        <mat-form-field appearance="outline">
-          <mat-label>Run Mode</mat-label>
-          <mat-select [(ngModel)]="runMode">
-            <mat-option value="Experiment">Experiment (read-only, no save)</mat-option>
-            <mat-option value="Operate">Operate (increment to vN+1)</mat-option>
-            <mat-option value="Change">Change (update vN in place)</mat-option>
-            <mat-option value="Initial">Initial (create v0 from scratch)</mat-option>
-          </mat-select>
-        </mat-form-field>
-
-        <mat-form-field appearance="outline" *ngIf="runMode !== 'Initial'">
-          <mat-label>Base Version</mat-label>
-          <mat-select [(ngModel)]="baseVersion">
-            <mat-option *ngFor="let v of selectedProject.versions" [value]="v.version">
-              v{{ v.version }} &mdash; {{ v.operationLabel }}
-            </mat-option>
-          </mat-select>
-        </mat-form-field>
-
-        <mat-form-field appearance="outline" class="field-wide">
-          <mat-label>Operation Label</mat-label>
-          <input matInput [(ngModel)]="operationLabel" placeholder="e.g. Run Mechanism Graph Reduction" />
-        </mat-form-field>
-      </div>
-
-      <div
-        class="rewind-hint"
-        *ngIf="runMode !== 'Initial' && baseVersion < selectedProject.latestVersion"
-      >
-        <mat-icon>restore</mat-icon>
-        <span>
-          Continuing from earlier save <strong>v{{ baseVersion }}</strong> (latest is v{{ selectedProject.latestVersion }}):
-          <ng-container *ngIf="runMode === 'Operate'">
-            <strong>Operate</strong> will write a new <strong>v{{ baseVersion + 1 }}</strong> and replace any later saves on success.
-          </ng-container>
-          <ng-container *ngIf="runMode === 'Change'">
-            <strong>Change</strong> will update <strong>v{{ baseVersion }}</strong> in place and discard later saves on success.
-          </ng-container>
-          <ng-container *ngIf="runMode === 'Experiment'">
-            <strong>Experiment</strong> runs read-only against <strong>v{{ baseVersion }}</strong> without modifying any saved versions.
-          </ng-container>
-        </span>
-      </div>
-
-      <!-- Quick Command Snippets -->
-      <div class="snippets-row">
-        <span class="snippets-label">Insert command:</span>
-        <button type="button" class="snippet-chip" *ngFor="let s of prgSnippets" (click)="insertSnippet(s.line)">
-          + {{ s.label }}
-        </button>
-      </div>
-
-      <label class="editor-caption" for="workspace-prg">Program Commands (<code>run.prg</code>):</label>
-      <textarea id="workspace-prg" class="code-textarea" rows="7" [(ngModel)]="prgScript"></textarea>
-
-      <!-- Companion .inp Files -->
-      <div class="companion-section">
-        <div class="companion-header">
-          <strong>Companion Input Files (<code>*Class.inp</code>, <code>*.inp</code>, etc.)</strong>
-          <div class="companion-controls">
-            <input
-              type="text"
-              class="inline-input"
-              [(ngModel)]="newFileName"
-              placeholder="e.g. MyInput.inp"
-            />
-            <button mat-stroked-button type="button" (click)="addCompanionFile()">
-              <mat-icon>add</mat-icon> Add Blank
-            </button>
-            <label class="file-pick-btn">
-              <mat-icon>upload_file</mat-icon> Upload File
-              <input type="file" (change)="onUploadCompanionFile($event)" hidden />
-            </label>
-          </div>
-        </div>
-
-        <div class="companion-list" *ngFor="let f of companionFiles; let idx = index">
-          <div class="companion-item-header">
-            <code>{{ f.name }}</code>
-            <button mat-icon-button type="button" color="warn" (click)="removeCompanionFile(idx)" matTooltip="Remove file">
-              <mat-icon>delete</mat-icon>
-            </button>
-          </div>
-          <textarea class="code-textarea" rows="4" [(ngModel)]="f.content"></textarea>
-        </div>
-      </div>
-
-      <div class="action-bar">
-        <button mat-raised-button color="primary" type="button" (click)="runProgram()" [disabled]="isRunning">
-          <mat-icon>play_arrow</mat-icon>
-          Run Program
-        </button>
-      </div>
-    </mat-card>
-
-    <!-- Execution Output -->
-    <mat-card class="section-card mat-elevation-z1" *ngIf="lastRun">
-      <h3 class="section-heading">
-        Execution Output (exit={{ lastRun.exitCode }}, {{ lastRun.durationMs }} ms, job=<code>{{ lastRun.jobId }}</code>)
-      </h3>
-      <pre class="code-preview">{{ lastRun.stdout || '(no stdout)' }}</pre>
-      <pre class="code-preview stderr-preview" *ngIf="lastRun.stderr">{{ lastRun.stderr }}</pre>
     </mat-card>
   </ng-container>
 </div>
