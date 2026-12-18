@@ -10,6 +10,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatChipsModule } from '@angular/material/chips';
 import { ReactCloudApiService, MechanismStorageFile } from '../../services/react-cloud-api.service';
 import { SdfViewerComponent } from '../sdf-viewer/sdf-viewer.component';
+import { MechViewerComponent } from '../mech-viewer/mech-viewer.component';
 
 @Component({
   selector: 'app-mechanism-artifact-viewer',
@@ -24,7 +25,8 @@ import { SdfViewerComponent } from '../sdf-viewer/sdf-viewer.component';
     MatSnackBarModule,
     MatProgressBarModule,
     MatChipsModule,
-    SdfViewerComponent
+    SdfViewerComponent,
+    MechViewerComponent
   ],
   templateUrl: './mechanism-artifact-viewer.component.html',
   styleUrls: ['./mechanism-artifact-viewer.component.scss']
@@ -176,6 +178,11 @@ export class MechanismArtifactViewerComponent implements OnChanges {
   public isSdfActive(): boolean {
     if (!this.activeFile) return false;
     return this.activeFile.fileType === 'sdf' || this.activeFile.filename?.toLowerCase().endsWith('.sdf') === true;
+  }
+
+  public isMechActive(): boolean {
+    if (!this.activeFile) return false;
+    return this.activeFile.fileType === 'mech' || this.activeFile.filename?.toLowerCase().endsWith('.mech') === true;
   }
 
   public getZipFile(): MechanismStorageFile | undefined {

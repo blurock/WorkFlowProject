@@ -182,9 +182,24 @@
       </app-sdf-viewer>
     </div>
 
-    <!-- Scrollable Fixed-Space Text Panel (for non-SDF and non-Zip files) -->
+    <!-- Mechanism Reaction Classes & Raw ASCII View (if .mech tab selected) -->
+    <div *ngIf="activeFile && isMechActive()" class="sdf-view-container">
+      <div *ngIf="isLoadingContent" class="loading-overlay">
+        <mat-icon class="spin-icon">sync</mat-icon>
+        <span>Streaming {{ activeFile.filename }} from Cloud Storage...</span>
+      </div>
+
+      <app-mech-viewer
+        *ngIf="!isLoadingContent"
+        [mechContent]="activeContent"
+        [filename]="activeFile.filename"
+        [lineWrap]="isLineWrapEnabled">
+      </app-mech-viewer>
+    </div>
+
+    <!-- Scrollable Fixed-Space Text Panel (for non-SDF, non-Mech, and non-Zip files) -->
     <div 
-      *ngIf="activeFile && activeFile.fileType !== 'zip' && !isSdfActive()" 
+      *ngIf="activeFile && activeFile.fileType !== 'zip' && !isSdfActive() && !isMechActive()" 
       class="ascii-panel"
       [class.line-wrap]="isLineWrapEnabled">
       

@@ -1,0 +1,201 @@
+<div class="mech-viewer-container">
+  <!-- Top Toolbar -->
+  <div class="mech-viewer-toolbar">
+    <div class="toolbar-left">
+      <mat-chip class="classes-count-chip" *ngIf="allClasses.length > 0">
+        <mat-icon matChipAvatar>schema</mat-icon>
+        {{ allClasses.length }} Reaction Class{{ allClasses.length === 1 ? '' : 'es' }}
+      </mat-chip>
+
+      <mat-chip class="reactions-count-chip" *ngIf="totalReactionCount > 0">
+        <mat-icon matChipAvatar>account_tree</mat-icon>
+        {{ totalReactionCount }} Reaction{{ totalReactionCount === 1 ? '' : 's' }}
+      </mat-chip>
+
+      <mat-form-field
+        *ngIf="!showAsciiView && allClasses.length > 5"
+        appearance="outline"
+        class="class-filter-field">
+        <mat-label>Filter reaction classes or species</mat-label>
+        <input
+          matInput
+          [(ngModel)]="filterQuery"
+          (ngModelChange)="updateFilteredClasses()"
+          placeholder="Search class or molecule...">
+        <mat-icon matPrefix>search</mat-icon>
+        <button
+          *ngIf="filterQuery"
+          mat-icon-button
+          matSuffix
+          type="button"
+          (click)="clearFilter()"
+          aria-label="Clear filter">
+          <mat-icon>close</mat-icon>
+        </button>
+      </mat-form-field>
+    </div>
+
+    <div class="toolbar-actions">
+      <button
+        *ngIf="!showAsciiView && filteredClasses.length > 0"
+        mat-stroked-button
+        type="button"
+        (click)="toggleAllClasses()"
+        [matTooltip]="isAllExpanded ? 'Collapse all reaction classes' : 'Expand all reaction classes'">
+        <mat-icon>{{ isAllExpanded ? 'unfold_less' : 'unfold_more' }}</mat-icon>
+        <span>{{ isAllExpanded ? 'Collapse All' : 'Expand All' }}</span>
+      </button>
+
+      <!-- Icon button to toggle raw *.mech ASCII view -->
+      <button
+        mat-icon-button
+        type="button"
+        class="ascii-toggle-icon-btn"
+        [class.active-ascii]="showAsciiView"
+        (click)="toggleAsciiView()"
+        [disabled]="allClasses.length === 0 && showAsciiView"
+        [matTooltip]="showAsciiView ? 'Show structured Reaction Classes list' : 'Show raw ' + (filename || '*.mech') + ' file in ASCII form'">
+        <mat-icon>{{ showAsciiView ? 'account_tree' : 'terminal' }}</mat-icon>
+      </button>
+    </div>
+  </div>
+
+  <!-- 1. STRUCTURED REACTION CLASSES LIST (Default View) -->
+  <div *ngIf="!showAsciiView" class="mech-classes-section">
+    <div *ngIf="allClasses.length > 0 && filteredClasses.length === 0" class="empty-filter-state">
+      <mat-icon>search_off</mat-icon>
+      <span>No reaction classes or equations match "{{ filterQuery }}".</span>
+      <button mat-button color="primary" type="button" (click)="clearFilter()">Clear</button>
+    </div>
+
+    <div class="mech-classes-list" *ngIf="filteredClasses.length > 0">
+      <div *ngFor="let cls of filteredClasses; trackBy: trackByClass" class="mech-class-item">
+
+        <!-- Collapsed One-Line Summary Row -->
+        <div
+          *ngIf="!cls.isExpanded"
+          class="one-line-summary-row class-summary-row"
+          (click)="toggleClass(cls)"
+          [matTooltip]="'Click to view ' + cls.reactions.length + ' reaction(s) in ' + cls.className">
+          <div class="one-line-summary-text">
+            <mat-icon color="primary" class="row-icon">schema</mat-icon>
+            <span class="one-line-summary-badge badge-blue">#{{ cls.index }}</span>
+            <code class="class-name-code">{{ cls.className }}</code>
+            <span class="rxn-count-pill">
+              {{ cls.reactions.length }} reaction{{ cls.reactions.length === 1 ? '' : 's' }}
+            </span>
+          </div>
+
+          <div class="one-line-summary-actions" (click)="$event.stopPropagation()">
+            <button
+              mat-icon-button
+              type="button"
+              (click)="copyClassReactions(cls, $event)"
+              matTooltip="Copy reactions in this class">
+              <mat-icon>content_copy</mat-icon>
+            </button>
+            <button
+              mat-icon-button
+              type="button"
+              (click)="toggleClass(cls)"
+              matTooltip="Expand reactions">
+              <mat-icon>visibility</mat-icon>
+            </button>
+          </div>
+        </div>
+
+        <!-- Expanded Reaction Class Card -->
+        <div *ngIf="cls.isExpanded" class="one-line-summary-card class-expanded-card">
+          <div class="one-line-summary-card-header class-expanded-header" (click)="toggleClass(cls)">
+            <div class="class-expanded-title">
+              <mat-icon color="primary">schema</mat-icon>
+              <span class="one-line-summary-badge badge-blue">#{{ cls.index }}</span>
+              <code class="class-name-code">{{ cls.className }}</code>
+              <span class="rxn-count-pill">
+                {{ cls.reactions.length }} reaction{{ cls.reactions.length === 1 ? '' : 's' }}
+              </span>
+            </div>
+
+            <div class="class-expanded-actions" (click)="$event.stopPropagation()">
+              <button
+                mat-icon-button
+                type="button"
+                (click)="copyClassReactions(cls, $event)"
+                matTooltip="Copy reactions in this class">
+                <mat-icon>content_copy</mat-icon>
+              </button>
+              <button
+                mat-icon-button
+                type="button"
+                (click)="toggleClass(cls)"
+                matTooltip="Collapse reaction class">
+                <mat-icon>visibility_off</mat-icon>
+              </button>
+            </div>
+          </div>
+
+          <!-- Optional Arrhenius Rate Coefficients for this Class -->
+          <div class="class-coeff-strip" *ngIf="cls.coefficients as c">
+            <span class="coeff-group">
+              <strong>Forward:</strong>
+              A = <code>{{ c.fwdA }}</code>, n = <code>{{ c.fwdN }}</code>, E<sub>a</sub> = <code>{{ c.fwdEa }}</code>
+            </span>
+            <span class="coeff-sep">&bull;</span>
+            <span class="coeff-group">
+              <strong>Reverse:</strong>
+              A = <code>{{ c.revA }}</code>, n = <code>{{ c.revN }}</code>, E<sub>a</sub> = <code>{{ c.revEa }}</code>
+            </span>
+          </div>
+
+          <mat-divider></mat-divider>
+
+          <!-- Reactions Belonging to This Class -->
+          <div class="reactions-table-wrap" *ngIf="cls.reactions.length > 0">
+            <table class="class-reactions-table">
+              <thead>
+                <tr>
+                  <th class="col-mult">Multiplicity</th>
+                  <th class="col-eq">Reaction</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let rxn of cls.reactions">
+                  <td class="col-mult"><code>{{ rxn.multiplicity }}</code></td>
+                  <td class="col-eq"><code>{{ rxn.equation }}</code></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="empty-class-note" *ngIf="cls.reactions.length === 0">
+            No elementary reactions listed under this reaction class.
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. RAW ASCII *.MECH VIEW -->
+  <div *ngIf="showAsciiView" class="mech-ascii-section">
+    <div class="ascii-banner">
+      <div class="ascii-banner-left">
+        <mat-icon>terminal</mat-icon>
+        <span>Raw ASCII View: <code>{{ filename || 'mechanism.mech' }}</code></span>
+      </div>
+      <button
+        *ngIf="allClasses.length > 0"
+        mat-stroked-button
+        type="button"
+        (click)="toggleAsciiView()"
+        class="back-to-classes-btn">
+        <mat-icon>account_tree</mat-icon>
+        <span>Back to Reaction Classes ({{ allClasses.length }})</span>
+      </button>
+    </div>
+
+    <div class="mech-ascii-panel">
+      <pre class="mech-ascii-pre"><code [class.wrapped]="lineWrap">{{ mechContent }}</code></pre>
+    </div>
+  </div>
+</div>
