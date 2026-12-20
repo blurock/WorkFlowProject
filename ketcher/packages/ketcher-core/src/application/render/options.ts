@@ -37,7 +37,7 @@ function defaultOptions(renderOptions: RenderOptions): RenderOptions {
     ignoreChiralFlag: false,
     disableQueryElements: null,
     // flags for debugging
-    showAtomIds: false,
+    showAtomIds: true,
     showBondIds: false,
     showHalfBondIds: false,
     showLoopIds: false,

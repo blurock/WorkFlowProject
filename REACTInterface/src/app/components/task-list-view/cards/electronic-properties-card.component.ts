@@ -91,7 +91,7 @@ export class ElectronicPropertiesCardComponent extends BaseSectionCardComponent 
 
   public static parseElectronicTable(lines: string[]): AtomElectronicRow[] {
     const rows: AtomElectronicRow[] = [];
-    let atomIdx = 0;
+    let atomIdx = 1;
 
     for (const line of lines) {
       if (!line.includes(':')) continue;

@@ -11,6 +11,10 @@ import { EngineeringUiGuideComponent } from './components/guides/engineering/eng
 import { EngineeringCodebaseGuideComponent } from './components/guides/engineering/engineering-codebase-guide.component';
 import { EngineeringDataGuideComponent } from './components/guides/engineering/engineering-data-guide.component';
 import { EngineeringOpsGuideComponent } from './components/guides/engineering/engineering-ops-guide.component';
+import { HexadecaneOverviewGuideComponent } from './components/guides/hexadecane/hexadecane-overview-guide.component';
+import { HexadecanePathwaysGuideComponent } from './components/guides/hexadecane/hexadecane-pathways-guide.component';
+import { HexadecaneClassesGuideComponent } from './components/guides/hexadecane/hexadecane-classes-guide.component';
+import { HexadecaneValidationGuideComponent } from './components/guides/hexadecane/hexadecane-validation-guide.component';
 import { authGuard } from './guards/auth.guard';
 
 export const routes: Routes = [
@@ -22,6 +26,10 @@ export const routes: Routes = [
   { path: 'guide/engineering/codebase-docker', component: EngineeringCodebaseGuideComponent },
   { path: 'guide/engineering/cloud-data', component: EngineeringDataGuideComponent },
   { path: 'guide/engineering/production-ops', component: EngineeringOpsGuideComponent },
+  { path: 'guide/hexadecane-v1', component: HexadecaneOverviewGuideComponent },
+  { path: 'guide/hexadecane-v1/pathways', component: HexadecanePathwaysGuideComponent },
+  { path: 'guide/hexadecane-v1/reaction-classes', component: HexadecaneClassesGuideComponent },
+  { path: 'guide/hexadecane-v1/validation', component: HexadecaneValidationGuideComponent },
   { path: 'privacy', component: PrivacyPolicyComponent },
   { path: 'terms', component: TermsOfServiceComponent },
   { path: 'dashboard', component: TaskDashboardComponent, canActivate: [authGuard] },

@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatCardModule } from '@angular/material/card';
@@ -16,6 +16,7 @@ import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 
 import { ReactCloudApiService, CatalogItem, MechanismStorageFile } from '../../services/react-cloud-api.service';
 import { MoleculesService } from '../../services/catalog/molecules.service';
+import { GuidedTourService } from '../../services/guided-tour.service';
 import { GroupedPathway, groupPathwayItems, filterGroupedPathways } from '../../services/mechanism-pathways.service';
 import { MechanismOutputViewerComponent } from '../mechanism-output-viewer/mechanism-output-viewer.component';
 import { DatabaseStructureSelectorComponent } from '../database-structure-selector/database-structure-selector.component';
@@ -92,13 +93,30 @@ export class SubmechanismCreatorComponent implements OnInit {
   public storageFiles: MechanismStorageFile[] = [];
   public missingReactionPatterns: string[] = [];
 
+  private lastTourNonce: number | null = null;
+
   constructor(
     private apiService: ReactCloudApiService,
     private moleculesService: MoleculesService,
+    private guidedTourService: GuidedTourService,
     private snackBar: MatSnackBar,
     private dialog: MatDialog
   ) {
     this.updateMechName();
+    effect(() => {
+      const ctx = this.guidedTourService.tourTargetContext();
+      if (!ctx || (ctx.nonce && ctx.nonce === this.lastTourNonce)) return;
+      if (ctx.seedMolecule || ctx.pathwayName) {
+        this.lastTourNonce = ctx.nonce ?? Date.now();
+        if (ctx.seedMolecule) {
+          this.molecule = ctx.seedMolecule;
+        }
+        if (ctx.pathwayName) {
+          this.rootName = ctx.pathwayName;
+        }
+        this.updateMechName();
+      }
+    });
   }
 
   public openPathwayTreeDialog(): void {

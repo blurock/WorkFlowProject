@@ -18,6 +18,7 @@ import {
   PathSetSummaryItem
 } from '../../services/mechanism-path-sets.service';
 import { AuthService } from '../../services/auth.service';
+import { GuidedTourService } from '../../services/guided-tour.service';
 import { MechanismPathwayViewerComponent } from '../mechanism-pathway-viewer/mechanism-pathway-viewer.component';
 import { RxnPatternInspectorComponent } from '../shared/rxn-pattern-inspector/rxn-pattern-inspector.component';
 
@@ -68,6 +69,7 @@ export class MechanismPathSetViewerComponent implements OnInit {
   constructor(
     public authService: AuthService,
     private pathSetsService: MechanismPathSetsService,
+    private guidedTourService: GuidedTourService,
     private snackBar: MatSnackBar
   ) {
     effect(() => {
@@ -75,6 +77,14 @@ export class MechanismPathSetViewerComponent implements OnInit {
       this.authService.activeViewScope();
       if (this.initialized) {
         this.loadPathSetsList(true);
+      }
+    });
+
+    effect(() => {
+      const ctx = this.guidedTourService.tourTargetContext();
+      if (ctx?.pathSetName && this.pathSets.some(s => s.Name === ctx.pathSetName) && this.selectedSetName !== ctx.pathSetName) {
+        this.selectedSetName = ctx.pathSetName;
+        this.loadPathSetByName(ctx.pathSetName);
       }
     });
   }
@@ -91,7 +101,11 @@ export class MechanismPathSetViewerComponent implements OnInit {
         this.pathSets = items || [];
         this.isLoadingList = false;
 
-        if (this.selectedSetName && this.pathSets.some(s => s.Name === this.selectedSetName)) {
+        const tourPreferred = this.guidedTourService.tourTargetContext()?.pathSetName;
+        if (tourPreferred && this.pathSets.some(s => s.Name === tourPreferred)) {
+          this.selectedSetName = tourPreferred;
+          this.loadPathSetByName(this.selectedSetName);
+        } else if (this.selectedSetName && this.pathSets.some(s => s.Name === this.selectedSetName)) {
           this.loadPathSetByName(this.selectedSetName);
         } else if (!this.selectedSetName && this.pathSets.length > 0) {
           this.selectedSetName = this.pathSets[0].Name;

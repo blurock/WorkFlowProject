@@ -1,6 +1,6 @@
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatToolbarModule } from '@angular/material/toolbar';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -13,7 +13,9 @@ import { MatCardModule } from '@angular/material/card';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 
 import { AuthService } from '../../services/auth.service';
+import { GuidedTourService } from '../../services/guided-tour.service';
 import { UserQuotaService } from '../../services/user-quota.service';
+import { GuidedTourBarComponent } from '../guided-tour-bar/guided-tour-bar.component';
 import { UserQuotaDialogComponent } from '../user-quota-dialog/user-quota-dialog.component';
 import { GdprConsentDialogComponent } from '../gdpr-consent-dialog/gdpr-consent-dialog.component';
 import { HowToCiteDialogComponent } from '../how-to-cite-dialog/how-to-cite-dialog.component';
@@ -75,7 +77,8 @@ import { AnalysisSetupComponent } from '../analysis-setup/analysis-setup.compone
     AnalysisNativeImportComponent,
     AnalysisMechanismPathsComponent,
     AnalysisWorkspaceComponent,
-    AnalysisSetupComponent
+    AnalysisSetupComponent,
+    GuidedTourBarComponent
   ],
   templateUrl: './task-dashboard.component.html',
   styleUrls: ['./task-dashboard.component.scss']
@@ -88,8 +91,10 @@ export class TaskDashboardComponent implements OnInit {
   constructor(
     public authService: AuthService,
     public quotaService: UserQuotaService,
+    public guidedTourService: GuidedTourService,
     private categoryRegistry: TaskCategoryRegistry,
     private dialog: MatDialog,
+    private route: ActivatedRoute,
     private router: Router
   ) {
     this.categories = this.categoryRegistry.getAllCategories();
@@ -100,6 +105,23 @@ export class TaskDashboardComponent implements OnInit {
   private consentPrompted = false;
 
   public ngOnInit(): void {
+    this.route.queryParamMap.subscribe(params => {
+      const tourId = params.get('tour');
+      if (tourId) {
+        const stepParam = params.get('step');
+        const stepNum = stepParam ? Number(stepParam) : undefined;
+        const pattern = params.get('pattern') || undefined;
+        const step = this.guidedTourService.startTour(
+          tourId,
+          Number.isFinite(stepNum) ? stepNum : undefined,
+          pattern ? { patternName: pattern } : undefined
+        );
+        if (step) {
+          this.selectTaskById(step.taskId);
+        }
+      }
+    });
+
     this.quotaService.refreshMyUsage().subscribe({
       next: (usage) => {
         if (usage?.needsConsent && !this.consentPrompted) {
@@ -134,10 +156,23 @@ export class TaskDashboardComponent implements OnInit {
     this.selectedTask = task;
   }
 
+  public startHexadecaneTour(): void {
+    const step = this.guidedTourService.activeTour()
+      ? this.guidedTourService.currentStep()
+      : this.guidedTourService.startTour('hexadecane-v1');
+    if (this.guidedTourService.isCollapsed()) {
+      this.guidedTourService.toggleCollapsed();
+    }
+    if (step) {
+      this.selectTaskById(step.taskId);
+    }
+  }
+
   public selectTaskById(taskId: string): void {
     for (const cat of this.categories) {
       const found = cat.tasks.find(t => t.id === taskId);
       if (found) {
+        cat.isExpanded = true;
         this.selectedCategory = cat;
         this.selectedTask = found;
         return;

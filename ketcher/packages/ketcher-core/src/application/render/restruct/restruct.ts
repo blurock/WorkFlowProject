@@ -110,6 +110,8 @@ class ReStruct {
   private readonly imagesChanged = new Map<number, ReImage>();
   private readonly multitailArrowsChanged = new Map<number, ReMultitailArrow>();
   private snappingBonds: number[] = [];
+  private atomDisplayIndices: Map<number, { label: string; color: string }> =
+    new Map();
 
   constructor(
     molecule,
@@ -542,6 +544,10 @@ class ReStruct {
       this.connectedComponentRemoveAtom(aid),
     );
 
+    if (this.render.options.showAtomIds) {
+      this.updateAtomDisplayIndices();
+    }
+
     // clean up empty fragments
     // TODO: fragment removal should be triggered by the action responsible for the fragment contents removal and form an operation of its own
     const emptyFrags = this.frags.filter(
@@ -775,6 +781,98 @@ class ReStruct {
 
       rgroupAttachmentPoint?.show(this, id);
     });
+  }
+
+  public getAtomDisplayIndex(aid: number): { label: string; color: string } {
+    const entry = this.atomDisplayIndices.get(aid);
+    if (entry) {
+      return entry;
+    }
+    return { label: String(aid + 1), color: '#070' };
+  }
+
+  /**
+   * Computes 1-based display atom indices matching V2000 $RXN / $MOL export order:
+   * - Reaction canvas (hasRxnArrow): Reactants numbered 1..N_R (green #070),
+   *   Products numbered 1..N_P (blue #1d4ed8).
+   * - Molecule / Substructure canvas: Atoms numbered 1..N (green #070).
+   * Any atom whose displayed label or color changed is added to atomsChanged
+   * before visels are cleared so live edits (deletions, drags) never leave stale IDs.
+   */
+  private updateAtomDisplayIndices(): void {
+    const REACTANT_COLOR = '#070';
+    const PRODUCT_COLOR = '#1d4ed8';
+    const nextMap = new Map<number, { label: string; color: string }>();
+
+    try {
+      if (this.molecule.hasRxnArrow()) {
+        const components = this.molecule.getComponents();
+        let reactantNum = 1;
+        for (const comp of components.reactants || []) {
+          this.molecule.atoms.forEach((_atom, aid) => {
+            if (comp.has(aid) && !nextMap.has(aid)) {
+              nextMap.set(aid, {
+                label: String(reactantNum++),
+                color: REACTANT_COLOR,
+              });
+            }
+          });
+        }
+
+        let productNum = 1;
+        for (const comp of components.products || []) {
+          this.molecule.atoms.forEach((_atom, aid) => {
+            if (comp.has(aid) && !nextMap.has(aid)) {
+              nextMap.set(aid, {
+                label: String(productNum++),
+                color: PRODUCT_COLOR,
+              });
+            }
+          });
+        }
+
+        // Fallback for any atom not assigned to a reaction component
+        this.molecule.atoms.forEach((_atom, aid) => {
+          if (!nextMap.has(aid)) {
+            nextMap.set(aid, {
+              label: String(reactantNum++),
+              color: REACTANT_COLOR,
+            });
+          }
+        });
+      } else {
+        let molNum = 1;
+        this.molecule.atoms.forEach((_atom, aid) => {
+          nextMap.set(aid, {
+            label: String(molNum++),
+            color: REACTANT_COLOR,
+          });
+        });
+      }
+    } catch {
+      let fallbackNum = 1;
+      this.molecule.atoms.forEach((_atom, aid) => {
+        nextMap.set(aid, {
+          label: String(fallbackNum++),
+          color: REACTANT_COLOR,
+        });
+      });
+    }
+
+    nextMap.forEach((nextVal, aid) => {
+      const prevVal = this.atomDisplayIndices.get(aid);
+      if (
+        !prevVal ||
+        prevVal.label !== nextVal.label ||
+        prevVal.color !== nextVal.color
+      ) {
+        if (this.atoms.has(aid)) {
+          this.atomsChanged.set(aid, 1);
+        }
+      }
+    });
+
+    this.atomDisplayIndices = nextMap;
   }
 
   private showAtoms(): void {

@@ -1,4 +1,4 @@
-import { Component, Input, OnChanges, SimpleChanges } from '@angular/core';
+import { Component, Input, OnChanges, SimpleChanges, effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { MatCardModule } from '@angular/material/card';
 import { MatButtonModule } from '@angular/material/button';
@@ -25,6 +25,7 @@ import { CatalogServiceRegistry } from '../../services/catalog/catalog-service-r
 import { MoleculesService } from '../../services/catalog/molecules.service';
 import { MechanismsService } from '../../services/catalog/mechanisms.service';
 import { RxnPatternTreeService } from '../../services/rxn-pattern-tree.service';
+import { GuidedTourService } from '../../services/guided-tour.service';
 import { MechanismArtifactViewerComponent } from '../mechanism-artifact-viewer/mechanism-artifact-viewer.component';
 import {
   ReactionPatternClassNode,
@@ -152,6 +153,8 @@ export class TaskListViewComponent implements OnChanges {
   // Flat Catalog Search Query (Substructures, Molecules, Benson Groups, Mechanisms)
   public searchQuery: string = '';
 
+  private lastAppliedTourNonce: number | null = null;
+
   constructor(
     private apiService: ReactCloudApiService,
     private catalogServiceRegistry: CatalogServiceRegistry,
@@ -160,8 +163,33 @@ export class TaskListViewComponent implements OnChanges {
     private taskOutputParser: TaskOutputParserService,
     private chemParser: ChemStructureParserService,
     private rxnPatternTreeService: RxnPatternTreeService,
+    private guidedTourService: GuidedTourService,
     private snackBar: MatSnackBar
-  ) {}
+  ) {
+    effect(() => {
+      const ctx = this.guidedTourService.tourTargetContext();
+      if (ctx?.patternName && this.task?.id === 'rxn-patterns' && this.items.length > 0) {
+        this.tryApplyTourPatternSelection();
+      }
+    });
+  }
+
+  private tryApplyTourPatternSelection(): void {
+    const ctx = this.guidedTourService.tourTargetContext();
+    if (!ctx?.patternName || this.task?.id !== 'rxn-patterns' || this.items.length === 0) return;
+    if (ctx.nonce && this.lastAppliedTourNonce === ctx.nonce) return;
+
+    const targetLower = ctx.patternName.toLowerCase();
+    const match =
+      this.items.find(i => i.name === ctx.patternName) ||
+      this.items.find(i => i.name.toLowerCase() === targetLower);
+    if (match) {
+      this.lastAppliedTourNonce = ctx.nonce ?? Date.now();
+      this.rxnPatternFilterQuery = match.name;
+      this.onRxnPatternFilterChange();
+      this.onItemClick(match);
+    }
+  }
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['task'] && this.task) {
@@ -265,6 +293,7 @@ export class TaskListViewComponent implements OnChanges {
         if (this.task?.id === 'rxn-patterns') {
           this.rxnPatternTree = this.rxnPatternTreeService.buildTree(this.items, false);
           this.onRxnPatternFilterChange();
+          this.tryApplyTourPatternSelection();
         } else {
           this.rxnPatternTree = [];
           this.filteredRxnPatternTree = [];

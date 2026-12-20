@@ -81,8 +81,11 @@ const App = () => {
             if (event.data.eventType === 'GET_STRUCTURE') {
               try {
                 let rxn = '';
-                if (typeof (ketcher as any).getRxn === 'function') {
-                  rxn = await (ketcher as any).getRxn('v2000').catch(() => '');
+                const ketcherWithRxn = ketcher as Ketcher & {
+                  getRxn?: (format?: string) => Promise<string>;
+                };
+                if (typeof ketcherWithRxn.getRxn === 'function') {
+                  rxn = await ketcherWithRxn.getRxn('v2000').catch(() => '');
                 }
                 const [smiles, molfile] = await Promise.all([
                   ketcher.getSmiles().catch(() => ''),
@@ -92,7 +95,7 @@ const App = () => {
                   eventType: 'STRUCTURE_RESPONSE',
                   smiles,
                   molfile,
-                  rxn: rxn || molfile
+                  rxn: rxn || molfile,
                 });
               } catch (err) {
                 safePostMessage({
@@ -125,7 +128,31 @@ const App = () => {
                 console.error('Ketcher layout error:', err);
               }
             }
+
+            if (
+              event.data.eventType === 'SET_OPTIONS' &&
+              event.data.options &&
+              typeof event.data.options === 'object'
+            ) {
+              try {
+                ketcher.editor.setOptions(JSON.stringify(event.data.options));
+              } catch (err) {
+                console.error('Ketcher setOptions error:', err);
+              }
+            }
           });
+
+          // Default 1-based atom numbering ON unless explicitly disabled via ?showAtomIds=false
+          try {
+            const params = new URLSearchParams(window.location.search);
+            const showIdsParam = params.get('showAtomIds');
+            const initialShowAtomIds = showIdsParam !== 'false';
+            ketcher.editor.setOptions(
+              JSON.stringify({ showAtomIds: initialShowAtomIds }),
+            );
+          } catch (err) {
+            console.warn('Ketcher initial showAtomIds option error:', err);
+          }
 
           safePostMessage({
             eventType: 'init',

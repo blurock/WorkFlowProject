@@ -21,6 +21,14 @@ import { ChemStructureParserService } from '../../services/chem-structure-parser
           <span class="section-card-title">{{ title }}</span>
         </div>
         <div class="section-header-actions">
+          <button
+            mat-stroked-button
+            [color]="showAtomIds ? 'primary' : undefined"
+            type="button"
+            (click)="toggleAtomIds()"
+            [matTooltip]="showAtomIds ? 'Hide 1-based atom numbering (Reactants green, Products blue)' : 'Show 1-based atom numbering (Reactants green, Products blue)'">
+            <mat-icon>format_list_numbered</mat-icon> {{ showAtomIds ? 'Atom # On' : 'Atom # Off' }}
+          </button>
           <button mat-stroked-button color="accent" (click)="triggerKetcherLayout()" matTooltip="Auto-arrange 2D layout">
             <mat-icon>auto_fix_high</mat-icon> Auto-Arrange 2D Layout
           </button>
@@ -61,6 +69,7 @@ export class KetcherViewerComponent implements OnChanges, AfterViewInit {
   @Input() molfile: string | null = null;
   @Input() title: string = '2D Chemical Structure (Ketcher Viewer)';
   @Input() height?: string;
+  @Input() showAtomIds: boolean = true;
 
   @ViewChild('ketcherIframe') ketcherIframe!: ElementRef<HTMLIFrameElement>;
 
@@ -94,6 +103,7 @@ export class KetcherViewerComponent implements OnChanges, AfterViewInit {
     }
     if (event.data?.eventType === 'init' || event.data === 'ketcher-ready') {
       this.isKetcherLoaded = true;
+      this.sendAtomIdsOption();
       if (this.molfile) {
         this.sendSdfToKetcher(this.molfile, true);
       }
@@ -147,6 +157,9 @@ export class KetcherViewerComponent implements OnChanges, AfterViewInit {
   }
 
   ngOnChanges(changes: SimpleChanges): void {
+    if (changes['showAtomIds'] && this.isKetcherLoaded) {
+      this.sendAtomIdsOption();
+    }
     if (changes['molfile'] && this.molfile) {
       this.sendSdfToKetcher(this.molfile, true);
     }
@@ -154,8 +167,28 @@ export class KetcherViewerComponent implements OnChanges, AfterViewInit {
 
   public onKetcherIframeLoad(): void {
     this.isKetcherLoaded = true;
+    this.sendAtomIdsOption();
     if (this.molfile) {
       this.sendSdfToKetcher(this.molfile, true);
+    }
+  }
+
+  public toggleAtomIds(): void {
+    this.showAtomIds = !this.showAtomIds;
+    this.sendAtomIdsOption();
+  }
+
+  private sendAtomIdsOption(): void {
+    try {
+      const iframeWin = this.ketcherIframe?.nativeElement?.contentWindow;
+      if (iframeWin) {
+        iframeWin.postMessage({
+          eventType: 'SET_OPTIONS',
+          options: { showAtomIds: this.showAtomIds }
+        }, '*');
+      }
+    } catch (err) {
+      console.warn('[KetcherViewer] postMessage SET_OPTIONS error:', err);
     }
   }
 

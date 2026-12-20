@@ -89,7 +89,7 @@ export class AtomicRadiiCardComponent extends BaseSectionCardComponent {
 
   public static parseChargeTable(lines: string[]): AtomChargeRow[] {
     const rows: AtomChargeRow[] = [];
-    let atomIdx = 0;
+    let atomIdx = 1;
 
     for (const line of lines) {
       if (!line.includes(':')) continue;

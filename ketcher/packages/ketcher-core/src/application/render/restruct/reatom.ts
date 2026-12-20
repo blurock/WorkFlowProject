@@ -561,7 +561,8 @@ class ReAtom extends ReObject {
 
     if (options.showAtomIds) {
       index = {};
-      index.text = aid.toString();
+      const displayInfo = restruct.getAtomDisplayIndex(aid);
+      index.text = displayInfo.label;
       let idPos = this.hydrogenOnTheLeft
         ? Vec2.lc(ps, 1, new Vec2({ x: -2, y: 0, z: 0 }), 6)
         : Vec2.lc(ps, 1, new Vec2({ x: 2, y: 0, z: 0 }), 6);
@@ -571,7 +572,7 @@ class ReAtom extends ReObject {
       index.path = render.paper.text(idPos.x, idPos.y, index.text).attr({
         font: options.font,
         'font-size': options.fontszsubInPx,
-        fill: '#070',
+        fill: displayInfo.color,
       });
       index.rbb = util.relBox(index.path.getBBox());
       draw.recenterText(index.path, index.rbb);

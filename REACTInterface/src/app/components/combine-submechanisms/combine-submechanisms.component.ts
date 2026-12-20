@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
@@ -32,6 +32,7 @@ import {
   PathSetSummaryItem
 } from '../../services/mechanism-path-sets.service';
 import { MechanismsService } from '../../services/catalog/mechanisms.service';
+import { GuidedTourService } from '../../services/guided-tour.service';
 import { MechanismPathwayTreeComponent } from '../mechanism-pathway-tree/mechanism-pathway-tree.component';
 import { DatabaseStructureSelectorComponent } from '../database-structure-selector/database-structure-selector.component';
 import { MechanismOutputViewerComponent } from '../mechanism-output-viewer/mechanism-output-viewer.component';
@@ -156,9 +157,22 @@ export class CombineSubmechanismsComponent implements OnInit {
     private apiService: ReactCloudApiService,
     private mechanismsService: MechanismsService,
     private pathSetsService: MechanismPathSetsService,
+    private guidedTourService: GuidedTourService,
     private snackBar: MatSnackBar,
     private dialog: MatDialog
-  ) {}
+  ) {
+    effect(() => {
+      const ctx = this.guidedTourService.tourTargetContext();
+      if (!ctx) return;
+      if (ctx.seedMolecule && !this.moleculesCustomizedByUser) {
+        this.selectedMolecules = [ctx.seedMolecule];
+        this.maybeUpdateAutoCombinedName();
+      }
+      if (ctx.pathSetName && this.availablePathSets.some(s => s.Name === ctx.pathSetName) && this.selectedPathSetName !== ctx.pathSetName) {
+        this.loadSelectedPathSet(ctx.pathSetName);
+      }
+    });
+  }
 
   public ngOnInit(): void {
     this.loadSubmechanismPaths();
@@ -260,6 +274,10 @@ export class CombineSubmechanismsComponent implements OnInit {
       next: (sets) => {
         this.availablePathSets = sets || [];
         this.isPathSetsLoading = false;
+        const tourSet = this.guidedTourService.tourTargetContext()?.pathSetName;
+        if (tourSet && this.availablePathSets.some(s => s.Name === tourSet) && !this.selectedPathSetName) {
+          this.loadSelectedPathSet(tourSet);
+        }
       },
       error: () => {
         this.isPathSetsLoading = false;

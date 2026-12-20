@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatCardModule } from '@angular/material/card';
@@ -18,6 +18,7 @@ import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { ReactCloudApiService, CatalogItem, MechanismStorageFile } from '../../services/react-cloud-api.service';
 import { MechanismsService } from '../../services/catalog/mechanisms.service';
 import { MoleculesService } from '../../services/catalog/molecules.service';
+import { GuidedTourService } from '../../services/guided-tour.service';
 import { TaskOutputParserService } from '../../services/task-output-parser.service';
 import { ChemStructureParserService } from '../../services/chem-structure-parser.service';
 import { GroupedPathway, groupPathwayItems, filterGroupedPathways } from '../../services/mechanism-pathways.service';
@@ -145,9 +146,22 @@ export class SubmechanismPathSetComponent implements OnInit {
     private pathSetsService: MechanismPathSetsService,
     private taskOutputParser: TaskOutputParserService,
     private chemParser: ChemStructureParserService,
+    private guidedTourService: GuidedTourService,
     private snackBar: MatSnackBar,
     private dialog: MatDialog
-  ) {}
+  ) {
+    effect(() => {
+      const ctx = this.guidedTourService.tourTargetContext();
+      if (!ctx) return;
+      if (ctx.seedMolecule) {
+        this.molecule = ctx.seedMolecule;
+        this.mechNamePrefix = ctx.seedMolecule;
+      }
+      if (ctx.pathSetName && this.availablePathSets.some(s => s.Name === ctx.pathSetName) && this.selectedPathSetName !== ctx.pathSetName) {
+        this.onSelectPathSet(ctx.pathSetName);
+      }
+    });
+  }
 
   public openPathwayTreeDialog(): void {
     const dialogRef = this.dialog.open(MechanismPathwayTreeComponent, {
@@ -191,9 +205,13 @@ export class SubmechanismPathSetComponent implements OnInit {
       next: (sets) => {
         this.availablePathSets = sets || [];
         this.isPathSetsLoading = false;
-        // Auto-select StandardLowTemperature if available, or first available set
+        // Prefer active Guided Tour path set, else StandardLowTemperature, else first available set
         if (this.availablePathSets.length > 0) {
-          const match = this.availablePathSets.find(s => s.Name === 'StandardLowTemperature') || this.availablePathSets[0];
+          const tourSet = this.guidedTourService.tourTargetContext()?.pathSetName;
+          const match =
+            (tourSet ? this.availablePathSets.find(s => s.Name === tourSet) : undefined) ||
+            this.availablePathSets.find(s => s.Name === 'StandardLowTemperature') ||
+            this.availablePathSets[0];
           this.selectedPathSetName = match.Name;
           this.onSelectPathSet(match.Name);
         }

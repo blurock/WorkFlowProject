@@ -1,7 +1,7 @@
 import { Component, isDevMode } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatToolbarModule } from '@angular/material/toolbar';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -52,11 +52,27 @@ export class LandingPageComponent {
     typeof window !== 'undefined' &&
     (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
 
+  public pendingTourId: string | null = null;
+
   constructor(
     public authService: AuthService,
     private router: Router,
+    private route: ActivatedRoute,
     private dialog: MatDialog
-  ) {}
+  ) {
+    this.route.queryParamMap.subscribe(params => {
+      this.pendingTourId = params.get('tour');
+    });
+  }
+
+  private getForwardedTourQueryParams(): Record<string, string> {
+    const qp = this.route.snapshot.queryParams;
+    const forwarded: Record<string, string> = {};
+    if (qp['tour']) forwarded['tour'] = qp['tour'];
+    if (qp['step']) forwarded['step'] = qp['step'];
+    if (qp['pattern']) forwarded['pattern'] = qp['pattern'];
+    return forwarded;
+  }
 
   public openHowToCite(): void {
     this.dialog.open(HowToCiteDialogComponent, {
@@ -130,7 +146,7 @@ export class LandingPageComponent {
         this.authError = 'Your account has been restricted by an administrator.';
         return;
       }
-      this.router.navigate(['/dashboard']);
+      this.router.navigate(['/dashboard'], { queryParams: this.getForwardedTourQueryParams() });
     } catch (err: any) {
       console.error(`[LandingPage] ${provider} authentication error:`, err);
       this.authError = this.formatFirebaseError(err);
@@ -142,14 +158,28 @@ export class LandingPageComponent {
   public onLocalDevLogin(username: string, email: string, role: UserRole = 'researcher'): void {
     try {
       this.authService.loginLocalDev(username, email, role);
-      this.router.navigate(['/dashboard']);
+      this.router.navigate(['/dashboard'], { queryParams: this.getForwardedTourQueryParams() });
     } catch (err: any) {
       this.authError = err.message;
     }
   }
 
   public goToDashboard(): void {
-    this.router.navigate(['/dashboard']);
+    this.router.navigate(['/dashboard'], { queryParams: this.getForwardedTourQueryParams() });
+  }
+
+  public launchHexadecaneTour(): void {
+    if (this.authService.isAuthenticated() && this.authService.isAuthorized()) {
+      this.router.navigate(['/dashboard'], { queryParams: { tour: 'hexadecane-v1' } });
+      return;
+    }
+    this.pendingTourId = 'hexadecane-v1';
+    this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { tour: 'hexadecane-v1' },
+      queryParamsHandling: 'merge'
+    });
+    this.scrollToSection('signin');
   }
 
   public scrollToSection(sectionId: string): void {

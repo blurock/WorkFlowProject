@@ -142,7 +142,7 @@
         </div>
 
         <!-- Multi-Provider Firebase Login Card -->
-        <div class="action-card" *ngIf="!authService.isAuthenticated()">
+        <div id="auth-card" class="action-card" *ngIf="!authService.isAuthenticated()">
           <mat-card class="login-card">
             <mat-card-header>
               <mat-card-title>Researcher Sign-In</mat-card-title>
@@ -152,6 +152,10 @@
             </mat-card-header>
 
             <mat-card-content class="login-options">
+              <div *ngIf="pendingTourId === 'hexadecane-v1'" style="background: #eff6ff; border: 1px solid #93c5fd; color: #1e3a8a; border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; font-size: 0.84rem; display: flex; align-items: flex-start; gap: 8px;">
+                <mat-icon style="font-size: 20px; width: 20px; height: 20px; color: #1d4ed8; flex-shrink: 0;">explore</mat-icon>
+                <span><strong>Hexadecane V1 Guided Walkthrough queued:</strong> Sign in below to jump straight into the live interactive tour with <code>hexane</code>.</span>
+              </div>
               <!-- Federated OAuth Providers -->
               <div class="oauth-providers-grid">
                 <button
@@ -309,7 +313,110 @@
     </div>
   </section>
 
-  <!-- BAND 2: The Scientific Domain -->
+  <!-- BAND 2: Published Hexadecane Benchmark Spotlight (Before Domain) -->
+  <section id="hexadecane-showcase" class="band-section band-tint hex-benchmark-band">
+    <div class="section-inner">
+      <div class="section-header">
+        <span class="section-eyebrow">Published Benchmark Data &bull; Fuel (2014)</span>
+        <h2>From Curated Database to Published <em>n</em>-Hexadecane Mechanism</h2>
+        <p class="section-lead">
+          The curated chemical data stored inside <strong>REACTCLOUD</strong> &mdash; together with the original
+          <strong>REACT / REACTION</strong> mechanism generation engine powering this platform &mdash; was used to
+          automatically generate the complete low- and high-temperature <em>n</em>-hexadecane combustion mechanism
+          published in <strong>Mersin, Blurock, Soyhan &amp; Konnov, <em>Fuel</em> 115 (2014) 132&ndash;144</strong>.
+        </p>
+      </div>
+
+      <div class="hex-spotlight-card">
+        <div class="hex-spotlight-info">
+          <div class="hex-spotlight-badge-row">
+            <span class="hex-pill hex-pill-verified">
+              <mat-icon>verified</mat-icon> StandardLowTemperatureHexadecaneV1
+            </span>
+            <a class="hex-doi-link" href="https://doi.org/10.1016/j.fuel.2013.06.055" target="_blank" rel="noopener noreferrer">
+              DOI: 10.1016/j.fuel.2013.06.055 <mat-icon>open_in_new</mat-icon>
+            </a>
+          </div>
+
+          <p class="hex-spotlight-desc">
+            Every pathway, auxiliary radical pool, and reaction-class rate rule behind the published diesel-surrogate
+            study is preserved directly in the System Catalog &mdash; ready to inspect transparently as a scientific
+            reference or execute live on your own fuels.
+          </p>
+
+          <div class="hex-spotlight-stats">
+            <div class="hex-stat">
+              <strong>2,176</strong>
+              <span>Generated Species</span>
+            </div>
+            <div class="hex-stat">
+              <strong>7,269</strong>
+              <span>Reversible Reactions</span>
+            </div>
+            <div class="hex-stat">
+              <strong>9 / 9</strong>
+              <span>Pathways in System DB</span>
+            </div>
+            <div class="hex-stat">
+              <strong>500 / 500</strong>
+              <span>Patterns Verified</span>
+            </div>
+          </div>
+
+          <div class="hex-sublinks">
+            <a routerLink="/guide/hexadecane-v1/pathways">
+              <mat-icon>account_tree</mat-icon> Inspect the 9 Pathways
+            </a>
+            <a routerLink="/guide/hexadecane-v1/reaction-classes">
+              <mat-icon>table_chart</mat-icon> Search Tables 1&ndash;3 Rate Rules
+            </a>
+            <a routerLink="/guide/hexadecane-v1/validation">
+              <mat-icon>insights</mat-icon> LLNL Comparison &amp; Validation
+            </a>
+          </div>
+        </div>
+
+        <div class="hex-spotlight-actions">
+          <div class="hex-action-box hex-action-public">
+            <div class="hex-action-head">
+              <mat-icon>public</mat-icon>
+              <div>
+                <h3>Explore Without Login</h3>
+                <span>Open scientific showcase &bull; instant access</span>
+              </div>
+            </div>
+            <p>
+              Browse all 9 pathways, condensed step sequences, Tables 1&ndash;3 Arrhenius parameters, and benchmark
+              references right now &mdash; no account required.
+            </p>
+            <a mat-raised-button color="primary" routerLink="/guide/hexadecane-v1" class="hex-cta-btn">
+              <mat-icon>menu_book</mat-icon> Explore Hexadecane Data (No Login)
+            </a>
+          </div>
+
+          <div class="hex-action-box hex-action-live">
+            <div class="hex-action-head">
+              <mat-icon>explore</mat-icon>
+              <div>
+                <h3>Use the Live Tool</h3>
+                <span>Interactive guided tour &bull; hexane demo seed</span>
+              </div>
+            </div>
+            <p>
+              Sign in with a free researcher account to inspect 2D Ketcher patterns, run live submechanism generation
+              with Benson thermodynamics, and trace paths in AnalysisSuite.
+            </p>
+            <button mat-flat-button type="button" (click)="launchHexadecaneTour()" class="hex-cta-btn hex-cta-teal">
+              <mat-icon>play_circle</mat-icon>
+              {{ authService.isAuthenticated() && authService.isAuthorized() ? 'Open Live Guided Tool' : 'Sign In & Explore in Live Tool' }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- BAND 3: The Scientific Domain -->
   <section id="domain" class="band-section band-white">
     <div class="section-inner">
       <div class="section-header">
@@ -545,12 +652,13 @@
             (<code>/api/**</code> &amp; <code>/api/analysis/**</code>).
           </p>
           <div class="tech-chips">
-            <span>Angular 18</span>
-            <span>TypeScript 5.5</span>
-            <span>Angular Material</span>
-            <span>Ketcher 2D</span>
-            <span>Firebase Hosting CDN</span>
-            <span>HTTPS / JSON REST</span>
+            <a href="https://angular.dev/" target="_blank" rel="noopener noreferrer" title="Angular Official Documentation">Angular 18 <mat-icon>open_in_new</mat-icon></a>
+            <a href="https://www.typescriptlang.org/" target="_blank" rel="noopener noreferrer" title="TypeScript Language Documentation">TypeScript 5.5 <mat-icon>open_in_new</mat-icon></a>
+            <a href="https://material.angular.io/" target="_blank" rel="noopener noreferrer" title="Angular Material UI Component Library">Angular Material <mat-icon>open_in_new</mat-icon></a>
+            <a href="https://rxjs.dev/" target="_blank" rel="noopener noreferrer" title="RxJS Reactive Extensions for JavaScript">RxJS <mat-icon>open_in_new</mat-icon></a>
+            <a href="https://github.com/epam/ketcher" target="_blank" rel="noopener noreferrer" title="EPAM Ketcher Open-Source 2D Chemical Editor">Ketcher 2D <mat-icon>open_in_new</mat-icon></a>
+            <a href="https://firebase.google.com/docs/hosting" target="_blank" rel="noopener noreferrer" title="Firebase Hosting Documentation">Firebase Hosting CDN <mat-icon>open_in_new</mat-icon></a>
+            <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP" target="_blank" rel="noopener noreferrer" title="MDN HTTP Protocol Documentation">HTTPS / JSON REST <mat-icon>open_in_new</mat-icon></a>
           </div>
         </article>
 
@@ -570,12 +678,12 @@
             SHA-256 input caching, declarative output catalogs, soft-checkpoint continuation prompts, and runaway-process watchdogs.
           </p>
           <div class="tech-chips">
-            <span>Node.js 20</span>
-            <span>Express 4</span>
-            <span>child_process IPC</span>
-            <span>GNU time / RSS</span>
-            <span>SHA-256 Caching</span>
-            <span>Native C / C++98</span>
+            <a href="https://nodejs.org/" target="_blank" rel="noopener noreferrer" title="Node.js Runtime">Node.js 20 <mat-icon>open_in_new</mat-icon></a>
+            <a href="https://expressjs.com/" target="_blank" rel="noopener noreferrer" title="Express Web Framework for Node.js">Express 4 <mat-icon>open_in_new</mat-icon></a>
+            <a href="https://nodejs.org/api/child_process.html" target="_blank" rel="noopener noreferrer" title="Node.js child_process IPC Documentation">child_process IPC <mat-icon>open_in_new</mat-icon></a>
+            <a href="https://www.gnu.org/software/time/" target="_blank" rel="noopener noreferrer" title="GNU Time Resource Usage Utility">GNU time / RSS <mat-icon>open_in_new</mat-icon></a>
+            <a href="https://csrc.nist.gov/pubs/fips/180-4/upd1/final" target="_blank" rel="noopener noreferrer" title="NIST FIPS 180-4 Secure Hash Standard (SHA-256)">SHA-256 Caching <mat-icon>open_in_new</mat-icon></a>
+            <a href="https://gcc.gnu.org/" target="_blank" rel="noopener noreferrer" title="GNU Compiler Collection (GCC C / C++)">Native C / C++98 <mat-icon>open_in_new</mat-icon></a>
           </div>
         </article>
 
@@ -596,12 +704,11 @@
             <code>libgdbm</code> (<code>.dbf</code>) dependencies.
           </p>
           <div class="tech-chips">
-            <span>Cloud Firestore</span>
-            <span>Google Cloud Storage</span>
-            <span>Overlay Catalogs</span>
-            <span>Versioned .save</span>
-            <span>Zero-GDBM Runtime</span>
-            <span>Server-Mediated I/O</span>
+            <a href="https://firebase.google.com/docs/firestore" target="_blank" rel="noopener noreferrer" title="Cloud Firestore NoSQL Document Database">Cloud Firestore <mat-icon>open_in_new</mat-icon></a>
+            <a href="https://cloud.google.com/storage/docs" target="_blank" rel="noopener noreferrer" title="Google Cloud Storage Object Store">Google Cloud Storage <mat-icon>open_in_new</mat-icon></a>
+            <a href="https://en.wikipedia.org/wiki/Chemical_table_file" target="_blank" rel="noopener noreferrer" title="MDL Molfile / Structure-Data File (SDF) Specification">SDF / Chemical Files <mat-icon>open_in_new</mat-icon></a>
+            <a href="https://www.gnu.org.ua/software/gdbm/" target="_blank" rel="noopener noreferrer" title="GNU dbm (GDBM) Legacy Database Retired in Cloud Mode">Zero-GDBM Runtime <mat-icon>open_in_new</mat-icon></a>
+            <a routerLink="/guide/engineering/cloud-data" title="REACTCLOUD Overlay Catalogs &amp; Versioned .save Architecture">Overlay Catalogs &amp; .save <mat-icon>arrow_forward</mat-icon></a>
           </div>
         </article>
 
@@ -622,12 +729,13 @@
             (zero direct client GCS writes), GDPR consent logs, data export, and Auth &harr; Firestore &harr; Storage sync deletion.
           </p>
           <div class="tech-chips">
-            <span>Firebase Auth</span>
-            <span>OAuth 2.0 / OIDC</span>
-            <span>Bearer JWT</span>
-            <span>Firebase Admin SDK</span>
-            <span>RBAC &amp; Quotas</span>
-            <span>GDPR Lifecycle</span>
+            <a href="https://firebase.google.com/docs/auth" target="_blank" rel="noopener noreferrer" title="Firebase Authentication Documentation">Firebase Auth <mat-icon>open_in_new</mat-icon></a>
+            <a href="https://oauth.net/2/" target="_blank" rel="noopener noreferrer" title="OAuth 2.0 Authorization Framework">OAuth 2.0 <mat-icon>open_in_new</mat-icon></a>
+            <a href="https://openid.net/developers/how-connect-works/" target="_blank" rel="noopener noreferrer" title="OpenID Connect (OIDC) Identity Layer">OIDC <mat-icon>open_in_new</mat-icon></a>
+            <a href="https://datatracker.ietf.org/doc/html/rfc7519" target="_blank" rel="noopener noreferrer" title="IETF RFC 7519: JSON Web Token (JWT)">Bearer JWT <mat-icon>open_in_new</mat-icon></a>
+            <a href="https://firebase.google.com/docs/admin/setup" target="_blank" rel="noopener noreferrer" title="Firebase Admin SDK Documentation">Firebase Admin SDK <mat-icon>open_in_new</mat-icon></a>
+            <a href="https://firebase.google.com/docs/rules" target="_blank" rel="noopener noreferrer" title="Firebase Security Rules Documentation">Security Rules <mat-icon>open_in_new</mat-icon></a>
+            <a href="https://gdpr-info.eu/" target="_blank" rel="noopener noreferrer" title="EU General Data Protection Regulation (GDPR)">EU GDPR <mat-icon>open_in_new</mat-icon></a>
           </div>
         </article>
 
@@ -650,13 +758,14 @@
             (<code>europe-west1</code>), while <code>docker-compose</code> and unified local startup scripts guarantee developer parity.
           </p>
           <div class="tech-chips">
-            <span>Docker BuildKit</span>
-            <span>Multi-Stage Builds</span>
-            <span>Non-Root OCI Images</span>
-            <span>Google Cloud Build</span>
-            <span>Artifact Registry</span>
-            <span>Google Cloud Run (EU)</span>
-            <span>docker-compose</span>
+            <a href="https://docs.docker.com/build/buildkit/" target="_blank" rel="noopener noreferrer" title="Docker BuildKit Architecture">Docker BuildKit <mat-icon>open_in_new</mat-icon></a>
+            <a href="https://docs.docker.com/build/building/multi-stage/" target="_blank" rel="noopener noreferrer" title="Docker Multi-Stage Builds Documentation">Multi-Stage Builds <mat-icon>open_in_new</mat-icon></a>
+            <a href="https://opencontainers.org/" target="_blank" rel="noopener noreferrer" title="Open Container Initiative (OCI) Specifications">OCI Images <mat-icon>open_in_new</mat-icon></a>
+            <a href="https://ubuntu.com/" target="_blank" rel="noopener noreferrer" title="Ubuntu 22.04 LTS Linux">Ubuntu 22.04 LTS <mat-icon>open_in_new</mat-icon></a>
+            <a href="https://cloud.google.com/build/docs" target="_blank" rel="noopener noreferrer" title="Google Cloud Build CI/CD">Google Cloud Build <mat-icon>open_in_new</mat-icon></a>
+            <a href="https://cloud.google.com/artifact-registry/docs" target="_blank" rel="noopener noreferrer" title="Google Cloud Artifact Registry">Artifact Registry <mat-icon>open_in_new</mat-icon></a>
+            <a href="https://cloud.google.com/run/docs" target="_blank" rel="noopener noreferrer" title="Google Cloud Run Serverless Containers">Google Cloud Run (EU) <mat-icon>open_in_new</mat-icon></a>
+            <a href="https://docs.docker.com/compose/" target="_blank" rel="noopener noreferrer" title="Docker Compose Multi-Container Tool">Docker Compose <mat-icon>open_in_new</mat-icon></a>
           </div>
         </article>
       </div>
@@ -687,16 +796,39 @@
           <p>
             The original <strong>REACT</strong> (C) and <strong>REACTION / AnalysisDevelop</strong> (C++) codebases were
             built for Unix shells, <code>tcsh</code> batch scripts, and local binary files &mdash; powerful in the lab, but
-            inaccessible without deep local setup. Using agentic AI coding tools, Dr. Edward S. Blurock guided the
-            modernization <strong>prompt by prompt</strong>: specifying every chemical invariant, reaction-class rule,
-            and workflow requirement while AI constructed the Angular interface, Node.js orchestrators, Firebase
-            persistence, security rules, and Docker containers around the legacy kernels.
+            inaccessible without deep local setup. Using
+            <a href="https://antigravity.google" target="_blank" rel="noopener noreferrer" class="ai-inline-link"><strong>Google Antigravity</strong></a>
+            powered by the
+            <a href="https://deepmind.google/models/gemini/" target="_blank" rel="noopener noreferrer" class="ai-inline-link"><strong>Google Gemini</strong></a>
+            family of models, Dr. Edward S. Blurock guided the modernization <strong>prompt by prompt</strong>: specifying
+            every chemical invariant, reaction-class rule, and workflow requirement while the agentic platform constructed
+            the Angular interface, Node.js orchestrators, Firebase persistence, security rules, and Docker containers
+            around the legacy kernels.
           </p>
           <p>
             What would have required a dedicated multi-disciplinary web, DevOps, and cloud-security team &mdash; or
             years of solo engineering &mdash; was realized incrementally with full traceability, automated tests, and
             continuous verification against real hydrocarbon mechanisms.
           </p>
+
+          <div class="ai-credits-strip" aria-label="AI engineering tools and references">
+            <span class="ai-credits-label">Built with:</span>
+            <a href="https://antigravity.google" target="_blank" rel="noopener noreferrer" class="ai-credit-chip">
+              <mat-icon>auto_awesome</mat-icon>
+              <span>Google Antigravity</span>
+              <mat-icon class="ext-icon">open_in_new</mat-icon>
+            </a>
+            <a href="https://deepmind.google/models/gemini/" target="_blank" rel="noopener noreferrer" class="ai-credit-chip">
+              <mat-icon>psychology</mat-icon>
+              <span>Google Gemini Models (DeepMind)</span>
+              <mat-icon class="ext-icon">open_in_new</mat-icon>
+            </a>
+            <a href="https://antigravity.google/docs" target="_blank" rel="noopener noreferrer" class="ai-credit-chip">
+              <mat-icon>menu_book</mat-icon>
+              <span>Antigravity Docs</span>
+              <mat-icon class="ext-icon">open_in_new</mat-icon>
+            </a>
+          </div>
         </div>
 
         <div class="ai-wiki-callout">
@@ -823,6 +955,10 @@
             Demonstrates pathway-guided automatic generation of a detailed <em>n</em>-hexadecane combustion mechanism and
             benchmarks its ignition behavior and reaction-class coverage directly against established hand-generated diesel surrogate models.
           </p>
+          <a class="paper-link" routerLink="/guide/hexadecane-v1" style="font-weight: 700; color: #0f766e; margin-bottom: 6px;">
+            <span>Explore Full Hexadecane V1 Pathway Showcase (No Login)</span>
+            <mat-icon>arrow_forward</mat-icon>
+          </a>
           <a class="paper-link" href="https://doi.org/10.1016/j.fuel.2013.06.055" target="_blank" rel="noopener noreferrer">
             <span>Read on ScienceDirect (DOI: 10.1016/j.fuel.2013.06.055)</span>
             <mat-icon>open_in_new</mat-icon>
@@ -855,7 +991,7 @@
             <span class="paper-tag"><em>n</em>-Decane Oxidation (C<sub>10</sub>H<sub>22</sub>)</span>
           </div>
           <h3>Automatic Generation of a Detailed Mechanism for the Oxidation of <em>n</em>-Decane</h3>
-          <p class="paper-authors">G. Njeim, E. Blurock &amp; F. Mauss</p>
+          <p class="paper-authors">G. Moreac, E. S. Blurock &amp; F. Mauss</p>
           <p class="paper-journal"><em>Combustion Science and Technology</em>, Vol. 178(10&ndash;11), pp. 2025&ndash;2038 (2006)</p>
           <p class="paper-summary">
             Applies the rule-based REACT generation engine to construct a detailed oxidation mechanism for <em>n</em>-decane,
@@ -1030,17 +1166,14 @@
       </div>
 
       <div class="author-card">
-        <!--
-          PORTRAIT PLACEHOLDER:
-          Once your portrait image is saved (e.g. src/assets/edward-blurock.jpg),
-          replace the .portrait-placeholder div below with:
-          <img src="assets/edward-blurock.jpg" alt="Dr. Edward S. Blurock" class="author-portrait-img">
-        -->
         <div class="portrait-column">
-          <div class="portrait-placeholder" aria-label="Portrait placeholder for Dr. Edward S. Blurock">
-            <mat-icon class="portrait-icon">person</mat-icon>
-            <span class="portrait-caption">Dr. Edward S. Blurock</span>
-            <span class="portrait-hint">Portrait Placeholder</span>
+          <div class="portrait-frame">
+            <img
+              src="/images/edward-blurock.png"
+              alt="Dr. Edward S. Blurock"
+              class="author-portrait-img"
+              loading="lazy"
+            />
           </div>
         </div>
 
@@ -1132,6 +1265,7 @@
       </div>
 
       <div class="footer-links">
+        <a routerLink="/guide/hexadecane-v1">Hexadecane V1 Showcase</a>
         <a routerLink="/guide/accounts">Account Tiers</a>
         <a routerLink="/guide/storage">Storage Guide</a>
         <a routerLink="/privacy">Privacy Policy (GDPR)</a>

@@ -1,4 +1,4 @@
-import { Component, HostListener, OnInit, OnDestroy, ViewChild } from '@angular/core';
+import { Component, HostListener, OnInit, OnDestroy, ViewChild, effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatCardModule } from '@angular/material/card';
@@ -18,6 +18,7 @@ import { ReactCloudApiService, MechanismStorageFile } from '../../services/react
 import { ReactionPatternLsrService } from '../../services/reaction-pattern-lsr.service';
 import { TargetMoleculeService, TargetMoleculeCheckResult, TEMP_MOLECULE_NAME_REGEX } from '../../services/target-molecule.service';
 import { AuthService } from '../../services/auth.service';
+import { GuidedTourService } from '../../services/guided-tour.service';
 import { TaskOutputParserService } from '../../services/task-output-parser.service';
 import { ChemStructureParserService } from '../../services/chem-structure-parser.service';
 import { MoleculeSection } from '../../models/task-list.models';
@@ -106,11 +107,14 @@ export class TestReactionPatternComponent implements OnInit, OnDestroy {
 
   // Presets for quick testing
   public presetMolecules: { name: string; smiles: string }[] = [
+    { name: 'hexane', smiles: 'CCCCCC' },
     { name: 'butane', smiles: 'CCCC' },
     { name: 'propane', smiles: 'CCC' },
     { name: 'isobutane', smiles: 'CC(C)C' },
     { name: 'cyclohexane', smiles: 'C1CCCCC1' }
   ];
+
+  private lastTourNonce: number | null = null;
 
   constructor(
     private reactCloudApi: ReactCloudApiService,
@@ -119,9 +123,33 @@ export class TestReactionPatternComponent implements OnInit, OnDestroy {
     private taskOutputParser: TaskOutputParserService,
     private chemParser: ChemStructureParserService,
     private authService: AuthService,
+    private guidedTourService: GuidedTourService,
     private dialog: MatDialog,
     private snackBar: MatSnackBar
-  ) {}
+  ) {
+    effect(() => {
+      const ctx = this.guidedTourService.tourTargetContext();
+      if (!ctx || (ctx.nonce && ctx.nonce === this.lastTourNonce)) return;
+      if (ctx.seedMolecule || ctx.patternName) {
+        this.lastTourNonce = ctx.nonce ?? Date.now();
+        if (ctx.patternName) {
+          this.selectedPatterns = [ctx.patternName];
+        }
+        if (ctx.seedMolecule) {
+          const preset = this.presetMolecules.find(p => p.name.toLowerCase() === ctx.seedMolecule!.toLowerCase());
+          this.targetMoleculeName = ctx.seedMolecule;
+          if (preset) {
+            this.targetMolfile = preset.smiles;
+            this.moleculeStatusMessage = `Guided Tour pre-selected '${preset.name}' (${preset.smiles}). Click Run Test or check structure.`;
+            if (this.ketcherCanvas) {
+              this.ketcherCanvas.sendSdfToKetcher(preset.smiles, true, true);
+            }
+          }
+        }
+        this.updateLsrPreview();
+      }
+    });
+  }
 
   ngOnInit(): void {
     this.tempSessionId = this.targetMoleculeService.createTempSessionId('rxnpat');
